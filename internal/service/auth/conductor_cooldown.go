@@ -11,7 +11,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -24,72 +23,26 @@ import (
 	"github.com/udit19199/relay/internal/thinking"
 )
 
-var quotaCooldownDisabled atomic.Bool
-
-var transientErrorCooldownSeconds atomic.Int64
-
-// SetQuotaCooldownDisabled toggles auth/model cooldown scheduling globally.
-func SetQuotaCooldownDisabled(disable bool) {
-	quotaCooldownDisabled.Store(disable)
-}
-
-// SetTransientErrorCooldownSeconds configures cooldowns for 408/500/502/503/504.
-// 0 keeps the legacy default; negative values disable transient error cooldowns.
-func SetTransientErrorCooldownSeconds(seconds int) {
-	transientErrorCooldownSeconds.Store(int64(seconds))
-}
-
-// QuotaCooldownDisabledForAuth returns whether cooling is disabled for the auth under global settings.
-func QuotaCooldownDisabledForAuth(auth *Auth) bool {
-	return quotaCooldownDisabledForAuth(auth)
-}
-
-func quotaCooldownDisabledForAuth(auth *Auth) bool {
-	return quotaCooldownDisabledForAuthWithConfig(auth, nil)
-}
-
-func quotaCooldownDisabledForAuthWithConfig(auth *Auth, cfg *internalconfig.Config) bool {
-	if auth != nil {
-		if override, ok := auth.DisableCoolingOverride(); ok {
-			return override
-		}
-	}
-	if cfg != nil && cfg.DisableCooling {
-		return true
-	}
-	return quotaCooldownDisabled.Load()
-}
-
-func recoverableFailureRetryAfter(now time.Time, disableCooling bool) time.Time {
-	return recoverableFailureRetryAfterWithHint(now, nil, disableCooling)
+func recoverableFailureRetryAfter(now time.Time) time.Time {
+	return recoverableFailureRetryAfterWithHint(now, nil)
 }
 
 // transientRateLimitRetryAfter resolves the model-scoped cooldown for a
 // transient capacity 429. An explicit zero retry hint means the upstream
 // accepts an immediate retry and suppresses the default transient cooldown;
 // only a missing hint falls back to that default.
-func transientRateLimitRetryAfter(now time.Time, retryAfter *time.Duration, disableCooling bool) time.Time {
+func transientRateLimitRetryAfter(now time.Time, retryAfter *time.Duration) time.Time {
 	if retryAfter != nil && *retryAfter == 0 {
 		return time.Time{}
 	}
-	return recoverableFailureRetryAfterWithHint(now, retryAfter, disableCooling)
+	return recoverableFailureRetryAfterWithHint(now, retryAfter)
 }
 
-func recoverableFailureRetryAfterWithHint(now time.Time, retryAfter *time.Duration, disableCooling bool) time.Time {
-	if disableCooling {
-		return time.Time{}
-	}
-	seconds := transientErrorCooldownSeconds.Load()
-	if seconds < 0 {
-		return time.Time{}
-	}
+func recoverableFailureRetryAfterWithHint(now time.Time, retryAfter *time.Duration) time.Time {
 	if retryAfter != nil && *retryAfter > 0 {
 		return now.Add(*retryAfter)
 	}
-	if seconds == 0 {
-		return now.Add(transientErrorCooldown)
-	}
-	return now.Add(time.Duration(seconds) * time.Second)
+	return now.Add(transientErrorCooldown)
 }
 
 // SetConfig updates the runtime config snapshot used by request-time helpers.
@@ -126,7 +79,7 @@ func (m *Manager) setConfigSnapshotLocked(cfg *internalconfig.Config) bool {
 	oldCooldownStore := m.cooldownStore
 	m.mu.RUnlock()
 	m.runtimeConfig.Store(cfg)
-	clearedCooldowns := m.clearDisabledCooldownStates(cfg)
+	clearedCooldowns := m.clearDisabledCooldownStates()
 	if clearedCooldowns && oldCooldownStore != nil {
 		m.mu.Lock()
 		if m.cooldownStore == oldCooldownStore {
@@ -221,15 +174,7 @@ func (m *Manager) SwapCooldownStateStore(ctx context.Context, store CooldownStat
 	return true
 }
 
-func (m *Manager) cooldownDisabledForAuth(auth *Auth) bool {
-	if m == nil {
-		return quotaCooldownDisabledForAuth(auth)
-	}
-	cfg, _ := m.runtimeConfig.Load().(*internalconfig.Config)
-	return quotaCooldownDisabledForAuthWithConfig(auth, cfg)
-}
-
-func (m *Manager) clearDisabledCooldownStates(cfg *internalconfig.Config) bool {
+func (m *Manager) clearDisabledCooldownStates() bool {
 	if m == nil {
 		return false
 	}
@@ -240,7 +185,7 @@ func (m *Manager) clearDisabledCooldownStates(cfg *internalconfig.Config) bool {
 		if auth == nil {
 			continue
 		}
-		if !quotaCooldownDisabledForAuthWithConfig(auth, cfg) && !auth.Disabled && auth.Status != StatusDisabled {
+		if !auth.Disabled && auth.Status != StatusDisabled {
 			continue
 		}
 		if clearCooldownStateForAuth(auth, now) {
@@ -319,7 +264,7 @@ func (m *Manager) restoreCooldownRecordLocked(record CooldownStateRecord, now ti
 		return false
 	}
 	auth := m.auths[authID]
-	if auth == nil || auth.Disabled || auth.Status == StatusDisabled || m.cooldownDisabledForAuth(auth) || hasUnauthorizedAuthFailure(auth) {
+	if auth == nil || auth.Disabled || auth.Status == StatusDisabled || hasUnauthorizedAuthFailure(auth) {
 		return false
 	}
 	updatedAt := record.UpdatedAt
@@ -660,7 +605,7 @@ func (m *Manager) cooldownStateRecordsSnapshot() []CooldownStateRecord {
 }
 
 func (m *Manager) cooldownStateRecordsForAuthLocked(auth *Auth, now time.Time) []CooldownStateRecord {
-	if auth == nil || auth.ID == "" || auth.Disabled || auth.Status == StatusDisabled || m.cooldownDisabledForAuth(auth) {
+	if auth == nil || auth.ID == "" || auth.Disabled || auth.Status == StatusDisabled {
 		return nil
 	}
 	records := make([]CooldownStateRecord, 0, 1+len(auth.ModelStates))
@@ -913,9 +858,7 @@ func (m *Manager) MarkResult(ctx context.Context, result Result) {
 			// The probe is no longer in flight. Its next chance comes one full
 			// interval later; a success clears the block below.
 			auth.Quota.ProbeLeaseUntil = time.Time{}
-			if interval := credentialQuotaProbeInterval(); interval > 0 {
-				auth.Quota.ProbeAfter = now.Add(interval)
-			}
+			auth.Quota.ProbeAfter = now.Add(credentialQuotaProbeInterval)
 		}
 
 		// retainModelCooldown pins a still-live model cooldown against a success
@@ -972,10 +915,6 @@ func (m *Manager) MarkResult(ctx context.Context, result Result) {
 		} else {
 			if modelKey != "" {
 				if !shouldSkipCredentialCooldown(result.Error) {
-					disableCooling := m.cooldownDisabledForAuth(auth)
-					if result.Error != nil && result.Error.Code == ErrorCodeForceCooldown {
-						disableCooling = false
-					}
 					state := ensureModelState(auth, modelKey)
 					modelState = state
 					// Normalize a naturally expired credential-quota wrap before
@@ -1028,16 +967,14 @@ func (m *Manager) MarkResult(ctx context.Context, result Result) {
 
 					statusCode := statusCodeFromResult(result.Error)
 					if isModelSupportResultError(result.Error) {
-						if disableCooling {
-							state.NextRetryAfter = time.Time{}
-						} else if result.RetryAfter != nil && *result.RetryAfter > 0 {
+						if result.RetryAfter != nil && *result.RetryAfter > 0 {
 							state.NextRetryAfter = now.Add(*result.RetryAfter)
 						} else {
 							next := now.Add(12 * time.Hour)
 							state.NextRetryAfter = next
 						}
 					} else if isCloudflareChallengeResultError(result.Error) {
-						next, backoffLevel := nextCloudflareCooldown(state.Quota.BackoffLevel, disableCooling, now)
+						next, backoffLevel := nextCloudflareCooldown(state.Quota.BackoffLevel, now)
 						state.NextRetryAfter = next
 						state.StatusMessage = "cloudflare challenge"
 						if auth.LastError != nil && !wasTerminalUnauthorized {
@@ -1050,11 +987,7 @@ func (m *Manager) MarkResult(ctx context.Context, result Result) {
 							BackoffLevel:  backoffLevel,
 						})
 					} else if isInvalidGrantResultError(result.Error) || isCreditBalanceTooLowResultError(result.Error) {
-						if disableCooling {
-							state.NextRetryAfter = time.Time{}
-						} else {
-							state.NextRetryAfter = now.Add(30 * time.Minute)
-						}
+						state.NextRetryAfter = now.Add(30 * time.Minute)
 					} else if !result.CredentialScope && isTransientRateLimitResultError(result.Error) && statusCode == http.StatusTooManyRequests {
 						// Transient per-turn capacity rejection (issue 7017): cool
 						// only the reporting model until the provider retry hint.
@@ -1062,7 +995,7 @@ func (m *Manager) MarkResult(ctx context.Context, result Result) {
 						// is written and the quota exponential backoff never moves;
 						// a still-live genuine quota deadline is left untouched and
 						// keeps blocking through the generic retry branches below.
-						next := transientRateLimitRetryAfter(now, result.RetryAfter, disableCooling)
+						next := transientRateLimitRetryAfter(now, result.RetryAfter)
 						if !next.IsZero() && state.Quota.Exceeded && state.Quota.NextRecoverAt.After(next) {
 							next = state.Quota.NextRecoverAt
 						}
@@ -1074,16 +1007,10 @@ func (m *Manager) MarkResult(ctx context.Context, result Result) {
 					} else {
 						switch statusCode {
 						case 401, 402, 403:
-							if disableCooling {
-								state.NextRetryAfter = time.Time{}
-							} else {
-								next := now.Add(30 * time.Minute)
-								state.NextRetryAfter = next
-							}
+							next := now.Add(30 * time.Minute)
+							state.NextRetryAfter = next
 						case 404:
-							if disableCooling {
-								state.NextRetryAfter = time.Time{}
-							} else if result.RetryAfter != nil && *result.RetryAfter > 0 {
+							if result.RetryAfter != nil && *result.RetryAfter > 0 {
 								state.NextRetryAfter = now.Add(*result.RetryAfter)
 							} else {
 								next := now.Add(12 * time.Hour)
@@ -1099,29 +1026,27 @@ func (m *Manager) MarkResult(ctx context.Context, result Result) {
 									backoffLevel = auth.Quota.BackoffLevel
 								}
 							}
-							if !disableCooling {
-								if result.RetryAfter != nil {
-									cooldown := *result.RetryAfter
-									if cooldown < minQuotaCooldownFloor {
-										cooldown = minQuotaCooldownFloor
-									}
-									next = now.Add(cooldown).Round(0)
-								} else {
-									quotaForFailure := state.Quota
-									if result.CredentialScope {
-										if auth.Quota.Exceeded && auth.Quota.Reason == "credential_quota" {
-											quotaForFailure = auth.Quota
-										} else {
-											quotaForFailure.NextRecoverAt = time.Time{}
-											quotaForFailure.BackoffLevel = 0
-										}
-									}
-									next, backoffLevel = quotaCooldownAfterFailure(quotaForFailure, now)
+							if result.RetryAfter != nil {
+								cooldown := *result.RetryAfter
+								if cooldown < minQuotaCooldownFloor {
+									cooldown = minQuotaCooldownFloor
 								}
-								credentialNext = next
-								if state.Quota.Exceeded && state.Quota.NextRecoverAt.After(next) {
-									next = state.Quota.NextRecoverAt
+								next = now.Add(cooldown).Round(0)
+							} else {
+								quotaForFailure := state.Quota
+								if result.CredentialScope {
+									if auth.Quota.Exceeded && auth.Quota.Reason == "credential_quota" {
+										quotaForFailure = auth.Quota
+									} else {
+										quotaForFailure.NextRecoverAt = time.Time{}
+										quotaForFailure.BackoffLevel = 0
+									}
 								}
+								next, backoffLevel = quotaCooldownAfterFailure(quotaForFailure, now)
+							}
+							credentialNext = next
+							if state.Quota.Exceeded && state.Quota.NextRecoverAt.After(next) {
+								next = state.Quota.NextRecoverAt
 							}
 							state.NextRetryAfter = next
 							applyCooldownFields(&state.Quota, QuotaState{
@@ -1153,7 +1078,7 @@ func (m *Manager) MarkResult(ctx context.Context, result Result) {
 									state.credentialQuotaShadow = nil
 								}
 							}
-							if result.CredentialScope && !disableCooling {
+							if result.CredentialScope {
 								for _, otherState := range auth.ModelStates {
 									if otherState != nil && otherState != state {
 										// Normalize a naturally expired wrap first (issue #6690) so a
@@ -1224,25 +1149,20 @@ func (m *Manager) MarkResult(ctx context.Context, result Result) {
 								}
 							}
 						case 408, 500, 502, 503, 504, 520, 521, 522, 523, 524, 525, 526:
-							state.NextRetryAfter = recoverableFailureRetryAfterWithHint(now, result.RetryAfter, disableCooling)
+							state.NextRetryAfter = recoverableFailureRetryAfterWithHint(now, result.RetryAfter)
 							state.Unavailable = !state.NextRetryAfter.IsZero()
 						default:
-							state.NextRetryAfter = recoverableFailureRetryAfter(now, disableCooling)
+							state.NextRetryAfter = recoverableFailureRetryAfter(now)
 							state.Unavailable = !state.NextRetryAfter.IsZero()
 						}
 					}
 
-					if disableCooling && state.NextRetryAfter.IsZero() && state.Quota.NextRecoverAt.IsZero() {
-						state.Unavailable = false
-						state.Quota.Exceeded = false
-					}
 					if result.Error != nil && result.Error.Code == ErrorCodeForceCooldown && state.NextRetryAfter.IsZero() {
 						state.NextRetryAfter = now.Add(transientErrorCooldown)
 						state.Unavailable = true
 					}
 					// A later failure only extends a still-live cooldown; it never
-					// shortens one. A deliberate zero write (disableCooling) still
-					// clears the deadline.
+					// shortens one.
 					if !state.NextRetryAfter.IsZero() && prevModelRetryAfter.After(state.NextRetryAfter) && prevModelRetryAfter.After(now) {
 						state.NextRetryAfter = prevModelRetryAfter
 					}
@@ -1288,7 +1208,7 @@ func (m *Manager) MarkResult(ctx context.Context, result Result) {
 						state = outerState
 						modelState = state
 					}
-					if result.CredentialScope && !disableCooling && statusCodeFromResult(result.Error) == 429 {
+					if result.CredentialScope && statusCodeFromResult(result.Error) == 429 {
 						auth.cooldownRecordedSeq = cooldownSeq
 						for _, otherState := range auth.ModelStates {
 							if otherState != nil && otherState != state {
@@ -1300,12 +1220,8 @@ func (m *Manager) MarkResult(ctx context.Context, result Result) {
 					updateAggregatedAvailability(auth, now)
 				}
 			} else {
-				disableCooling := m.cooldownDisabledForAuth(auth)
-				if result.Error != nil && result.Error.Code == ErrorCodeForceCooldown {
-					disableCooling = false
-				}
 				if !wasTerminalUnauthorized {
-					applyAuthFailureState(auth, result.Error, result.RetryAfter, now, disableCooling)
+					applyAuthFailureState(auth, result.Error, result.RetryAfter, now)
 					auth.cooldownRecordedSeq = m.currentExecutionSeq()
 				}
 			}
@@ -2627,19 +2543,12 @@ func isCloudflareChallengeResultError(err *Error) bool {
 	return isCloudflareChallengeErrorMessage(err.Message)
 }
 
-func nextCloudflareCooldown(backoffLevel int, disableCooling bool, now time.Time) (time.Time, int) {
-	var next time.Time
-	if !disableCooling {
-		cooldown, nextLevel := nextQuotaCooldown(backoffLevel, disableCooling)
-		if cooldown < 10*time.Second {
-			cooldown = 10 * time.Second
-		}
-		if cooldown > 0 {
-			next = now.Add(cooldown)
-		}
-		backoffLevel = nextLevel
+func nextCloudflareCooldown(backoffLevel int, now time.Time) (time.Time, int) {
+	cooldown, nextLevel := nextQuotaCooldown(backoffLevel)
+	if cooldown < 10*time.Second {
+		cooldown = 10 * time.Second
 	}
-	return next, backoffLevel
+	return now.Add(cooldown), nextLevel
 }
 
 func isRequestScopedNotFoundResultError(err *Error) bool {
@@ -2985,7 +2894,7 @@ func isRequestInvalidError(err error) bool {
 	return false
 }
 
-func applyAuthFailureState(auth *Auth, resultErr *Error, retryAfter *time.Duration, now time.Time, disableCooling bool) {
+func applyAuthFailureState(auth *Auth, resultErr *Error, retryAfter *time.Duration, now time.Time) {
 	if auth == nil {
 		return
 	}
@@ -2993,12 +2902,6 @@ func applyAuthFailureState(auth *Auth, resultErr *Error, retryAfter *time.Durati
 	if shouldSkipCredentialCooldown(resultErr) {
 		return
 	}
-	defer func() {
-		if disableCooling && auth.NextRetryAfter.IsZero() && auth.Quota.NextRecoverAt.IsZero() {
-			auth.Unavailable = false
-			auth.Quota.Exceeded = false
-		}
-	}()
 	auth.Unavailable = true
 	auth.Status = StatusError
 	auth.UpdatedAt = now
@@ -3012,7 +2915,7 @@ func applyAuthFailureState(auth *Auth, resultErr *Error, retryAfter *time.Durati
 	if isTransientRateLimitResultError(resultErr) && statusCode == http.StatusTooManyRequests {
 		// Without a model key the transient capacity rejection degrades to an
 		// auth-level transient cooldown (issue 7017), never quota exhaustion.
-		next := transientRateLimitRetryAfter(now, retryAfter, disableCooling)
+		next := transientRateLimitRetryAfter(now, retryAfter)
 		if !next.IsZero() && auth.Quota.Exceeded && auth.Quota.NextRecoverAt.After(next) {
 			next = auth.Quota.NextRecoverAt
 		}
@@ -3023,7 +2926,7 @@ func applyAuthFailureState(auth *Auth, resultErr *Error, retryAfter *time.Durati
 		auth.Unavailable = !next.IsZero()
 	} else if isCloudflareChallengeResultError(resultErr) {
 		auth.StatusMessage = "cloudflare challenge"
-		next, backoffLevel := nextCloudflareCooldown(auth.Quota.BackoffLevel, disableCooling, now)
+		next, backoffLevel := nextCloudflareCooldown(auth.Quota.BackoffLevel, now)
 		applyCooldownFields(&auth.Quota, QuotaState{
 			Exceeded:      true,
 			Reason:        "cloudflare challenge",
@@ -3033,39 +2936,21 @@ func applyAuthFailureState(auth *Auth, resultErr *Error, retryAfter *time.Durati
 		auth.NextRetryAfter = next
 	} else if isInvalidGrantResultError(resultErr) {
 		auth.StatusMessage = "invalid_grant"
-		if disableCooling {
-			auth.NextRetryAfter = time.Time{}
-		} else {
-			auth.NextRetryAfter = now.Add(30 * time.Minute)
-		}
+		auth.NextRetryAfter = now.Add(30 * time.Minute)
 	} else if isCreditBalanceTooLowResultError(resultErr) {
 		auth.StatusMessage = "payment_required"
-		if disableCooling {
-			auth.NextRetryAfter = time.Time{}
-		} else {
-			auth.NextRetryAfter = now.Add(30 * time.Minute)
-		}
+		auth.NextRetryAfter = now.Add(30 * time.Minute)
 	} else {
 		switch statusCode {
 		case 401:
 			auth.StatusMessage = "unauthorized"
-			if disableCooling {
-				auth.NextRetryAfter = time.Time{}
-			} else {
-				auth.NextRetryAfter = now.Add(30 * time.Minute)
-			}
+			auth.NextRetryAfter = now.Add(30 * time.Minute)
 		case 402, 403:
 			auth.StatusMessage = "payment_required"
-			if disableCooling {
-				auth.NextRetryAfter = time.Time{}
-			} else {
-				auth.NextRetryAfter = now.Add(30 * time.Minute)
-			}
+			auth.NextRetryAfter = now.Add(30 * time.Minute)
 		case 404:
 			auth.StatusMessage = "not_found"
-			if disableCooling {
-				auth.NextRetryAfter = time.Time{}
-			} else if retryAfter != nil && *retryAfter > 0 {
+			if retryAfter != nil && *retryAfter > 0 {
 				auth.NextRetryAfter = now.Add(*retryAfter)
 			} else {
 				auth.NextRetryAfter = now.Add(12 * time.Hour)
@@ -3075,36 +2960,34 @@ func applyAuthFailureState(auth *Auth, resultErr *Error, retryAfter *time.Durati
 			auth.Quota.Exceeded = true
 			auth.Quota.Reason = "quota"
 			var next time.Time
-			if !disableCooling {
-				if retryAfter != nil {
-					cooldown := *retryAfter
-					if cooldown < minQuotaCooldownFloor {
-						cooldown = minQuotaCooldownFloor
-					}
-					next = now.Add(cooldown).Round(0)
-				} else {
-					next, auth.Quota.BackoffLevel = quotaCooldownAfterFailure(auth.Quota, now)
+			if retryAfter != nil {
+				cooldown := *retryAfter
+				if cooldown < minQuotaCooldownFloor {
+					cooldown = minQuotaCooldownFloor
 				}
-				if auth.Quota.Exceeded && auth.Quota.NextRecoverAt.After(next) {
-					next = auth.Quota.NextRecoverAt
-				}
+				next = now.Add(cooldown).Round(0)
+			} else {
+				next, auth.Quota.BackoffLevel = quotaCooldownAfterFailure(auth.Quota, now)
+			}
+			if auth.Quota.Exceeded && auth.Quota.NextRecoverAt.After(next) {
+				next = auth.Quota.NextRecoverAt
 			}
 			auth.Quota.NextRecoverAt = next
 			auth.NextRetryAfter = next
 		case 408, 500, 502, 503, 504, 520, 521, 522, 523, 524, 525, 526:
 			auth.StatusMessage = "transient upstream error"
-			auth.NextRetryAfter = recoverableFailureRetryAfterWithHint(now, retryAfter, disableCooling)
+			auth.NextRetryAfter = recoverableFailureRetryAfterWithHint(now, retryAfter)
 			auth.Unavailable = !auth.NextRetryAfter.IsZero()
 		default:
 			if auth.StatusMessage == "" {
 				auth.StatusMessage = "request failed"
 			}
-			auth.NextRetryAfter = recoverableFailureRetryAfter(now, disableCooling)
+			auth.NextRetryAfter = recoverableFailureRetryAfter(now)
 			auth.Unavailable = !auth.NextRetryAfter.IsZero()
 		}
 	}
-	// A later failure only extends a still-live credential cooldown; a
-	// deliberate zero write (disableCooling) still clears it.
+	// A later failure only extends a still-live credential cooldown; it never
+	// shortens one.
 	if !auth.NextRetryAfter.IsZero() && prevAuthRetryAfter.After(auth.NextRetryAfter) && prevAuthRetryAfter.After(now) {
 		auth.NextRetryAfter = prevAuthRetryAfter
 	}
@@ -3123,7 +3006,7 @@ func quotaCooldownAfterFailure(quota QuotaState, now time.Time) (time.Time, int)
 	if quota.NextRecoverAt.After(now) {
 		return quota.NextRecoverAt, quota.BackoffLevel
 	}
-	cooldown, nextLevel := nextQuotaCooldown(quota.BackoffLevel, false)
+	cooldown, nextLevel := nextQuotaCooldown(quota.BackoffLevel)
 	var next time.Time
 	if cooldown > 0 {
 		next = now.Add(cooldown).Round(0)
@@ -3132,12 +3015,9 @@ func quotaCooldownAfterFailure(quota QuotaState, now time.Time) (time.Time, int)
 }
 
 // nextQuotaCooldown returns the next cooldown duration and updated backoff level for repeated quota errors.
-func nextQuotaCooldown(prevLevel int, disableCooling bool) (time.Duration, int) {
+func nextQuotaCooldown(prevLevel int) (time.Duration, int) {
 	if prevLevel < 0 {
 		prevLevel = 0
-	}
-	if disableCooling {
-		return 0, prevLevel
 	}
 	cooldown := quotaBackoffBase * time.Duration(1<<prevLevel)
 	if cooldown < quotaBackoffBase {

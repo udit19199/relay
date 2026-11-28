@@ -303,25 +303,13 @@ type RemoteManagement struct {
 }
 
 // RoutingConfig configures how credentials are selected for requests.
+// Session affinity is always on: explicit Claude Code, Codex, OpenCode, and pi
+// session headers are preferred, followed by prompt_cache_key, Responses
+// conversation IDs, legacy body IDs, execution or derived session identity,
+// and the message-content hash fallback. Bindings live for one hour, subagents
+// inherit their parent binding, and automatic failover applies when the bound
+// auth becomes unavailable.
 type RoutingConfig struct {
-	// SessionAffinity enables universal session-sticky routing for all clients.
-	// Explicit Claude Code, Codex, OpenCode, and pi session headers are preferred,
-	// followed by prompt_cache_key, Responses conversation IDs, legacy body IDs,
-	// execution or derived session identity, and the existing message-content hash fallback.
-	// Automatic failover is always enabled when bound auth becomes unavailable.
-	SessionAffinity bool `yaml:"session-affinity,omitempty" json:"session-affinity,omitempty"`
-
-	// SessionAffinityTTL specifies how long session-to-auth bindings are retained.
-	// Default: 1h. Accepts duration strings like "30m", "1h", "2h30m".
-	SessionAffinityTTL string `yaml:"session-affinity-ttl,omitempty" json:"session-affinity-ttl,omitempty"`
-
-	// SessionAffinitySubagents controls whether subagents (child sessions with parent references)
-	// inherit and bind to the parent's upstream credential across all providers, maximizing
-	// prompt and KV cache reuse.
-	// When false, subagents are distributed across the credential pool via the fallback selector.
-	// Default: true. Ignored when SessionAffinity is false.
-	SessionAffinitySubagents *bool `yaml:"session-affinity-subagents,omitempty" json:"session-affinity-subagents,omitempty"`
-
 	// SessionAffinityRebindOn controls which credential failures rebind an established session
 	// to the failover credential.
 	// Supported values:
@@ -331,7 +319,6 @@ type RoutingConfig struct {
 	//     auth errors (429, 401/402/403, 404/model support, invalid_grant) rebind as normal.
 	//   - "never": never move or fail over an established session to another credential;
 	//     keep the binding and return the error (or retry the same credential) instead.
-	// Ignored when SessionAffinity is false.
 	SessionAffinityRebindOn string `yaml:"session-affinity-rebind-on,omitempty" json:"session-affinity-rebind-on,omitempty"`
 }
 
@@ -511,10 +498,6 @@ type ClaudeKey struct {
 	// Official api.anthropic.com credentials use native tool search without it.
 	NativeToolSearch bool `yaml:"native-tool-search,omitempty" json:"native-tool-search,omitempty"`
 
-	// DisableCooling overrides the global cooling policy for this credential when set.
-	// True disables auth/model cooldowns; false explicitly enables them.
-	DisableCooling *bool `yaml:"disable-cooling,omitempty" json:"disable-cooling,omitempty"`
-
 	// RequestRetry optionally overrides the global request-retry for this credential.
 	// Nil or a negative value means "use the global request-retry". 0 disables additional retry rounds.
 	RequestRetry *int `yaml:"request-retry,omitempty" json:"request-retry,omitempty"`
@@ -620,10 +603,6 @@ type CodexKey struct {
 
 	// ExcludedModels lists model IDs that should be excluded for this provider.
 	ExcludedModels []string `yaml:"excluded-models,omitempty" json:"excluded-models,omitempty"`
-
-	// DisableCooling overrides the global cooling policy for this credential when set.
-	// True disables auth/model cooldowns; false explicitly enables them.
-	DisableCooling *bool `yaml:"disable-cooling,omitempty" json:"disable-cooling,omitempty"`
 
 	// DisableCodexCloaking optionally overrides the global codex.disable-codex-cloaking for this credential.
 	// True disables cloaking; false explicitly enables cloaking; omitted inherits global codex.disable-codex-cloaking.

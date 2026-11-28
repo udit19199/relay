@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	coreexecutor "github.com/udit19199/relay/internal/service/executor"
 )
@@ -93,7 +94,7 @@ func TestManagerRetryPreservesTerminalContextErrorAfterUpstreamFailure(t *testin
 				provider := "retry-terminal-priority-" + path.name + "-" + terminalCase.name
 				model := provider + "-model"
 				authID := provider + "-auth"
-				upstreamErr := &Error{HTTPStatus: http.StatusServiceUnavailable, Message: "first retry round reached upstream"}
+				upstreamErr := &retryAfterStatusError{status: http.StatusServiceUnavailable, message: "first retry round reached upstream", retryAfter: 5 * time.Millisecond}
 
 				ctx := context.Background()
 				var cancel context.CancelFunc
@@ -103,7 +104,7 @@ func TestManagerRetryPreservesTerminalContextErrorAfterUpstreamFailure(t *testin
 				}
 
 				manager := NewManager(nil, nil, nil)
-				manager.SetRetryConfig(1, 0, 0)
+				manager.SetRetryConfig(1, 30*time.Second)
 				executor := &retryTerminalPriorityExecutor{
 					identifier:  provider,
 					upstreamErr: upstreamErr,

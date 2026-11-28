@@ -550,9 +550,7 @@ func (s *Service) applyRetryConfig(cfg *config.Config) {
 		return
 	}
 	maxInterval := time.Duration(cfg.MaxRetryInterval) * time.Second
-	s.coreManager.SetRetryConfig(cfg.RequestRetry, maxInterval, cfg.MaxRetryCredentials)
-	coreauth.SetTransientErrorCooldownSeconds(cfg.TransientErrorCooldownSeconds)
-	coreauth.SetCredentialQuotaProbeIntervalSeconds(cfg.QuotaProbeIntervalSeconds)
+	s.coreManager.SetRetryConfig(cfg.RequestRetry, maxInterval)
 }
 
 func (s *Service) configureCooldownStateStore(cfg *config.Config) {
@@ -573,7 +571,7 @@ func (s *Service) configureCooldownStateStoreContext(ctx context.Context, cfg *c
 }
 
 func (s *Service) resolveCooldownStateStore(cfg *config.Config) coreauth.CooldownStateStore {
-	if cfg == nil || !cfg.SaveCooldownStatus {
+	if cfg == nil {
 		return nil
 	}
 	if s != nil && s.cooldownStateStore != nil {

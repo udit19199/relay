@@ -12,7 +12,6 @@ import (
 )
 
 func TestMarkResult_429SubSecondRetryAfter_EnforcesMinimumCooldownFloor(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 
 	manager := NewManager(nil, nil, nil)
 	auth := &Auth{
@@ -69,7 +68,6 @@ func TestMarkResult_429SubSecondRetryAfter_EnforcesMinimumCooldownFloor(t *testi
 }
 
 func TestMarkResult_429LongerRetryAfter_PreservedAboveFloor(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 
 	manager := NewManager(nil, nil, nil)
 	auth := &Auth{
@@ -124,7 +122,7 @@ func TestApplyAuthFailureState_429SubSecondRetryAfter_EnforcesMinimumCooldownFlo
 		Message:    "RESOURCE_EXHAUSTED",
 	}
 
-	applyAuthFailureState(auth, quotaErr, &subSecond, now, false)
+	applyAuthFailureState(auth, quotaErr, &subSecond, now)
 
 	if auth.NextRetryAfter.IsZero() {
 		t.Fatal("expected NextRetryAfter to be set")
@@ -141,10 +139,9 @@ func TestApplyAuthFailureState_429SubSecondRetryAfter_EnforcesMinimumCooldownFlo
 }
 
 func TestManager_Execute_429SubSecondRetryAfter_PreventsRetryStorm(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 
 	manager := NewManager(nil, nil, nil)
-	manager.SetRetryConfig(5, 5*time.Second, 6)
+	manager.SetRetryConfig(5, 5*time.Second)
 
 	subSecond := 708 * time.Millisecond
 	executor := &authFallbackExecutor{
@@ -197,7 +194,6 @@ func TestManager_Execute_429SubSecondRetryAfter_PreventsRetryStorm(t *testing.T)
 }
 
 func TestClosestCooldownWaitWithAttempted_ExpiredCooldownDoesNotTriggerZeroWaitForAttemptedAuth(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 
 	manager := NewManager(nil, nil, nil)
 	now := time.Now()
@@ -295,10 +291,9 @@ func (*slowPoolSimulatedExecutor) HttpRequest(context.Context, *Auth, *http.Requ
 }
 
 func TestManager_Execute_SlowPoolExpiredCooldown_PreventsRetryStorm(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 
 	manager := NewManager(nil, nil, nil)
-	manager.SetRetryConfig(5, 5*time.Second, 6)
+	manager.SetRetryConfig(5, 5*time.Second)
 
 	model := "gemini-3.1-flash-image"
 	authIDs := []string{"auth-slow-1", "auth-slow-2"}
@@ -357,7 +352,6 @@ func TestManager_Execute_SlowPoolExpiredCooldown_PreventsRetryStorm(t *testing.T
 }
 
 func TestManager_ShouldRetryAfterError_429EnforcesCooldownWaitEvenWithLargeMaxWait(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 
 	manager := NewManager(nil, nil, nil)
 	now := time.Now()

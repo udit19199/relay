@@ -238,8 +238,8 @@ func TestClaudeExecutor_AuthManager_FableOnlyRejectionDoesNotBlockOpus(t *testin
 	defer server.Close()
 
 	manager := coreauth.NewManager(nil, nil, nil)
-	manager.SetRetryConfig(0, 0, 0)
-	manager.RegisterExecutor(NewClaudeExecutor(&config.Config{DisableCooling: false}))
+	manager.SetRetryConfig(0, 0)
+	manager.RegisterExecutor(NewClaudeExecutor(&config.Config{}))
 
 	auth := &coreauth.Auth{
 		ID:       uuid.NewString() + "-fable-model-scope",
@@ -330,8 +330,8 @@ func TestClaudeExecutor_AuthManager_OverageSpendCapReachedDoesNotBlockOpus_Issue
 	defer server.Close()
 
 	manager := coreauth.NewManager(nil, nil, nil)
-	manager.SetRetryConfig(0, 0, 0)
-	manager.RegisterExecutor(NewClaudeExecutor(&config.Config{DisableCooling: false}))
+	manager.SetRetryConfig(0, 0)
+	manager.RegisterExecutor(NewClaudeExecutor(&config.Config{}))
 
 	auth := &coreauth.Auth{
 		ID:       uuid.NewString() + "-overage-model-scope",
@@ -449,10 +449,9 @@ func TestClaudeExecutor_AuthManager_ModelLevelCoolingConfigScopesSharedRejection
 	defer server.Close()
 
 	manager := coreauth.NewManager(nil, nil, nil)
-	manager.SetRetryConfig(0, 0, 0)
+	manager.SetRetryConfig(0, 0)
 	// Enable ModelLevelCooling on ClaudeConfig
 	manager.RegisterExecutor(NewClaudeExecutor(&config.Config{
-		DisableCooling: false,
 		Claude: config.ClaudeConfig{
 			ModelLevelCooling: true,
 		},
@@ -525,7 +524,7 @@ func TestClaudeExecutor_ExecuteStream_OverageRejectionIsModelScoped(t *testing.T
 	}))
 	defer server.Close()
 
-	executor := NewClaudeExecutor(&config.Config{DisableCooling: false})
+	executor := NewClaudeExecutor(&config.Config{})
 	auth := &coreauth.Auth{
 		ID:       uuid.NewString() + "-stream-overage",
 		Provider: "claude",
@@ -622,8 +621,8 @@ func TestClaudeExecutor_AuthManager_OverageSpendCapWithRetryAfter_Issue5920(t *t
 	defer server.Close()
 
 	manager := coreauth.NewManager(nil, nil, nil)
-	manager.SetRetryConfig(0, 0, 0)
-	manager.RegisterExecutor(NewClaudeExecutor(&config.Config{DisableCooling: false}))
+	manager.SetRetryConfig(0, 0)
+	manager.RegisterExecutor(NewClaudeExecutor(&config.Config{}))
 
 	auth := &coreauth.Auth{
 		ID:       uuid.NewString() + "-issue-5920-overage",
@@ -737,8 +736,8 @@ func TestClaudeExecutor_AuthManager_OverageSpendCapFirstRequestAllowsOpus_Issue5
 	defer server.Close()
 
 	manager := coreauth.NewManager(nil, nil, nil)
-	manager.SetRetryConfig(0, 0, 0)
-	manager.RegisterExecutor(NewClaudeExecutor(&config.Config{DisableCooling: false}))
+	manager.SetRetryConfig(0, 0)
+	manager.RegisterExecutor(NewClaudeExecutor(&config.Config{}))
 
 	auth := &coreauth.Auth{
 		ID:       uuid.NewString() + "-issue-5920-first-fable",
@@ -844,8 +843,8 @@ func TestClaudeExecutor_AuthManager_FableOnlyRejectionWithout5hHeadersAllowsOpus
 	defer server.Close()
 
 	manager := coreauth.NewManager(nil, nil, nil)
-	manager.SetRetryConfig(0, 0, 0)
-	manager.RegisterExecutor(NewClaudeExecutor(&config.Config{DisableCooling: false}))
+	manager.SetRetryConfig(0, 0)
+	manager.RegisterExecutor(NewClaudeExecutor(&config.Config{}))
 
 	auth := &coreauth.Auth{
 		ID:       uuid.NewString() + "-issue-7197-no-5h",

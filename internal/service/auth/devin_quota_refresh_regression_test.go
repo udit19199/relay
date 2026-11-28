@@ -81,7 +81,6 @@ func devinRefreshedObservation(base *Auth, dailyPercent, weeklyPercent string, d
 }
 
 func TestDevinRefresh_ObservationSignalsReachStoredAuth(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	m, auth, _, _ := devinRefreshAuthFixture(t, "devin-refresh-signals-6690")
 	base, _ := m.GetByID(auth.ID)
 
@@ -136,7 +135,6 @@ func TestDevinQuotaExhaustionSchedulesRevalidation(t *testing.T) {
 }
 
 func TestDevinRefresh_RestoredQuotaReleasesCredentialCooldown(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	m, auth, model, sibling := devinRefreshAuthFixture(t, "devin-refresh-restored-6690")
 	base := devinExhaustedAuth(t, m, auth.ID, model, sibling, time.Now().Add(72*time.Hour))
 
@@ -167,7 +165,6 @@ func TestDevinRefresh_RestoredQuotaReleasesCredentialCooldown(t *testing.T) {
 }
 
 func TestDevinRefresh_StillExhaustedPreservesCooldown(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	m, auth, model, sibling := devinRefreshAuthFixture(t, "devin-refresh-exhausted-6690")
 	recoverAt := time.Now().Add(72 * time.Hour)
 	base := devinExhaustedAuth(t, m, auth.ID, model, sibling, recoverAt)
@@ -190,7 +187,6 @@ func TestDevinRefresh_StillExhaustedPreservesCooldown(t *testing.T) {
 }
 
 func TestDevinRefresh_StaleObservationCannotReleaseCooldown(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	m, auth, model, sibling := devinRefreshAuthFixture(t, "devin-refresh-stale-6690")
 	base := devinExhaustedAuth(t, m, auth.ID, model, sibling, time.Now().Add(72*time.Hour))
 
@@ -215,7 +211,6 @@ func TestDevinRefresh_StaleObservationCannotReleaseCooldown(t *testing.T) {
 }
 
 func TestDevinMarkResult_EnrollsExhaustedCredentialForRevalidation(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	m, auth, model, _ := devinRefreshAuthFixture(t, "devin-enroll-6690")
 
 	loop := newAuthAutoRefreshLoop(m, 5*time.Second, 1)
@@ -248,7 +243,6 @@ func TestDevinMarkResult_EnrollsExhaustedCredentialForRevalidation(t *testing.T)
 }
 
 func TestDevinRefresh_PropagatedSiblingKeepsPreExistingBlock(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	m, auth, model, sibling := devinRefreshAuthFixture(t, "devin-propagated-sibling-6690")
 
 	// Sibling first earns an unrelated long block (404 -> 12h).
@@ -298,7 +292,6 @@ func TestDevinRefresh_PropagatedSiblingKeepsPreExistingBlock(t *testing.T) {
 }
 
 func TestDevinRefresh_PreservesSiblingModelScoped429Block(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	m, auth, model, sibling := devinRefreshAuthFixture(t, "devin-sibling-429-6690")
 
 	// Sibling earns an independent model-scoped 429 block (12h).
@@ -332,7 +325,6 @@ func TestDevinRefresh_PreservesSiblingModelScoped429Block(t *testing.T) {
 }
 
 func TestDevinRefresh_PreservesSibling404UnderLongerQuota(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	m, auth, model, sibling := devinRefreshAuthFixture(t, "devin-sibling-404-long-6690")
 
 	// Sibling earns a 404 block (12h); the credential quota runs longer (72h),
@@ -368,7 +360,6 @@ func TestDevinRefresh_PreservesSibling404UnderLongerQuota(t *testing.T) {
 }
 
 func TestDevinRefresh_RepeatedQuotaExtensionsFullyRelease(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	m, auth, model, sibling := devinRefreshAuthFixture(t, "devin-repeated-quota-6690")
 
 	for _, retry := range []time.Duration{2 * time.Hour, 6 * time.Hour, 24 * time.Hour} {
@@ -394,7 +385,6 @@ func TestDevinRefresh_RepeatedQuotaExtensionsFullyRelease(t *testing.T) {
 }
 
 func TestDevinRefresh_RepeatedPropagationReleasesHealthySibling(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	m, auth, model, sibling := devinRefreshAuthFixture(t, "devin-repeat-prop-6690")
 
 	// Sibling gains a healthy ModelState from a successful request.
@@ -429,7 +419,6 @@ func TestDevinRefresh_OwnFailureAfterPropagationUpdatesIndependentLayer(t *testi
 		{name: "own 404", status: http.StatusNotFound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			withQuotaCooldownEnabled(t)
 			m, auth, model, sibling := devinRefreshAuthFixture(t, "devin-own-after-prop-"+tc.name+"-6690")
 
 			// Credential quota propagates to the sibling first.
@@ -468,7 +457,6 @@ func TestDevinRefresh_OwnFailureAfterPropagationUpdatesIndependentLayer(t *testi
 }
 
 func TestDevinQuotaShadowSurvivesCooldownPersistenceReload(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	m, auth, model, sibling := devinRefreshAuthFixture(t, "devin-shadow-persist-6690")
 
 	m.MarkResult(context.Background(), Result{
@@ -515,7 +503,6 @@ func TestDevinQuotaShadowSurvivesCooldownPersistenceReload(t *testing.T) {
 }
 
 func TestDevinRefresh_AlternatingCredentialReportsFullyRelease(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	m, auth, model, sibling := devinRefreshAuthFixture(t, "devin-alternating-6690")
 
 	// Model reports credential exhaustion first; an in-flight sibling request
@@ -543,7 +530,6 @@ func TestDevinRefresh_AlternatingCredentialReportsFullyRelease(t *testing.T) {
 }
 
 func TestDevinRefresh_OwnFailureUnderLongQuotaKeepsOwnDeadline(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	m, auth, model, sibling := devinRefreshAuthFixture(t, "devin-own-deadline-6690")
 
 	// Sibling starts with a healthy state, then a 72h credential quota wraps it.
@@ -586,7 +572,6 @@ func TestDevinClearCooldown_ClearsIndependentShadow(t *testing.T) {
 }
 
 func TestDevinRestoredIndependent_KeepsStaleSuccessWatermark(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	m, auth, model, sibling := devinRefreshAuthFixture(t, "devin-watermark-6690")
 
 	qr := 2 * time.Hour
@@ -621,7 +606,6 @@ func TestDevinRestoredIndependent_KeepsStaleSuccessWatermark(t *testing.T) {
 }
 
 func TestDevinRefresh_ReportingModelKeepsIndependentBlock(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	m, auth, model, sibling := devinRefreshAuthFixture(t, "devin-reporting-own-6690")
 
 	// Model reports credential exhaustion; sibling then reports its own 404;
@@ -658,7 +642,6 @@ func TestDevinRefresh_ReportingModelKeepsIndependentBlock(t *testing.T) {
 }
 
 func TestDevinRefresh_TwoWindowsNormalizeStaleWrap(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	m, auth, model, sibling := devinRefreshAuthFixture(t, "devin-two-windows-6690")
 
 	// First quota window (short, expires immediately for the test clock).
@@ -709,7 +692,6 @@ func TestDevinRefresh_TwoWindowsNormalizeStaleWrap(t *testing.T) {
 }
 
 func TestDevinRefresh_AlternatingAfterReloadFullyReleases(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	m, auth, model, sibling := devinRefreshAuthFixture(t, "devin-alt-reload-6690")
 
 	qr := 72 * time.Hour
@@ -832,7 +814,6 @@ func TestCooldownRecord_IndependentStateJSONRoundTrip(t *testing.T) {
 }
 
 func TestDevinRefresh_InFlightCompositionKeepsExactOwnDeadline(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	m, auth, model, sibling := devinRefreshAuthFixture(t, "devin-inflight-exact-6690")
 
 	// 72h credential quota first; the (untracked) sibling then reports its
@@ -869,7 +850,6 @@ func TestDevinRefresh_InFlightCompositionKeepsExactOwnDeadline(t *testing.T) {
 }
 
 func TestDevinRefresh_ReportingModelKeepsModelScoped429(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	m, auth, model, _ := devinRefreshAuthFixture(t, "devin-reporting-429-6690")
 
 	// The model first earns an ordinary model-scoped 429 (12h), then reports
@@ -902,7 +882,6 @@ func TestDevinRefresh_ReportingModelKeepsModelScoped429(t *testing.T) {
 }
 
 func TestDevinRefresh_LegacyLabelOnlySiblingReleases(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	m, auth, model, sibling := devinRefreshAuthFixture(t, "devin-legacy-label-6690")
 
 	// Legacy persisted shape: propagated label, no marker/shadow fields.
@@ -940,7 +919,6 @@ func TestDevinRefresh_LegacyLabelOnlySiblingReleases(t *testing.T) {
 }
 
 func TestDevinRefresh_ExpiredWindowThenNewOwnFailurePreserved(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	m, auth, model, sibling := devinRefreshAuthFixture(t, "devin-expire-success-6690")
 
 	// Model earns a 12h independent model-scoped 429; sibling wraps it with
@@ -1094,7 +1072,6 @@ func TestDevinRestoreDoesNotCaptureCredentialDerivedLegacyQuota(t *testing.T) {
 }
 
 func TestDevinRestoreIndependentRecordUnderLiveWrapPreserved(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	m, auth, model, sibling := devinRefreshAuthFixture(t, "devin-restore-under-wrap-6690")
 
 	// Live credential quota wraps the credential (model has no state yet).
@@ -1133,7 +1110,6 @@ func TestDevinRestoreIndependentRecordUnderLiveWrapPreserved(t *testing.T) {
 
 func TestDevinFirstWrapDoesNotCaptureLegacyExhaustion(t *testing.T) {
 	t.Run("sibling", func(t *testing.T) {
-		withQuotaCooldownEnabled(t)
 		m, auth, model, sibling := devinRefreshAuthFixture(t, "devin-legacy-firstwrap-sib-6690")
 		seed, _ := m.GetByID(auth.ID)
 		seed.ModelStates = map[string]*ModelState{
@@ -1165,7 +1141,6 @@ func TestDevinFirstWrapDoesNotCaptureLegacyExhaustion(t *testing.T) {
 		}
 	})
 	t.Run("reporting", func(t *testing.T) {
-		withQuotaCooldownEnabled(t)
 		m, auth, model, _ := devinRefreshAuthFixture(t, "devin-legacy-firstwrap-rep-6690")
 		seed, _ := m.GetByID(auth.ID)
 		seed.ModelStates = map[string]*ModelState{
@@ -1221,7 +1196,6 @@ func TestDevinRevalidate_EvaluatorFalseKeepsFutureSchedule(t *testing.T) {
 }
 
 func TestDevinRefresh_RestoredKeepsUnrelatedModelCooldown(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	m, auth, model, sibling := devinRefreshAuthFixture(t, "devin-refresh-unrelated-6690")
 	recoverAt := time.Now().Add(72 * time.Hour)
 	base := devinExhaustedAuth(t, m, auth.ID, model, sibling, recoverAt)

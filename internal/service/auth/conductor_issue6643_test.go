@@ -94,7 +94,6 @@ func (*issue6643ConcurrentExecutor) HttpRequest(context.Context, *Auth, *http.Re
 // watermark tests and returns the manager.
 func issue6643SeqTestAuth(t *testing.T, authID string) *Manager {
 	t.Helper()
-	withQuotaCooldownEnabled(t)
 	manager := NewManager(nil, nil, nil)
 	if _, errRegister := manager.Register(WithSkipPersist(context.Background()), &Auth{
 		ID:       authID,
@@ -257,7 +256,6 @@ func TestManager_Issue6643_RestoreKeepsCooldownWatermark(t *testing.T) {
 // cooldown was recorded must not clear that cooldown, so the exhausted
 // credential stops being selected until the cooldown expires.
 func TestManager_Issue6643_InFlightSuccessesKeepFreshQuotaCooldown(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 
 	const (
 		authID = "issue6643-auth"

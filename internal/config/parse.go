@@ -17,9 +17,6 @@ func ParseConfigBytes(data []byte) (*Config, error) {
 
 	var cfg Config
 	// Keep defaults aligned with LoadConfigOptional.
-	cfg.DisableCooling = false
-	cfg.SaveCooldownStatus = false
-	cfg.TransientErrorCooldownSeconds = 0
 	cfg.Pprof.Enable = false
 	cfg.Pprof.Addr = DefaultPprofAddr
 
@@ -42,10 +39,6 @@ func ParseConfigBytes(data []byte) (*Config, error) {
 	}
 
 	cfg.KVStore.Path = strings.TrimSpace(cfg.KVStore.Path)
-
-	if cfg.MaxRetryCredentials < 0 {
-		cfg.MaxRetryCredentials = 0
-	}
 
 	cfg.NormalizeClaudeConfig()
 

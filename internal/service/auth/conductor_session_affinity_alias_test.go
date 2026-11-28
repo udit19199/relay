@@ -14,7 +14,6 @@ import (
 )
 
 func TestManagerSessionAffinityAliasCooldownPreservesSelection(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	for strategy, newFallback := range map[string]func() Selector{
 		"round-robin":          func() Selector { return &RoundRobinSelector{} },
 		"weighted-round-robin": func() Selector { return &RoundRobinSelector{} },
@@ -28,7 +27,7 @@ func TestManagerSessionAffinityAliasCooldownPreservesSelection(t *testing.T) {
 					selector := NewSessionAffinitySelector(newFallback())
 					t.Cleanup(selector.Stop)
 					manager := NewManager(nil, selector, nil)
-					manager.SetRetryConfig(0, 0, 0)
+					manager.SetRetryConfig(0, 0)
 					// Order the lower tier first to catch fallback paths that forget to
 					// narrow the manager's across-priority candidates before selecting.
 					highID, lowID := "z-high-"+t.Name(), "a-low-"+t.Name()

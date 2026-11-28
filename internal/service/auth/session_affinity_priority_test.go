@@ -601,16 +601,12 @@ func (e scriptedFailoverExecutor) CountTokens(_ context.Context, _ *Auth, _ core
 }
 
 func TestManagerExecuteAndStreamRebindOnQuotaEndToEnd(t *testing.T) {
-	for _, disableCooling := range []bool{false, true} {
+	for _, disableCooling := range []bool{false} {
 		name := "cooling_enabled"
 		if disableCooling {
 			name = "cooling_disabled"
 		}
 		t.Run(name, func(t *testing.T) {
-			prevCooling := quotaCooldownDisabled.Load()
-			SetQuotaCooldownDisabled(disableCooling)
-			t.Cleanup(func() { SetQuotaCooldownDisabled(prevCooling) })
-
 			ctx := context.Background()
 			provider := "exec-rebind-quota-" + name
 			model := "exec-rebind-quota-model"
@@ -1007,7 +1003,7 @@ func TestManagerExecuteAndStreamRebindOnNeverEndToEnd(t *testing.T) {
 	var failAuthErr map[string]func(call int) error
 	calls := make(map[string]int)
 	manager := NewManager(nil, nil, nil)
-	manager.SetRetryConfig(2, 30*time.Second, 0)
+	manager.SetRetryConfig(2, 30*time.Second)
 	affinity := NewSessionAffinitySelectorWithConfig(SessionAffinityConfig{
 		Fallback: &RoundRobinSelector{},
 		TTL:      time.Hour,
@@ -1112,17 +1108,14 @@ func TestManagerExecuteAndStreamRebindOnNeverEndToEnd(t *testing.T) {
 		t.Fatalf("Execute after authA quota recovery = %q (err=%v), want %q", string(resp.Payload), errExec, authAID)
 	}
 
-	// 6. Transient 502 error on authA (with transient cooldown disabled) is retried on authA through retry rounds and never sent to authB.
-	prevTransientSec := transientErrorCooldownSeconds.Load()
-	SetTransientErrorCooldownSeconds(-1)
-	defer SetTransientErrorCooldownSeconds(int(prevTransientSec))
-
+	// 6. Transient 502 error on authA carrying a small retry hint is retried on authA through retry rounds and never sent to authB.
+	manager.SetRetryConfig(3, 30*time.Second)
 	calls[authAID] = 0
 	calls[authBID] = 0
 	failAuthErr = map[string]func(int) error{
 		authAID: func(call int) error {
 			if call == 1 {
-				return &Error{HTTPStatus: http.StatusBadGateway, Message: "502 bad gateway"}
+				return &retryAfterStatusError{status: http.StatusBadGateway, message: "502 bad gateway", retryAfter: 10 * time.Millisecond}
 			}
 			return nil
 		},
@@ -1136,19 +1129,19 @@ func TestManagerExecuteAndStreamRebindOnNeverEndToEnd(t *testing.T) {
 	}
 
 	// 7. When authA fails with 502 across all retry rounds (or cooldown exceeds maxWait), Execute returns 503 session_auth_retry and never calls authB.
-	SetTransientErrorCooldownSeconds(-1)
-	manager.SetRetryConfig(2, 30*time.Second, 0)
+	manager.SetRetryConfig(2, 30*time.Second)
 	calls[authAID] = 0
 	calls[authBID] = 0
 	failAuthErr = map[string]func(int) error{
 		authAID: func(_ int) error {
-			return &Error{HTTPStatus: http.StatusBadGateway, Message: "502 overloaded"}
+			return &retryAfterStatusError{status: http.StatusBadGateway, message: "502 overloaded", retryAfter: 10 * time.Millisecond}
 		},
 	}
 	_, errExec = manager.Execute(ctx, []string{provider}, req, sessionAOpts)
 	if errExec == nil || statusCodeFromError(errExec) != http.StatusServiceUnavailable {
 		t.Fatalf("Execute exhausted 502 retry rounds = %v, want 503 session_auth_retry", errExec)
 	}
+	expireSessionAffinityPriorityModelCooldown(t, manager, authAID, model)
 	var exhaustedRetryErr *Error
 	if !errors.As(errExec, &exhaustedRetryErr) || exhaustedRetryErr == nil || exhaustedRetryErr.Code != "session_auth_retry" {
 		t.Fatalf("Execute exhausted 502 error = %v, want session_auth_retry", errExec)
@@ -1158,10 +1151,14 @@ func TestManagerExecuteAndStreamRebindOnNeverEndToEnd(t *testing.T) {
 	}
 
 	// 8. When authA is in transient 502 cooldown exceeding maxWait, both initial and subsequent requests on session A return 503 session_auth_retry and never call authB.
-	SetTransientErrorCooldownSeconds(0)
-	manager.SetRetryConfig(2, 0, 0)
+	manager.SetRetryConfig(2, 0)
 	calls[authAID] = 0
 	calls[authBID] = 0
+	failAuthErr = map[string]func(int) error{
+		authAID: func(_ int) error {
+			return &retryAfterStatusError{status: http.StatusBadGateway, message: "502 overloaded", retryAfter: 5 * time.Second}
+		},
+	}
 	_, errExec = manager.Execute(ctx, []string{provider}, req, sessionAOpts)
 	if errExec == nil || statusCodeFromError(errExec) != http.StatusServiceUnavailable {
 		t.Fatalf("Execute initial 502 with cooldown = %v, want 503 session_auth_retry", errExec)
@@ -1198,7 +1195,7 @@ func TestManagerSessionAffinityRebindOnNeverSingleAuthDisabledOrModelRemovedRetu
 	authID := provider + "-only"
 
 	manager := NewManager(nil, nil, nil)
-	manager.SetRetryConfig(0, 0, 0)
+	manager.SetRetryConfig(0, 0)
 	affinity := NewSessionAffinitySelectorWithConfig(SessionAffinityConfig{
 		Fallback: &RoundRobinSelector{},
 		TTL:      time.Hour,

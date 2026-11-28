@@ -19,7 +19,6 @@ type streamQuotaError struct {
 func (e streamQuotaError) IsCredentialScoped() bool { return e.credentialScoped }
 
 func TestExecuteStreamQuotaFailurePreservesCooldownAndScope(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	for _, credentialScoped := range []bool{true, false} {
 		for _, weighted := range []bool{false, true} {
 			name := fmt.Sprintf("credential_scope=%t/weighted=%t", credentialScoped, weighted)
@@ -29,7 +28,7 @@ func TestExecuteStreamQuotaFailurePreservesCooldownAndScope(t *testing.T) {
 					selector = &RoundRobinSelector{}
 				}
 				manager := NewManager(nil, selector, nil)
-				manager.SetRetryConfig(3, 30*time.Second, 0)
+				manager.SetRetryConfig(3, 30*time.Second)
 				model := "stream-quota-model"
 				siblingModel := "stream-quota-sibling"
 				highID := "stream-quota-high-" + name

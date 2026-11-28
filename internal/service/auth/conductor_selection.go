@@ -1149,11 +1149,11 @@ func (m *Manager) HasProviderAuth(provider string) bool {
 	return false
 }
 
-func (m *Manager) retrySettings() (int, int, time.Duration) {
+func (m *Manager) retrySettings() (int, time.Duration) {
 	if m == nil {
-		return 0, 0, 0
+		return 0, 0
 	}
-	return int(m.requestRetry.Load()), int(m.maxRetryCredentials.Load()), time.Duration(m.maxRetryInterval.Load())
+	return int(m.requestRetry.Load()), time.Duration(m.maxRetryInterval.Load())
 }
 
 func effectiveRequestRetryLimit(auth *Auth, defaultRetry int) int {
@@ -1339,14 +1339,13 @@ func (m *Manager) closestCooldownWaitWithAttemptedForRequest(ctx context.Context
 		if len(attempted) > 0 {
 			_, wasAttempted = attempted[auth.ID]
 		}
-		coolingDisabled := m.cooldownDisabledForAuth(auth)
 		// A transient capacity rejection cools only until its provider hint,
 		// so an attempted credential whose last failure was transient and
 		// which carries no live quota deadline for this model must schedule
 		// by its actual remaining cooldown (including an explicit zero
 		// hint) instead of gaining the quota wait floor.
 		transientZeroWait := !hasLiveQuotaCooldown(auth, checkModel, now) && hasTransientZeroWaitEligibility(auth, checkModel)
-		if !wasAttempted || coolingDisabled || status != http.StatusTooManyRequests || transientZeroWait {
+		if !wasAttempted || status != http.StatusTooManyRequests || transientZeroWait {
 			if next.IsZero() {
 				return 0, true
 			}
@@ -1436,7 +1435,7 @@ func (m *Manager) retryAllowedForRequest(ctx context.Context, attempt int, provi
 }
 
 func (m *Manager) shouldRetryAfterError(err error, attempt int, providers []string, model string, maxWait time.Duration) (time.Duration, bool) {
-	defaultRequestRetry, _, _ := m.retrySettings()
+	defaultRequestRetry, _ := m.retrySettings()
 	return m.shouldRetryAfterErrorWithAttempted(context.Background(), coreexecutor.Options{}, err, attempt, providers, model, maxWait, defaultRequestRetry, nil)
 }
 

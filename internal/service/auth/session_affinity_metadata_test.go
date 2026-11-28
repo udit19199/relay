@@ -81,13 +81,11 @@ func TestManagerSessionAffinityMixedPoolNilMetadataPropagatesFailureCleanup(t *t
 			ID:       auth1ID,
 			Provider: p1,
 			Status:   StatusActive,
-			Metadata: map[string]any{"disable_cooling": true}, // Disable cooling so availability remains active, relying on session affinity unbind
 		},
 		{
 			ID:       auth2ID,
 			Provider: p2,
 			Status:   StatusActive,
-			Metadata: map[string]any{"disable_cooling": true},
 		},
 	} {
 		if _, errRegister := manager.Register(WithSkipPersist(ctx), auth); errRegister != nil {

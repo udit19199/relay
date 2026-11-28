@@ -43,7 +43,7 @@ func dialRefusedError() error {
 
 func TestManager_ShouldRetryAfterError_RetriesPreHTTPTransportFailure(t *testing.T) {
 	m := NewManager(nil, nil, nil)
-	m.SetRetryConfig(1, 0, 0)
+	m.SetRetryConfig(1, 0)
 	model := "gpt-transport-retry-" + uuid.NewString()
 	authID := "transport-retry-" + uuid.NewString()
 	registry.GetGlobalRegistry().RegisterClient(authID, "codex", []*registry.ModelInfo{{ID: model}})
@@ -154,13 +154,6 @@ func TestCallerOwnedContextErrorsAreNotRetryableTransport(t *testing.T) {
 }
 
 func TestManager_MarkResult_PreHTTPTransportFailureDoesNotCooldown(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
-
-	prevTransient := transientErrorCooldownSeconds.Load()
-	SetTransientErrorCooldownSeconds(5)
-	t.Cleanup(func() { transientErrorCooldownSeconds.Store(prevTransient) })
 
 	model := "gpt-6-astra"
 	cases := []struct {
@@ -190,12 +183,9 @@ func TestManager_MarkResult_PreHTTPTransportFailureDoesNotCooldown(t *testing.T)
 }
 
 func TestExecuteRetriesPreHTTPTransportFailureWithoutCooling(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	manager := NewManager(nil, nil, nil)
-	manager.SetRetryConfig(1, 0, 0)
+	manager.SetRetryConfig(1, 0)
 	executor := &transportThenSuccessExecutor{
 		identifier: "codex",
 		fail:       windowsCodexTLSHandshakeError(),
@@ -224,9 +214,6 @@ func TestExecuteRetriesPreHTTPTransportFailureWithoutCooling(t *testing.T) {
 }
 
 func TestManager_HTTP2ClosedConnectionRespectsRequestRetry(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	for _, message := range []string{
 		"http2: client connection force closed via ClientConn.Close",
@@ -236,7 +223,7 @@ func TestManager_HTTP2ClosedConnectionRespectsRequestRetry(t *testing.T) {
 			for _, retries := range []int{0, 1} {
 				t.Run(fmt.Sprintf("%s/%s/retries=%d", message, kind, retries), func(t *testing.T) {
 					m := NewManager(nil, nil, nil)
-					m.SetRetryConfig(retries, 0, 0)
+					m.SetRetryConfig(retries, 0)
 					executor := &transportThenSuccessExecutor{identifier: "openai-compatibility", fail: errors.New(message)}
 					m.RegisterExecutor(executor)
 					model := "http2-retry-" + uuid.NewString()
@@ -292,12 +279,9 @@ func TestManager_HTTP2ClosedConnectionRespectsRequestRetry(t *testing.T) {
 }
 
 func TestExecuteDoesNotPoisonCredentialOnPreHTTPTransportFailure(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	manager := NewManager(nil, nil, nil)
-	manager.SetRetryConfig(0, 0, 0)
+	manager.SetRetryConfig(0, 0)
 	executor := &transportThenSuccessExecutor{
 		identifier: "codex",
 		fail:       windowsCodexTLSHandshakeError(),
@@ -372,9 +356,6 @@ func (e *alwaysFailExecutor) callCount() int { return e.calls }
 // request-retry 3 means the initial attempt plus three additional rounds,
 // and a caller deadline with the same retry setting still runs only once.
 func TestExecuteRetriesPreHTTPTransportFailureToConfiguredRounds(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	transportErr := &url.Error{
 		Op:  "Post",
@@ -392,7 +373,7 @@ func TestExecuteRetriesPreHTTPTransportFailureToConfiguredRounds(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			manager := NewManager(nil, nil, nil)
-			manager.SetRetryConfig(3, 0, 0)
+			manager.SetRetryConfig(3, 0)
 			executor := &alwaysFailExecutor{identifier: "claude", fail: tt.err}
 			manager.RegisterExecutor(executor)
 

@@ -30,7 +30,7 @@ func newIssue6631Handler(t *testing.T, raw string) (*Handler, string, *gin.Engin
 	h := &Handler{cfg: cfg, configFilePath: path}
 	router := gin.New()
 	router.PUT("/v0/management/request-retry", h.PutRequestRetry)
-	router.PUT("/v0/management/max-retry-credentials", h.PutMaxRetryCredentials)
+	router.PUT("/v0/management/max-retry-interval", h.PutMaxRetryInterval)
 	return h, path, router
 }
 
@@ -57,7 +57,7 @@ func readIssue6631Disk(t *testing.T, path string) *config.Config {
 }
 
 func TestSetConfigIgnoresConfigLoadedBeforeManagementSave_Issue6631(t *testing.T) {
-	h, path, router := newIssue6631Handler(t, "request-retry: 3\nmax-retry-credentials: 0\n")
+	h, path, router := newIssue6631Handler(t, "request-retry: 3\nmax-retry-interval: 0\n")
 	// A watcher reload read config.yaml before the next save and publishes late.
 	staleReload, errLoad := config.LoadConfig(path)
 	if errLoad != nil {
@@ -66,17 +66,17 @@ func TestSetConfigIgnoresConfigLoadedBeforeManagementSave_Issue6631(t *testing.T
 
 	putIssue6631Value(t, router, "/v0/management/request-retry", `{"value":5}`)
 	h.SetConfig(staleReload)
-	putIssue6631Value(t, router, "/v0/management/max-retry-credentials", `{"value":7}`)
+	putIssue6631Value(t, router, "/v0/management/max-retry-interval", `{"value":7}`)
 
 	h.mu.Lock()
-	memoryRetry, memoryCredentials := h.cfg.RequestRetry, h.cfg.MaxRetryCredentials
+	memoryRetry, memoryInterval := h.cfg.RequestRetry, h.cfg.MaxRetryInterval
 	h.mu.Unlock()
-	if memoryRetry != 5 || memoryCredentials != 7 {
-		t.Fatalf("in-memory config = request-retry %d, max-retry-credentials %d; want 5, 7", memoryRetry, memoryCredentials)
+	if memoryRetry != 5 || memoryInterval != 7 {
+		t.Fatalf("in-memory config = request-retry %d, max-retry-interval %d; want 5, 7", memoryRetry, memoryInterval)
 	}
 	disk := readIssue6631Disk(t, path)
-	if disk.RequestRetry != 5 || disk.MaxRetryCredentials != 7 {
-		t.Fatalf("config.yaml = request-retry %d, max-retry-credentials %d; want 5, 7", disk.RequestRetry, disk.MaxRetryCredentials)
+	if disk.RequestRetry != 5 || disk.MaxRetryInterval != 7 {
+		t.Fatalf("config.yaml = request-retry %d, max-retry-interval %d; want 5, 7", disk.RequestRetry, disk.MaxRetryInterval)
 	}
 }
 
@@ -110,7 +110,7 @@ func TestSetConfigAppliesCurrentFileAndNonFileConfigs_Issue6631(t *testing.T) {
 }
 
 func TestManagementWritesSurviveConcurrentReloadPublications_Issue6631(t *testing.T) {
-	h, path, router := newIssue6631Handler(t, "request-retry: 0\nmax-retry-credentials: 0\n")
+	h, path, router := newIssue6631Handler(t, "request-retry: 0\nmax-retry-interval: 0\n")
 
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
@@ -138,12 +138,12 @@ func TestManagementWritesSurviveConcurrentReloadPublications_Issue6631(t *testin
 	const writes = 40
 	for i := 1; i <= writes; i++ {
 		putIssue6631Value(t, router, "/v0/management/request-retry", fmt.Sprintf(`{"value":%d}`, i))
-		putIssue6631Value(t, router, "/v0/management/max-retry-credentials", fmt.Sprintf(`{"value":%d}`, i))
+		putIssue6631Value(t, router, "/v0/management/max-retry-interval", fmt.Sprintf(`{"value":%d}`, i))
 	}
 	stopPublisher()
 
 	disk := readIssue6631Disk(t, path)
-	if disk.RequestRetry != writes || disk.MaxRetryCredentials != writes {
-		t.Fatalf("config.yaml = request-retry %d, max-retry-credentials %d; want %d, %d", disk.RequestRetry, disk.MaxRetryCredentials, writes, writes)
+	if disk.RequestRetry != writes || disk.MaxRetryInterval != writes {
+		t.Fatalf("config.yaml = request-retry %d, max-retry-interval %d; want %d, %d", disk.RequestRetry, disk.MaxRetryInterval, writes, writes)
 	}
 }

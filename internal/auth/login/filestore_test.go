@@ -157,10 +157,10 @@ func TestFileTokenStoreNormalizesLegacyCredentialMetadata(t *testing.T) {
 			ID:       "legacy-save.json",
 			FileName: "legacy-save.json",
 			Metadata: map[string]any{
-				"type":            "codex",
-				"request-retry":   2,
-				"request_retry":   0,
-				"disable-cooling": true,
+				"type":          "codex",
+				"request-retry": 2,
+				"request_retry": 0,
+				"proxy-url":     "http://proxy",
 			},
 		}
 
@@ -172,7 +172,7 @@ func TestFileTokenStoreNormalizesLegacyCredentialMetadata(t *testing.T) {
 		if errRead != nil {
 			t.Fatalf("read saved auth file: %v", errRead)
 		}
-		want := []byte(`{"type":"codex","request_retry":0,"disable_cooling":true,"disabled":false}`)
+		want := []byte(`{"type":"codex","request_retry":0,"proxy_url":"http://proxy","disabled":false}`)
 		if !jsonEqual(persisted, want) {
 			t.Fatalf("saved auth file = %s, want JSON equal to %s", persisted, want)
 		}
@@ -181,7 +181,7 @@ func TestFileTokenStoreNormalizesLegacyCredentialMetadata(t *testing.T) {
 	t.Run("list", func(t *testing.T) {
 		baseDir := t.TempDir()
 		path := filepath.Join(baseDir, "legacy-list.json")
-		if errWrite := os.WriteFile(path, []byte(`{"type":"codex","request-retry":2,"disable-cooling":true}`), 0o600); errWrite != nil {
+		if errWrite := os.WriteFile(path, []byte(`{"type":"codex","request-retry":2,"proxy-url":"http://proxy"}`), 0o600); errWrite != nil {
 			t.Fatalf("write legacy auth file: %v", errWrite)
 		}
 		store := NewFileTokenStore()
@@ -197,10 +197,10 @@ func TestFileTokenStoreNormalizesLegacyCredentialMetadata(t *testing.T) {
 		if got := auths[0].Metadata["request_retry"]; got != float64(2) {
 			t.Fatalf("listed request_retry = %#v, want 2", got)
 		}
-		if got := auths[0].Metadata["disable_cooling"]; got != true {
-			t.Fatalf("listed disable_cooling = %#v, want true", got)
+		if got := auths[0].Metadata["proxy_url"]; got != "http://proxy" {
+			t.Fatalf("listed proxy_url = %#v, want http://proxy", got)
 		}
-		for _, legacy := range []string{"request-retry", "disable-cooling"} {
+		for _, legacy := range []string{"request-retry", "proxy-url"} {
 			if _, exists := auths[0].Metadata[legacy]; exists {
 				t.Fatalf("listed metadata retained %q: %#v", legacy, auths[0].Metadata)
 			}

@@ -105,14 +105,14 @@ func TestV8PresencePrecedenceAndCleanup(t *testing.T) {
 	for _, tc := range []struct {
 		name, raw string
 		retry     int
-		cooling   bool
+		interval  int
 		keys      int
 		unchanged bool
 	}{
-		{"legacy", "request-retry: 4\ndisable-cooling: true\napi-keys: [old]\n", 4, true, 1, true},
-		{"mixed explicit zero", "request-retry: 4\ndisable-cooling: true\napi-keys: [old]\nrouting:\n  retry: {request-retry: 0}\n  cooldown: {disable-cooling: false}\naccess: {api-keys: []}\n", 0, false, 0, false},
-		{"version does not force migration", "config-version: 8\nrequest-retry: 4\ndisable-cooling: true\napi-keys: [old]\n", 4, true, 1, true},
-		{"partial new block", "request-retry: 4\ndisable-cooling: true\napi-keys: [old]\nrouting: {retry: {max-retry-credentials: 2}}\n", 4, true, 1, true},
+		{"legacy", "request-retry: 4\nmax-retry-interval: 15\napi-keys: [old]\n", 4, 15, 1, true},
+		{"mixed explicit zero", "request-retry: 4\nmax-retry-interval: 15\napi-keys: [old]\nrouting:\n  retry: {request-retry: 0, max-retry-interval: 0}\naccess: {api-keys: []}\n", 0, 0, 0, false},
+		{"version does not force migration", "config-version: 8\nrequest-retry: 4\nmax-retry-interval: 15\napi-keys: [old]\n", 4, 15, 1, true},
+		{"partial new block", "request-retry: 4\napi-keys: [old]\nrouting: {retry: {max-retry-interval: 30}}\n", 4, 30, 1, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "config.yaml")
@@ -123,8 +123,8 @@ func TestV8PresencePrecedenceAndCleanup(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if cfg.RequestRetry != tc.retry || cfg.DisableCooling != tc.cooling || len(cfg.APIKeys) != tc.keys {
-				t.Fatalf("unexpected effective config: retry=%d cooling=%v keys=%d", cfg.RequestRetry, cfg.DisableCooling, len(cfg.APIKeys))
+			if cfg.RequestRetry != tc.retry || cfg.MaxRetryInterval != tc.interval || len(cfg.APIKeys) != tc.keys {
+				t.Fatalf("unexpected effective config: retry=%d interval=%d keys=%d", cfg.RequestRetry, cfg.MaxRetryInterval, len(cfg.APIKeys))
 			}
 			saved, _ := os.ReadFile(path)
 			if tc.unchanged && string(saved) != tc.raw {
@@ -133,7 +133,7 @@ func TestV8PresencePrecedenceAndCleanup(t *testing.T) {
 			if !tc.unchanged {
 				var doc yaml.Node
 				_ = yaml.Unmarshal(saved, &doc)
-				if yamlPath(doc.Content[0], "request-retry") != nil || legacyPath(doc.Content[0], "api-keys") != nil || yamlPath(doc.Content[0], "disable-cooling") != nil {
+				if yamlPath(doc.Content[0], "request-retry") != nil || legacyPath(doc.Content[0], "api-keys") != nil || yamlPath(doc.Content[0], "max-retry-interval") != nil {
 					t.Fatal("conflicting legacy fields remain")
 				}
 			}
@@ -152,13 +152,11 @@ func TestV8KeyInheritance(t *testing.T) {
       headers: {X-Group: yes}
       models: [{name: model, alias: alias}]
       excluded-models: [blocked]
-      disable-cooling: true
       request-retry: 3
       keys:
         - api-key: inherited
           priority: null
           headers: null
-          disable-cooling: null
           request-retry: null
         - api-key: overridden
           priority: 0
@@ -167,7 +165,6 @@ func TestV8KeyInheritance(t *testing.T) {
           headers: {}
           models: []
           excluded-models: []
-          disable-cooling: false
           request-retry: 0
         - api-key: global-retry
           request-retry: -1
@@ -191,10 +188,10 @@ func TestV8KeyInheritance(t *testing.T) {
 				t.Fatal("group did not expand to three keys")
 			}
 			first, second, third := keys.Content[0], keys.Content[1], keys.Content[2]
-			if yamlPath(first, "priority").Value != "7" || yamlPath(first, "request-retry").Value != "3" || yamlPath(first, "disable-cooling").Value != "true" || yamlPath(first, "headers") == nil {
+			if yamlPath(first, "priority").Value != "7" || yamlPath(first, "request-retry").Value != "3" || yamlPath(first, "headers") == nil {
 				t.Fatal("null did not inherit")
 			}
-			if yamlPath(second, "request-retry").Value != "0" || yamlPath(second, "disable-cooling").Value != "false" || yamlPath(third, "request-retry").Value != "-1" {
+			if yamlPath(second, "request-retry").Value != "0" || yamlPath(third, "request-retry").Value != "-1" {
 				t.Fatal("explicit overrides lost")
 			}
 			for _, name := range []string{"headers", "models", "excluded-models"} {
@@ -216,7 +213,6 @@ codex-api-key:
     base-url: https://example.invalid
     headers: {X-Test: first}
     request-retry: 0
-    disable-cooling: false
   - api-key: b
     base-url: https://example.invalid
     headers: {X-Test: second}
@@ -300,7 +296,7 @@ proxy-url: old
 
 func TestV8MigrationCommentsUnknownNestedFields(t *testing.T) {
 	raw := []byte(`server: {port: 8317}
-routing: {session-affinity: true}
+routing: {session-affinity-rebind-on: quota}
 oauth:
   providers:
     codex:
@@ -326,7 +322,7 @@ oauth:
 		t.Fatalf("unknown nested field was not preserved as a comment: %s", migrated)
 	}
 	cfg, err := ParseConfigBytes(migrated)
-	if err != nil || !cfg.Routing.SessionAffinity || !cfg.Codex.DisableCodexCloaking {
+	if err != nil || cfg.Routing.SessionAffinityRebindOn != "quota" || !cfg.Codex.DisableCodexCloaking {
 		t.Fatalf("migration changed known settings: cfg=%+v error=%v", cfg, err)
 	}
 	remigrated, _, err := NormalizeConfigLayout(migrated, true)

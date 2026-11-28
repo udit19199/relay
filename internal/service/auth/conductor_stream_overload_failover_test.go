@@ -71,12 +71,9 @@ func successStreamResult() *coreexecutor.StreamResult {
 // request-retry=5 and max-retry-credentials=6, do three consecutive overloaded accounts get
 // skipped so the fourth credential serves the request?
 func TestExecuteStream_BootstrapOverload_SkipsConsecutiveOverloadedCredentials(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	m := NewManager(nil, nil, nil)
-	m.SetRetryConfig(5, 0, 6)
+	m.SetRetryConfig(5, 0)
 	ids := registerOverloadAuths(t, m, 6)
 
 	var mu sync.Mutex
@@ -126,12 +123,9 @@ func TestExecuteStream_BootstrapOverload_SkipsConsecutiveOverloadedCredentials(t
 }
 
 func TestExecuteStream_BootstrapCapacity_SkipsConsecutiveOverloadedCredentials(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	m := NewManager(nil, nil, nil)
-	m.SetRetryConfig(5, 0, 6)
+	m.SetRetryConfig(5, 0)
 	ids := registerOverloadAuths(t, m, 6)
 
 	var mu sync.Mutex
@@ -183,13 +177,10 @@ func TestExecuteStream_BootstrapCapacity_SkipsConsecutiveOverloadedCredentials(t
 // The credential budget must be honoured: when every credential is overloaded the request fails
 // after max-retry-credentials attempts rather than looping forever.
 func TestExecuteStream_BootstrapOverload_StopsAtCredentialBudget(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	m := NewManager(nil, nil, nil)
 	// Six credentials exist and only four may be attempted in one round.
-	m.SetRetryConfig(5, 0, 4)
+	m.SetRetryConfig(5, 0)
 	registerOverloadAuths(t, m, 6)
 
 	var mu sync.Mutex

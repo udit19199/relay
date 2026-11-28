@@ -141,56 +141,6 @@ func TestAuthManager_UpdatePreservesActiveCredentialCooldown(t *testing.T) {
 	}
 }
 
-func TestAuthManager_DisableCoolingDoesNotPermanentlyBlock(t *testing.T) {
-	SetQuotaCooldownDisabled(true)
-	t.Cleanup(func() { SetQuotaCooldownDisabled(false) })
-
-	manager := NewManager(nil, nil, nil)
-
-	baseID := uuid.NewString()
-	auth := &Auth{
-		ID:       baseID + "-claude-disable-cooling",
-		Provider: "claude",
-		Attributes: map[string]string{
-			"api_key": "test-key",
-		},
-	}
-
-	reg := registry.GetGlobalRegistry()
-	reg.RegisterClient(auth.ID, "claude", []*registry.ModelInfo{
-		{ID: "claude-3-5-sonnet-20241022"},
-		{ID: "claude-3-opus-20240229"},
-	})
-	t.Cleanup(func() {
-		reg.UnregisterClient(auth.ID)
-	})
-
-	if _, err := manager.Register(context.Background(), auth); err != nil {
-		t.Fatalf("register auth: %v", err)
-	}
-
-	// 429 arrives while cooling is disabled
-	sevenDayDuration := 7 * 24 * time.Hour
-	manager.MarkResult(context.Background(), Result{
-		AuthID:          auth.ID,
-		Provider:        "claude",
-		Model:           "claude-3-5-sonnet-20241022",
-		Success:         false,
-		RetryAfter:      &sevenDayDuration,
-		CredentialScope: true,
-		Error:           &Error{HTTPStatus: http.StatusTooManyRequests, Message: "7d limit rejected"},
-	})
-
-	// Must NOT be blocked when cooling is disabled
-	for _, m := range []string{"claude-3-5-sonnet-20241022", "claude-3-opus-20240229"} {
-		updatedAuth, _ := manager.GetByID(auth.ID)
-		blocked, _, _ := isAuthBlockedForModel(updatedAuth, m, time.Now())
-		if blocked {
-			t.Fatalf("model %q was blocked even though cooling is disabled", m)
-		}
-	}
-}
-
 func TestAuthManager_NonClaudeProvider_Model429DoesNotBlockSiblingModels(t *testing.T) {
 	manager := NewManager(nil, nil, nil)
 

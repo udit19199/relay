@@ -111,9 +111,6 @@ func (s *issue6416MockStore) List(context.Context) ([]*Auth, error) {
 // while the request is in flight, a subsequent 429 from the old request must NOT cool down
 // or mark unavailable the new credential.
 func TestManager_Issue6416_LateResultBeforeCredentialUpdate_DoesNotCooldownNewCredential(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	model := "gpt-5"
 	executor := &issue6416TestExecutor{id: "codex"}
@@ -206,9 +203,6 @@ func TestManager_Issue6416_LateResultBeforeCredentialUpdate_DoesNotCooldownNewCr
 // that streaming responses where the stream fails with 429 after credentials were replaced
 // do not cool down the newly installed credential.
 func TestManager_Issue6416_LateStreamResultBeforeCredentialUpdate_DoesNotCooldownNewCredential(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	model := "gpt-5"
 	executor := &issue6416TestExecutor{id: "codex"}
@@ -302,9 +296,6 @@ func TestManager_Issue6416_LateStreamResultBeforeCredentialUpdate_DoesNotCooldow
 // initializes CredentialVersion from store even when unpersisted (value 0), so that
 // subsequent in-flight requests and updates track version changes correctly.
 func TestManager_Issue6416_LoadInitializesCredentialVersion(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	model := "gpt-5"
 	executor := &issue6416TestExecutor{id: "codex"}
@@ -391,9 +382,6 @@ func TestManager_Issue6416_LoadInitializesCredentialVersion(t *testing.T) {
 // that in-flight requests that hit 401 on an invalidated old token do not mark the
 // newly installed token as unauthorized or unavailable.
 func TestManager_Issue6416_Late401ResultBeforeCredentialUpdate_DoesNotInvalidateNewCredential(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	model := "gpt-5"
 	executor := &issue6416TestExecutor{id: "codex"}
@@ -463,9 +451,6 @@ func TestManager_Issue6416_Late401ResultBeforeCredentialUpdate_DoesNotInvalidate
 // that rotating an API key (without refresh token) properly increments CredentialVersion
 // and isolates the new API key from in-flight failures of the old API key.
 func TestManager_Issue6416_APIKeyRotation_LateResultDoesNotCooldownNewAPIKey(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	model := "gpt-5"
 	executor := &issue6416TestExecutor{id: "codex"}
@@ -543,9 +528,6 @@ func TestManager_Issue6416_APIKeyRotation_LateResultDoesNotCooldownNewAPIKey(t *
 // MarkResult directly ignores availability and cooldown effects when CredentialVersion
 // is older than the current registered auth, even if result version is 0 when auth version > 1.
 func TestManager_Issue6416_DirectMarkResult_StaleCredentialVersionIgnored(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	model := "gpt-5"
 	m := NewManager(nil, nil, nil)
@@ -635,9 +617,6 @@ func TestManager_Issue6416_DirectMarkResult_StaleCredentialVersionIgnored(t *tes
 // TestManager_Issue6416_DirectMarkResult_StaleRegistrationEpochIgnored verifies that
 // MarkResult directly ignores results from a previous registration epoch.
 func TestManager_Issue6416_DirectMarkResult_StaleRegistrationEpochIgnored(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	model := "gpt-5"
 	m := NewManager(nil, nil, nil)
@@ -692,9 +671,6 @@ func TestManager_Issue6416_DirectMarkResult_StaleRegistrationEpochIgnored(t *tes
 // that late failures from an older credential version do not unseat or tear down
 // session affinity bindings on the updated credential.
 func TestManager_Issue6416_LateResultBeforeCredentialUpdate_PreservesSessionAffinity(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	model := "gpt-5"
 	fallback := &RoundRobinSelector{}
@@ -770,9 +746,6 @@ func TestManager_Issue6416_LateResultBeforeCredentialUpdate_PreservesSessionAffi
 // that updating non-secret fields (like Label or ProxyURL) does not advance CredentialVersion,
 // ensuring in-flight failures correctly cool down the credential.
 func TestManager_Issue6416_NonSecretUpdate_PreservesVersionAndAppliesCooldown(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	model := "gpt-5"
 	executor := &issue6416TestExecutor{id: "codex"}

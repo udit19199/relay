@@ -1421,7 +1421,7 @@ func TestReloadConfigRedispatchesUnchangedAuthForGlobalOAuthExclusionChange(t *t
 	}
 }
 
-func TestReloadConfigTriggersCallbackForMaxRetryCredentialsChange(t *testing.T) {
+func TestReloadConfigTriggersCallbackForMaxRetryIntervalChange(t *testing.T) {
 	tmpDir := t.TempDir()
 	authDir := filepath.Join(tmpDir, "auth")
 	if err := os.MkdirAll(authDir, 0o755); err != nil {
@@ -1430,16 +1430,14 @@ func TestReloadConfigTriggersCallbackForMaxRetryCredentialsChange(t *testing.T) 
 	configPath := filepath.Join(tmpDir, "config.yaml")
 
 	oldCfg := &config.Config{
-		AuthDir:             authDir,
-		MaxRetryCredentials: 0,
-		RequestRetry:        1,
-		MaxRetryInterval:    5,
+		AuthDir:          authDir,
+		RequestRetry:     1,
+		MaxRetryInterval: 5,
 	}
 	newCfg := &config.Config{
-		AuthDir:             authDir,
-		MaxRetryCredentials: 2,
-		RequestRetry:        1,
-		MaxRetryInterval:    5,
+		AuthDir:          authDir,
+		RequestRetry:     1,
+		MaxRetryInterval: 7,
 	}
 	data, errMarshal := yaml.Marshal(newCfg)
 	if errMarshal != nil {
@@ -1450,7 +1448,7 @@ func TestReloadConfigTriggersCallbackForMaxRetryCredentialsChange(t *testing.T) 
 	}
 
 	callbackCalls := 0
-	callbackMaxRetryCredentials := -1
+	callbackMaxRetryInterval := -1
 	w := &Watcher{
 		configPath:     configPath,
 		authDir:        authDir,
@@ -1458,7 +1456,7 @@ func TestReloadConfigTriggersCallbackForMaxRetryCredentialsChange(t *testing.T) 
 		reloadCallback: func(cfg *config.Config) {
 			callbackCalls++
 			if cfg != nil {
-				callbackMaxRetryCredentials = cfg.MaxRetryCredentials
+				callbackMaxRetryInterval = cfg.MaxRetryInterval
 			}
 		},
 	}
@@ -1471,14 +1469,14 @@ func TestReloadConfigTriggersCallbackForMaxRetryCredentialsChange(t *testing.T) 
 	if callbackCalls != 1 {
 		t.Fatalf("expected reload callback to be called once, got %d", callbackCalls)
 	}
-	if callbackMaxRetryCredentials != 2 {
-		t.Fatalf("expected callback MaxRetryCredentials=2, got %d", callbackMaxRetryCredentials)
+	if callbackMaxRetryInterval != 7 {
+		t.Fatalf("expected callback MaxRetryInterval=7, got %d", callbackMaxRetryInterval)
 	}
 
 	w.clientsMutex.RLock()
 	defer w.clientsMutex.RUnlock()
-	if w.config == nil || w.config.MaxRetryCredentials != 2 {
-		t.Fatalf("expected watcher config MaxRetryCredentials=2, got %+v", w.config)
+	if w.config == nil || w.config.MaxRetryInterval != 7 {
+		t.Fatalf("expected watcher config MaxRetryInterval=7, got %+v", w.config)
 	}
 }
 

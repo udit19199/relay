@@ -170,9 +170,6 @@ func TestManagerExecute_PreparesAndPersistsMissingRequestAuthMetadata(t *testing
 }
 
 func TestManagerExecute_PrepareAuth403TriggersCooldown(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	const model = "gemini-3.1-pro"
 	store := &requestPrepareStore{}

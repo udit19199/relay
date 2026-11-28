@@ -113,9 +113,6 @@ func TestWarnLogUpstreamFailureUsesMarkedHomeDiagnostic(t *testing.T) {
 }
 
 func TestWarnLogOnAuthUnavailable_SingleProvider(t *testing.T) {
-	previousCooldown := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previousCooldown) })
 
 	hook := setupTestLoggerHook(t)
 	m := NewManager(nil, nil, nil)
@@ -198,9 +195,6 @@ func TestWarnLogOnAuthUnavailable_SingleProvider(t *testing.T) {
 }
 
 func TestWarnLogOnAuthUnavailable_SessionAffinityLegacyPath(t *testing.T) {
-	previousCooldown := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previousCooldown) })
 
 	hook := setupTestLoggerHook(t)
 	m := NewManager(nil, nil, nil)
@@ -264,9 +258,6 @@ func TestWarnLogOnAuthUnavailable_SessionAffinityLegacyPath(t *testing.T) {
 }
 
 func TestWarnLogOnAuthUnavailable_MixedProviders(t *testing.T) {
-	previousCooldown := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previousCooldown) })
 
 	hook := setupTestLoggerHook(t)
 	m := NewManager(nil, nil, nil)
@@ -344,9 +335,6 @@ func TestWarnLogOnAuthUnavailable_MixedProviders(t *testing.T) {
 }
 
 func TestWarnLogOnUpstreamFailure_NonStream(t *testing.T) {
-	previousCooldown := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previousCooldown) })
 
 	hook := setupTestLoggerHook(t)
 	m := NewManager(nil, nil, nil)
@@ -407,9 +395,6 @@ func TestWarnLogOnUpstreamFailure_NonStream(t *testing.T) {
 }
 
 func TestWarnLogOnUpstreamFailure_401RefreshSuccess_DoesNotLogWarn(t *testing.T) {
-	previousCooldown := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previousCooldown) })
 
 	hook := setupTestLoggerHook(t)
 	m := NewManager(nil, nil, nil)
@@ -468,9 +453,6 @@ func TestWarnLogOnUpstreamFailure_401RefreshSuccess_DoesNotLogWarn(t *testing.T)
 }
 
 func TestWarnLogOnUpstreamFailure_ClientCanceled_DoesNotLogWarn(t *testing.T) {
-	previousCooldown := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previousCooldown) })
 
 	hook := setupTestLoggerHook(t)
 	m := NewManager(nil, nil, nil)
@@ -519,9 +501,6 @@ func TestWarnLogOnUpstreamFailure_ClientCanceled_DoesNotLogWarn(t *testing.T) {
 }
 
 func TestWarnLogOnStreamUpstreamFailure(t *testing.T) {
-	previousCooldown := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previousCooldown) })
 
 	hook := setupTestLoggerHook(t)
 	m := NewManager(nil, nil, nil)
@@ -582,9 +561,6 @@ func TestWarnLogOnStreamUpstreamFailure(t *testing.T) {
 }
 
 func TestWarnLogOnStreamBootstrapFailure(t *testing.T) {
-	previousCooldown := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previousCooldown) })
 
 	hook := setupTestLoggerHook(t)
 	m := NewManager(nil, nil, nil)

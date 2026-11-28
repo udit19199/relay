@@ -749,26 +749,6 @@ func (a *Auth) ProxyInfo() string {
 	return "via proxy"
 }
 
-// DisableCoolingOverride returns the auth-scoped disable_cooling override when present.
-// The value is read from metadata key "disable_cooling" (or legacy "disable-cooling").
-// The second return value distinguishes explicit false from an absent override.
-func (a *Auth) DisableCoolingOverride() (bool, bool) {
-	if a == nil || a.Metadata == nil {
-		return false, false
-	}
-	if val, ok := a.Metadata["disable_cooling"]; ok {
-		if parsed, okParse := parseBoolAny(val); okParse {
-			return parsed, true
-		}
-	}
-	if val, ok := a.Metadata["disable-cooling"]; ok {
-		if parsed, okParse := parseBoolAny(val); okParse {
-			return parsed, true
-		}
-	}
-	return false, false
-}
-
 // ToolPrefixDisabled returns whether the proxy_ tool name prefix should be
 // skipped for this auth. When true, tool names are sent to Anthropic unchanged.
 // The value is read from metadata key "tool_prefix_disabled" (or "tool-prefix-disabled").

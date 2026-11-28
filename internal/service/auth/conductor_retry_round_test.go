@@ -6,6 +6,7 @@ import (
 	"sort"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/udit19199/relay/internal/registry"
 	coreexecutor "github.com/udit19199/relay/internal/service/executor"
@@ -25,14 +26,14 @@ func (e *retryRoundCallExecutor) Execute(_ context.Context, auth *Auth, _ coreex
 	e.mu.Lock()
 	e.executeIDs = append(e.executeIDs, auth.ID)
 	e.mu.Unlock()
-	return coreexecutor.Response{}, &Error{HTTPStatus: http.StatusInternalServerError, Message: "retry-round test failure"}
+	return coreexecutor.Response{}, &retryAfterStatusError{status: http.StatusInternalServerError, message: "retry-round test failure", retryAfter: 5 * time.Millisecond}
 }
 
 func (e *retryRoundCallExecutor) ExecuteStream(_ context.Context, auth *Auth, _ coreexecutor.Request, _ coreexecutor.Options) (*coreexecutor.StreamResult, error) {
 	e.mu.Lock()
 	e.streamIDs = append(e.streamIDs, auth.ID)
 	e.mu.Unlock()
-	return nil, &Error{HTTPStatus: http.StatusInternalServerError, Message: "retry-round test failure"}
+	return nil, &retryAfterStatusError{status: http.StatusInternalServerError, message: "retry-round test failure", retryAfter: 5 * time.Millisecond}
 }
 
 func (*retryRoundCallExecutor) Refresh(_ context.Context, auth *Auth) (*Auth, error) {
@@ -43,7 +44,7 @@ func (e *retryRoundCallExecutor) CountTokens(_ context.Context, auth *Auth, _ co
 	e.mu.Lock()
 	e.countIDs = append(e.countIDs, auth.ID)
 	e.mu.Unlock()
-	return coreexecutor.Response{}, &Error{HTTPStatus: http.StatusInternalServerError, Message: "retry-round test failure"}
+	return coreexecutor.Response{}, &retryAfterStatusError{status: http.StatusInternalServerError, message: "retry-round test failure", retryAfter: 5 * time.Millisecond}
 }
 
 func (*retryRoundCallExecutor) HttpRequest(context.Context, *Auth, *http.Request) (*http.Response, error) {
@@ -79,7 +80,7 @@ func registerRetryRoundLocalAuths(t *testing.T, manager *Manager, provider, mode
 		if _, errRegister := manager.Register(context.Background(), &Auth{
 			ID:       id,
 			Provider: provider,
-			Metadata: map[string]any{"request_retry": limits[id], "disable_cooling": true},
+			Metadata: map[string]any{"request_retry": limits[id]},
 		}); errRegister != nil {
 			t.Fatalf("register %s: %v", id, errRegister)
 		}
@@ -129,7 +130,7 @@ func TestExecuteRetryRoundCredentialWindows(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			manager := NewManager(nil, nil, nil)
-			manager.SetRetryConfig(3, 0, 0)
+			manager.SetRetryConfig(3, 30*time.Second)
 			executor := &retryRoundCallExecutor{identifier: "retry-round-test"}
 			manager.RegisterExecutor(executor)
 			registerRetryRoundLocalAuths(t, manager, "retry-round-test", "retry-round-model", map[string]int{
@@ -149,34 +150,6 @@ func TestExecuteRetryRoundCredentialWindows(t *testing.T) {
 	}
 }
 
-func TestExecuteRetryRoundMaxCredentialsAgesSkippedAuths(t *testing.T) {
-	manager := NewManager(nil, nil, nil)
-	manager.SetRetryConfig(2, 0, 3)
-	executor := &retryRoundCallExecutor{identifier: "retry-round-test"}
-	manager.RegisterExecutor(executor)
-	registerRetryRoundLocalAuths(t, manager, "retry-round-test", "retry-round-model-cap", map[string]int{
-		"retry-cap-a": 1,
-		"retry-cap-b": 1,
-		"retry-cap-c": 1,
-		"retry-cap-d": 2,
-	})
-
-	if _, errExecute := manager.Execute(context.Background(), []string{"retry-round-test"}, coreexecutor.Request{Model: "retry-round-model-cap"}, coreexecutor.Options{}); errExecute == nil {
-		t.Fatal("execution error = nil, want terminal retry error")
-	}
-	calls := executor.ids("execute")
-	if len(calls) != 7 {
-		t.Fatalf("credential calls = %v, want three initial, three round-1, and one round-2 call", calls)
-	}
-	counts := countRetryRoundIDs(calls)
-	if counts["retry-cap-a"] > 2 || counts["retry-cap-b"] > 2 || counts["retry-cap-c"] > 2 || counts["retry-cap-d"] > 3 {
-		t.Fatalf("credential call counts exceed their round windows: %#v", counts)
-	}
-	if calls[len(calls)-1] != "retry-cap-d" {
-		t.Fatalf("last retry call = %q, want retry-cap-d; calls=%v", calls[len(calls)-1], calls)
-	}
-}
-
 type retryConfigMutationExecutor struct {
 	identifier  string
 	manager     *Manager
@@ -190,14 +163,14 @@ func (e *retryConfigMutationExecutor) Identifier() string { return e.identifier 
 
 func (e *retryConfigMutationExecutor) Execute(context.Context, *Auth, coreexecutor.Request, coreexecutor.Options) (coreexecutor.Response, error) {
 	if e.recordCall() == 1 {
-		return coreexecutor.Response{}, &Error{HTTPStatus: http.StatusInternalServerError, Message: "retry config changed"}
+		return coreexecutor.Response{}, &retryAfterStatusError{status: http.StatusInternalServerError, message: "retry config changed", retryAfter: 5 * time.Millisecond}
 	}
 	return coreexecutor.Response{Payload: []byte("ok")}, nil
 }
 
 func (e *retryConfigMutationExecutor) ExecuteStream(context.Context, *Auth, coreexecutor.Request, coreexecutor.Options) (*coreexecutor.StreamResult, error) {
 	if e.recordCall() == 1 {
-		return nil, &Error{HTTPStatus: http.StatusInternalServerError, Message: "retry config changed"}
+		return nil, &retryAfterStatusError{status: http.StatusInternalServerError, message: "retry config changed", retryAfter: 5 * time.Millisecond}
 	}
 	chunks := make(chan coreexecutor.StreamChunk)
 	close(chunks)
@@ -210,7 +183,7 @@ func (*retryConfigMutationExecutor) Refresh(_ context.Context, auth *Auth) (*Aut
 
 func (e *retryConfigMutationExecutor) CountTokens(context.Context, *Auth, coreexecutor.Request, coreexecutor.Options) (coreexecutor.Response, error) {
 	if e.recordCall() == 1 {
-		return coreexecutor.Response{}, &Error{HTTPStatus: http.StatusInternalServerError, Message: "retry config changed"}
+		return coreexecutor.Response{}, &retryAfterStatusError{status: http.StatusInternalServerError, message: "retry config changed", retryAfter: 5 * time.Millisecond}
 	}
 	return coreexecutor.Response{Payload: []byte("ok")}, nil
 }
@@ -224,7 +197,7 @@ func (e *retryConfigMutationExecutor) recordCall() int {
 	defer e.mu.Unlock()
 	e.calls++
 	if e.calls == 1 {
-		e.manager.SetRetryConfig(e.nextDefault, 0, 0)
+		e.manager.SetRetryConfig(e.nextDefault, 30*time.Second)
 	}
 	return e.calls
 }
@@ -277,7 +250,7 @@ func TestExecuteSnapshotsDefaultRequestRetry(t *testing.T) {
 		for _, scenario := range scenarios {
 			t.Run(path.name+"/"+scenario.name, func(t *testing.T) {
 				manager := NewManager(nil, nil, nil)
-				manager.SetRetryConfig(scenario.initial, 0, 0)
+				manager.SetRetryConfig(scenario.initial, 30*time.Second)
 				executor := &retryConfigMutationExecutor{
 					identifier:  "retry-config-snapshot",
 					manager:     manager,
@@ -292,7 +265,6 @@ func TestExecuteSnapshotsDefaultRequestRetry(t *testing.T) {
 				if _, errRegister := manager.Register(context.Background(), &Auth{
 					ID:       authID,
 					Provider: "retry-config-snapshot",
-					Metadata: map[string]any{"disable_cooling": true},
 				}); errRegister != nil {
 					t.Fatalf("register auth: %v", errRegister)
 				}

@@ -87,9 +87,8 @@ func registerRetryRoundLocalAuthsSkipCoolingOverride(t *testing.T, manager *Mana
 
 func issue7017Setup(t *testing.T, retry int, maxWait time.Duration, execErr error, authIDs ...string) (*Manager, *issue7017Executor) {
 	t.Helper()
-	withQuotaCooldownEnabled(t)
 	manager := NewManager(nil, nil, nil)
-	manager.SetRetryConfig(retry, maxWait, 0)
+	manager.SetRetryConfig(retry, maxWait)
 	executor := &issue7017Executor{err: execErr}
 	manager.RegisterExecutor(executor)
 	reg := registry.GetGlobalRegistry()
@@ -189,7 +188,6 @@ func TestIssue7017ExecuteCountCoolsWithoutQuota(t *testing.T) {
 func TestIssue7017CredentialScopedTransientFallsBackToQuota(t *testing.T) {
 	hint := 60 * time.Second
 	manager := NewManager(nil, nil, nil)
-	withQuotaCooldownEnabled(t)
 	auth := &Auth{ID: "turn-scoped", Provider: "codex", Metadata: map[string]any{"type": "codex"}}
 	issue7017Register(t, manager, auth)
 
@@ -213,10 +211,6 @@ func TestIssue7017CredentialScopedTransientFallsBackToQuota(t *testing.T) {
 }
 
 func TestIssue7017TransientZeroCooldownKeepsQuotaDeadline(t *testing.T) {
-	withQuotaCooldownEnabled(t)
-	prev := transientErrorCooldownSeconds.Load()
-	transientErrorCooldownSeconds.Store(-1)
-	t.Cleanup(func() { transientErrorCooldownSeconds.Store(prev) })
 
 	future := time.Now().Add(2 * time.Hour)
 	manager := NewManager(nil, nil, nil)

@@ -75,11 +75,8 @@ func buildV8Paths() []configPath {
 
 		{"kv-store", "server.kv-store"},
 		{"remote-management", "management"}, {"api-keys", "access.api-keys"},
-		{"request-retry", "routing.retry.request-retry"}, {"max-retry-credentials", "routing.retry.max-retry-credentials"},
+		{"request-retry", "routing.retry.request-retry"},
 		{"max-retry-interval", "routing.retry.max-retry-interval"},
-		{"disable-cooling", "routing.cooldown.disable-cooling"}, {"save-cooldown-status", "routing.cooldown.save-cooldown-status"},
-		{"transient-error-cooldown-seconds", "routing.cooldown.transient-error-cooldown-seconds"},
-		{"quota-probe-interval-seconds", "routing.cooldown.quota-probe-interval-seconds"},
 		{"proxy-url", "requests.proxy-url"}, {"passthrough-headers", "requests.passthrough-headers"},
 		{"streaming", "requests.streaming"}, {"payload", "requests.payload"},
 		{"auth-dir", "oauth.auth-dir"}, {"auth-auto-refresh-workers", "oauth.auth-auto-refresh-workers"},
@@ -343,7 +340,7 @@ func flattenV8(node *yaml.Node) (*yaml.Node, error) {
 
 var sharedKeyFields = map[string]bool{
 	"priority": true, "prefix": true, "proxy-url": true, "headers": true,
-	"models": true, "excluded-models": true, "disable-cooling": true,
+	"models": true, "excluded-models": true,
 	"request-retry": true, "request-scoped-errors": true,
 	// connection-pool follows proxy-url: a group-level default that each key may
 	// override, so an operator can pool one provider without touching the others.

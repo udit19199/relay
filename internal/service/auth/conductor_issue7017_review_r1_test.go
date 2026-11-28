@@ -54,10 +54,9 @@ func (*issue7017MarkingExecutor) HttpRequest(context.Context, *Auth, *http.Reque
 }
 
 func TestIssue7017ExecuteMarkedAttemptKeepsTrustedRetryAfter(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	hint := 256 * time.Second
 	manager := NewManager(nil, nil, nil)
-	manager.SetRetryConfig(0, 0, 0)
+	manager.SetRetryConfig(0, 0)
 	manager.RegisterExecutor(&issue7017MarkingExecutor{inner: issue7017HintError{msg: issue7017TurnBody(), hint: &hint}})
 	registerRetryRoundLocalAuthsSkipCoolingOverride(t, manager, "turn-marked")
 
@@ -71,10 +70,9 @@ func TestIssue7017ExecuteMarkedAttemptKeepsTrustedRetryAfter(t *testing.T) {
 }
 
 func TestIssue7017ExecuteStreamMarkedAttemptKeepsTrustedRetryAfter(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	hint := 256 * time.Second
 	manager := NewManager(nil, nil, nil)
-	manager.SetRetryConfig(0, 0, 0)
+	manager.SetRetryConfig(0, 0)
 	manager.RegisterExecutor(&issue7017MarkingExecutor{inner: issue7017HintError{msg: issue7017TurnBody(), hint: &hint}})
 	registerRetryRoundLocalAuthsSkipCoolingOverride(t, manager, "turn-marked-stream")
 
@@ -88,12 +86,11 @@ func TestIssue7017ExecuteStreamMarkedAttemptKeepsTrustedRetryAfter(t *testing.T)
 }
 
 func TestIssue7017ExecuteStreamBootstrapMarkedAttemptKeepsTrustedRetryAfter(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	issue7017StreamFirstChunk = true
 	t.Cleanup(func() { issue7017StreamFirstChunk = false })
 	hint := 256 * time.Second
 	manager := NewManager(nil, nil, nil)
-	manager.SetRetryConfig(0, 0, 0)
+	manager.SetRetryConfig(0, 0)
 	manager.RegisterExecutor(&issue7017MarkingExecutor{inner: issue7017HintError{msg: issue7017TurnBody(), hint: &hint}})
 	registerRetryRoundLocalAuthsSkipCoolingOverride(t, manager, "turn-marked-bootstrap")
 
@@ -114,7 +111,6 @@ func TestIssue7017ExecuteStreamBootstrapMarkedAttemptKeepsTrustedRetryAfter(t *t
 }
 
 func TestIssue7017MarkResultExplicitZeroHintSkipsCooldown(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	zero := time.Duration(0)
 	manager := NewManager(nil, nil, nil)
 	auth := &Auth{ID: "turn-zero-hint", Provider: "codex", Metadata: map[string]any{"type": "codex"}}
@@ -148,7 +144,6 @@ func TestIssue7017MarkResultExplicitZeroHintSkipsCooldown(t *testing.T) {
 }
 
 func TestIssue7017TransientZeroHintKeepsQuotaDeadline(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	zero := time.Duration(0)
 	future := time.Now().Add(2 * time.Hour)
 	manager := NewManager(nil, nil, nil)

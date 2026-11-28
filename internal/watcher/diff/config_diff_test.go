@@ -148,15 +148,12 @@ func TestBuildConfigChangeDetails_CodexOrphanDelegationCompatibility(t *testing.
 func TestBuildConfigChangeDetails_XAIKeys(t *testing.T) {
 	oldRetry := 1
 	newRetry := 0
-	oldDisableCooling := false
-	newDisableCooling := true
 	oldCfg := &config.Config{XAIKey: []config.XAIKey{{
 		APIKey:         "old-key",
 		Priority:       1,
 		BaseURL:        "https://old.example.com/v1",
 		ProxyURL:       "http://old-proxy",
 		Websockets:     false,
-		DisableCooling: &oldDisableCooling,
 		RequestRetry:   &oldRetry,
 		Headers:        map[string]string{"X-Test": "old"},
 		Models:         []config.XAIModel{{Name: "grok-old", Alias: "grok"}},
@@ -168,7 +165,6 @@ func TestBuildConfigChangeDetails_XAIKeys(t *testing.T) {
 		BaseURL:        "https://new.example.com/v1",
 		ProxyURL:       "http://new-proxy",
 		Websockets:     true,
-		DisableCooling: &newDisableCooling,
 		RequestRetry:   &newRetry,
 		Headers:        map[string]string{"X-Test": "new"},
 		Models:         []config.XAIModel{{Name: "grok-new", Alias: "grok"}},
@@ -180,7 +176,6 @@ func TestBuildConfigChangeDetails_XAIKeys(t *testing.T) {
 	expectContains(t, changes, "xai[0].proxy-url: http://old-proxy -> http://new-proxy")
 	expectContains(t, changes, "xai[0].priority: 1 -> 2")
 	expectContains(t, changes, "xai[0].websockets: false -> true")
-	expectContains(t, changes, "xai[0].disable-cooling: false -> true")
 	expectContains(t, changes, "xai[0].request-retry: 1 -> 0")
 	expectContains(t, changes, "xai[0].api-key: updated")
 	expectContains(t, changes, "xai[0].headers: updated")
@@ -251,18 +246,14 @@ func TestBuildConfigChangeDetails_RedactsEndpointURLs(t *testing.T) {
 
 func TestBuildConfigChangeDetails_FlagsAndKeys(t *testing.T) {
 	oldCfg := &config.Config{
-		Port:                          1000,
-		AuthDir:                       "/old",
-		Debug:                         false,
-		DisableCooling:                false,
-		SaveCooldownStatus:            false,
-		TransientErrorCooldownSeconds: 0,
-		RequestRetry:                  1,
-		MaxRetryCredentials:           1,
-		MaxRetryInterval:              1,
-		ClaudeKey:                     []config.ClaudeKey{{APIKey: "c1"}},
-		CodexKey:                      []config.CodexKey{{APIKey: "x1"}},
-		RemoteManagement:              config.RemoteManagement{SecretKey: "keep"},
+		Port:             1000,
+		AuthDir:          "/old",
+		Debug:            false,
+		RequestRetry:     1,
+		MaxRetryInterval: 1,
+		ClaudeKey:        []config.ClaudeKey{{APIKey: "c1"}},
+		CodexKey:         []config.CodexKey{{APIKey: "x1"}},
+		RemoteManagement: config.RemoteManagement{SecretKey: "keep"},
 		SDKConfig: config.SDKConfig{
 			RequestLog: false,
 			ProxyURL:   "http://old-proxy",
@@ -270,17 +261,13 @@ func TestBuildConfigChangeDetails_FlagsAndKeys(t *testing.T) {
 		},
 	}
 	newCfg := &config.Config{
-		Port:                          2000,
-		AuthDir:                       "/new",
-		Debug:                         true,
-		DisableCooling:                true,
-		SaveCooldownStatus:            true,
-		TransientErrorCooldownSeconds: -1,
-		RequestRetry:                  2,
-		MaxRetryCredentials:           3,
-		MaxRetryInterval:              3,
-		XAI:                           config.XAIConfig{InjectXSearch: true},
-		Claude:                        config.ClaudeConfig{ToolSearch: true},
+		Port:             2000,
+		AuthDir:          "/new",
+		Debug:            true,
+		RequestRetry:     2,
+		MaxRetryInterval: 3,
+		XAI:              config.XAIConfig{InjectXSearch: true},
+		Claude:           config.ClaudeConfig{ToolSearch: true},
 		ClaudeKey: []config.ClaudeKey{
 			{APIKey: "c1", BaseURL: "http://new", ProxyURL: "http://p", Headers: map[string]string{"H": "1"}, ExcludedModels: []string{"a"}},
 			{APIKey: "c2"},
@@ -304,13 +291,9 @@ func TestBuildConfigChangeDetails_FlagsAndKeys(t *testing.T) {
 
 	details := BuildConfigChangeDetails(oldCfg, newCfg)
 	expectContains(t, details, "debug: false -> true")
-	expectContains(t, details, "disable-cooling: false -> true")
-	expectContains(t, details, "save-cooldown-status: false -> true")
-	expectContains(t, details, "transient-error-cooldown-seconds: 0 -> -1")
 	expectContains(t, details, "claude-code.disable-cloaking-model-list: false -> true")
 	expectContains(t, details, "request-log: false -> true")
 	expectContains(t, details, "request-retry: 1 -> 2")
-	expectContains(t, details, "max-retry-credentials: 1 -> 3")
 	expectContains(t, details, "max-retry-interval: 1 -> 3")
 	expectContains(t, details, "proxy-url: http://old-proxy -> http://new-proxy")
 	expectContains(t, details, "xai.inject-x-search: false -> true")
@@ -323,15 +306,11 @@ func TestBuildConfigChangeDetails_FlagsAndKeys(t *testing.T) {
 
 func TestBuildConfigChangeDetails_AllBranches(t *testing.T) {
 	oldCfg := &config.Config{
-		Port:                          1,
-		AuthDir:                       "/a",
-		Debug:                         false,
-		DisableCooling:                false,
-		SaveCooldownStatus:            false,
-		TransientErrorCooldownSeconds: 0,
-		RequestRetry:                  1,
-		MaxRetryCredentials:           1,
-		MaxRetryInterval:              1,
+		Port:             1,
+		AuthDir:          "/a",
+		Debug:            false,
+		RequestRetry:     1,
+		MaxRetryInterval: 1,
 		ClaudeKey: []config.ClaudeKey{
 			{APIKey: "c-old", BaseURL: "http://c-old", ProxyURL: "http://cp-old", Headers: map[string]string{"H": "1"}, ExcludedModels: []string{"x"}},
 		},
@@ -350,15 +329,11 @@ func TestBuildConfigChangeDetails_AllBranches(t *testing.T) {
 		OAuthExcludedModels: map[string][]string{"p1": {"a"}},
 	}
 	newCfg := &config.Config{
-		Port:                          2,
-		AuthDir:                       "/b",
-		Debug:                         true,
-		DisableCooling:                true,
-		SaveCooldownStatus:            true,
-		TransientErrorCooldownSeconds: -1,
-		RequestRetry:                  2,
-		MaxRetryCredentials:           3,
-		MaxRetryInterval:              3,
+		Port:             2,
+		AuthDir:          "/b",
+		Debug:            true,
+		RequestRetry:     2,
+		MaxRetryInterval: 3,
 		ClaudeKey: []config.ClaudeKey{
 			{APIKey: "c-new", BaseURL: "http://c-new", ProxyURL: "http://cp-new", Headers: map[string]string{"H": "2"}, ExcludedModels: []string{"x", "y"}},
 		},
@@ -381,11 +356,7 @@ func TestBuildConfigChangeDetails_AllBranches(t *testing.T) {
 	expectContains(t, changes, "port: 1 -> 2")
 	expectContains(t, changes, "auth-dir: /a -> /b")
 	expectContains(t, changes, "debug: false -> true")
-	expectContains(t, changes, "disable-cooling: false -> true")
-	expectContains(t, changes, "save-cooldown-status: false -> true")
-	expectContains(t, changes, "transient-error-cooldown-seconds: 0 -> -1")
 	expectContains(t, changes, "request-retry: 1 -> 2")
-	expectContains(t, changes, "max-retry-credentials: 1 -> 3")
 	expectContains(t, changes, "max-retry-interval: 1 -> 3")
 	expectContains(t, changes, "proxy-url: http://old-proxy -> http://new-proxy")
 	expectContains(t, changes, "api-keys: values updated (count unchanged, redacted)")

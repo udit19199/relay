@@ -11,9 +11,6 @@ import (
 )
 
 func TestOAuthRequestScopedErrors_AppliesToOAuthAuth(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	cfg := &internalconfig.Config{
 		OAuthRequestScopedErrors: map[string][]internalconfig.RequestScopedErrorRule{
@@ -99,9 +96,6 @@ func TestOAuthRequestScopedErrors_AppliesToOAuthAuth(t *testing.T) {
 }
 
 func TestOAuthRequestScopedErrors_DoesNotApplyToAPIKey(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	cfg := &internalconfig.Config{
 		OAuthRequestScopedErrors: map[string][]internalconfig.RequestScopedErrorRule{
@@ -181,9 +175,6 @@ func TestOAuthRequestScopedErrors_DoesNotApplyToAPIKey(t *testing.T) {
 }
 
 func TestOAuthRequestScopedErrors_AppliesToMetaOAuth(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	cfg := &internalconfig.Config{
 		OAuthRequestScopedErrors: map[string][]internalconfig.RequestScopedErrorRule{

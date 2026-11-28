@@ -323,7 +323,7 @@ func TestClaudeExecutor_Issue7000ManagerRetryKeepsAuto(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			const model = "claude-sonnet-5-5"
 			manager := coreauth.NewManager(nil, nil, nil)
-			manager.SetRetryConfig(1, 0, 0)
+			manager.SetRetryConfig(1, 0)
 			manager.RegisterExecutor(NewClaudeExecutor(&config.Config{}))
 			authID := uuid.NewString() + "-issue7000"
 			reg := registry.GetGlobalRegistry()

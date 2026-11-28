@@ -12,12 +12,9 @@ import (
 // error carrying 503, not a committed 200 stream. This is what lets the downstream client and
 // any upstream proxy see the true capacity signal.
 func TestExecuteStream_AllCredentialsOverloaded_ReturnsStatusError(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	m := NewManager(nil, nil, nil)
-	m.SetRetryConfig(5, 0, 3)
+	m.SetRetryConfig(5, 0)
 	registerOverloadAuths(t, m, 3)
 
 	m.RegisterExecutor(&customStreamMockExecutor{
@@ -47,12 +44,9 @@ func TestExecuteStream_AllCredentialsOverloaded_ReturnsStatusError(t *testing.T)
 // Contrast: the unbuffered path commits response.created first, so the rejection can only be
 // relayed inside an already-successful stream. The caller gets no error at all.
 func TestExecuteStream_UnbufferedOverload_StaysCommittedStream(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	m := NewManager(nil, nil, nil)
-	m.SetRetryConfig(5, 0, 3)
+	m.SetRetryConfig(5, 0)
 	registerOverloadAuths(t, m, 3)
 
 	m.RegisterExecutor(&customStreamMockExecutor{
@@ -93,12 +87,9 @@ func TestExecuteStream_UnbufferedOverload_StaysCommittedStream(t *testing.T) {
 // error (streamErrorResult), and the caller again observes no error. Returning synchronously is
 // therefore required to preserve the 503 status semantics.
 func TestExecuteStream_ErrorAsFirstChunk_IsDowngradedToCommittedStream(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	m := NewManager(nil, nil, nil)
-	m.SetRetryConfig(5, 0, 3)
+	m.SetRetryConfig(5, 0)
 	registerOverloadAuths(t, m, 3)
 
 	m.RegisterExecutor(&customStreamMockExecutor{

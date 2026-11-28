@@ -8,6 +8,10 @@ import (
 	coreauth "github.com/udit19199/relay/internal/service/auth"
 )
 
+func boolPointer(value bool) *bool {
+	return &value
+}
+
 func TestNewConfigSynthesizer(t *testing.T) {
 	synth := NewConfigSynthesizer()
 	if synth == nil {
@@ -50,7 +54,6 @@ func TestConfigSynthesizer_ClaudeKeys(t *testing.T) {
 				{
 					APIKey:                  "sk-ant-api-xxx",
 					BaseURL:                 "https://api.anthropic.com",
-					DisableCooling:          boolPointer(true),
 					RebuildMidSystemMessage: true,
 					NativeToolSearch:        true,
 					FingerprintProfile:      "claude-code-cli",
@@ -96,9 +99,6 @@ func TestConfigSynthesizer_ClaudeKeys(t *testing.T) {
 	}
 	if got := auths[0].Attributes["native_tool_search"]; got != "true" {
 		t.Errorf("expected native_tool_search=true, got %s", got)
-	}
-	if v, ok := auths[0].Metadata["disable_cooling"].(bool); !ok || !v {
-		t.Errorf("expected disable_cooling=true, got %v", auths[0].Metadata["disable_cooling"])
 	}
 }
 
@@ -153,7 +153,6 @@ func TestConfigSynthesizer_CodexKeys(t *testing.T) {
 					ProxyURL:             "http://proxy.local",
 					Websockets:           true,
 					AlphaSearch:          true,
-					DisableCooling:       boolPointer(true),
 					DisableCodexCloaking: boolPointer(true),
 				},
 			},
@@ -188,9 +187,6 @@ func TestConfigSynthesizer_CodexKeys(t *testing.T) {
 	if auths[0].Attributes[coreauth.AttributeCodexDisableCloaking] != "true" {
 		t.Errorf("expected codex_disable_cloaking=true, got %s", auths[0].Attributes[coreauth.AttributeCodexDisableCloaking])
 	}
-	if v, ok := auths[0].Metadata["disable_cooling"].(bool); !ok || !v {
-		t.Errorf("expected disable_cooling=true, got %v", auths[0].Metadata["disable_cooling"])
-	}
 }
 
 func TestConfigSynthesizer_XAIKeys(t *testing.T) {
@@ -198,14 +194,13 @@ func TestConfigSynthesizer_XAIKeys(t *testing.T) {
 	ctx := &SynthesisContext{
 		Config: &config.Config{
 			XAIKey: []config.XAIKey{{
-				APIKey:         "xai-key-123",
-				BaseURL:        "https://api.x.ai/v1",
-				ProxyURL:       "http://proxy.local",
-				Websockets:     true,
-				AlphaSearch:    true,
-				DisableCooling: boolPointer(true),
-				Headers:        map[string]string{"X-Custom": "value"},
-				Models:         []config.XAIModel{{Name: "grok-4.5", Alias: "grok-latest"}},
+				APIKey:      "xai-key-123",
+				BaseURL:     "https://api.x.ai/v1",
+				ProxyURL:    "http://proxy.local",
+				Websockets:  true,
+				AlphaSearch: true,
+				Headers:     map[string]string{"X-Custom": "value"},
+				Models:      []config.XAIModel{{Name: "grok-4.5", Alias: "grok-latest"}},
 			}},
 		},
 		Now:         time.Now(),
@@ -243,9 +238,6 @@ func TestConfigSynthesizer_XAIKeys(t *testing.T) {
 	}
 	if auth.ProxyURL != "http://proxy.local" {
 		t.Fatalf("proxy URL = %q, want http://proxy.local", auth.ProxyURL)
-	}
-	if disabled, ok := auth.Metadata["disable_cooling"].(bool); !ok || !disabled {
-		t.Fatalf("disable_cooling = %#v, want true", auth.Metadata["disable_cooling"])
 	}
 }
 func TestConfigSynthesizer_XAIKeys_AllowsEmptyAPIKeyWithBaseURL(t *testing.T) {

@@ -23,16 +23,16 @@ import (
 const issue6631ManagementKey = "issue-6631-management-key"
 
 type issue6631Values struct {
-	Debug               bool
-	RequestRetry        int
-	MaxRetryCredentials int
+	Debug            bool
+	RequestRetry     int
+	MaxRetryInterval int
 }
 
 func issue6631ValuesOf(cfg *config.Config) issue6631Values {
 	if cfg == nil {
 		return issue6631Values{}
 	}
-	return issue6631Values{Debug: cfg.Debug, RequestRetry: cfg.RequestRetry, MaxRetryCredentials: cfg.MaxRetryCredentials}
+	return issue6631Values{Debug: cfg.Debug, RequestRetry: cfg.RequestRetry, MaxRetryInterval: cfg.MaxRetryInterval}
 }
 
 type issue6631Harness struct {
@@ -64,7 +64,7 @@ func newIssue6631Harness(t *testing.T) *issue6631Harness {
 		t.Fatal(errHash)
 	}
 	configPath := filepath.Join(dir, "config.yaml")
-	raw := fmt.Sprintf("port: 8317\nauth-dir: %q\ndebug: false\nrequest-retry: 3\nmax-retry-credentials: 0\nremote-management:\n  allow-remote: true\n  secret-key: %q\n", filepath.ToSlash(authDir), string(hashedKey))
+	raw := fmt.Sprintf("port: 8317\nauth-dir: %q\ndebug: false\nrequest-retry: 3\nmax-retry-interval: 0\nremote-management:\n  allow-remote: true\n  secret-key: %q\n", filepath.ToSlash(authDir), string(hashedKey))
 	if errWrite := os.WriteFile(configPath, []byte(raw), 0o600); errWrite != nil {
 		t.Fatal(errWrite)
 	}
@@ -208,9 +208,9 @@ func TestManagementSequentialWritesSurviveStaleReload_Issue6631(t *testing.T) {
 	h.put("request-retry", "5")
 	// The reload that read config.yaml before the second save publishes now.
 	h.publishFirstReload()
-	h.put("max-retry-credentials", "7")
+	h.put("max-retry-interval", "7")
 
-	want := issue6631Values{Debug: true, RequestRetry: 5, MaxRetryCredentials: 7}
+	want := issue6631Values{Debug: true, RequestRetry: 5, MaxRetryInterval: 7}
 	published := h.waitForPublished(want)
 	runtime := issue6631ValuesOf(h.service.currentConfig())
 	disk := h.disk()

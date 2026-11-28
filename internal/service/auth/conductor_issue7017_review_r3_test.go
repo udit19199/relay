@@ -51,10 +51,9 @@ func (*issue7017SequenceExecutor) HttpRequest(context.Context, *Auth, *http.Requ
 }
 
 func TestIssue7017ExplicitZeroHintRetriesImmediately(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	zero := time.Duration(0)
 	manager := NewManager(nil, nil, nil)
-	manager.SetRetryConfig(1, 0, 0)
+	manager.SetRetryConfig(1, 0)
 	executor := &issue7017SequenceExecutor{err: issue7017HintError{msg: issue7017TurnBody(), hint: &zero}}
 	manager.RegisterExecutor(executor)
 	registerRetryRoundLocalAuthsSkipCoolingOverride(t, manager, "turn-zero-retry")

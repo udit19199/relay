@@ -39,7 +39,6 @@ func TestParseConfigBytesXAIAPIKeyMatchesCodexShape(t *testing.T) {
         force-mapping: true
     excluded-models:
       - " grok-3-* "
-    disable-cooling: true
     request-retry: 0
   - api-key: dropped
     base-url: " "
@@ -65,9 +64,6 @@ func TestParseConfigBytesXAIAPIKeyMatchesCodexShape(t *testing.T) {
 	}
 	if entry.ProxyURL != " http://proxy.local " {
 		t.Fatalf("proxy-url = %q, want original Codex-compatible value", entry.ProxyURL)
-	}
-	if entry.DisableCooling == nil || !*entry.DisableCooling {
-		t.Fatalf("disable-cooling = %v, want true", entry.DisableCooling)
 	}
 	if entry.RequestRetry == nil || *entry.RequestRetry != 0 {
 		t.Fatalf("request-retry = %v, want 0", entry.RequestRetry)

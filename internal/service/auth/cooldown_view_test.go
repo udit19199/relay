@@ -47,7 +47,7 @@ func TestCooldownSnapshotForAuthScopes(t *testing.T) {
 		}, want: []string{"model:a"}},
 		{name: "disabled without timer", auth: &Auth{Disabled: true, ModelStates: map[string]*ModelState{"a": {Status: StatusDisabled}}}, want: []string{}},
 		{name: "forced timer survives disable cooling override", auth: &Auth{
-			Metadata: map[string]any{"disable_cooling": true}, Unavailable: true, NextRetryAfter: now.Add(time.Minute),
+			Unavailable: true, NextRetryAfter: now.Add(time.Minute),
 			LastError: &Error{Code: ErrorCodeForceCooldown},
 		}, want: []string{"credential:"}},
 	} {

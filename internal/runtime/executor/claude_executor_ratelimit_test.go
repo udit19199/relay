@@ -315,9 +315,9 @@ func TestClaudeExecutor_RateLimit_FastModeAuthoritativeRejectionHeadersOverrideB
 	}))
 	defer server2.Close()
 
-	cfg := &config.Config{DisableCooling: false}
+	cfg := &config.Config{}
 	manager := coreauth.NewManager(nil, nil, nil)
-	manager.SetRetryConfig(0, 0, 2)
+	manager.SetRetryConfig(0, 0)
 
 	executor := NewClaudeExecutor(cfg)
 	manager.RegisterExecutor(executor)
@@ -379,9 +379,9 @@ func TestClaudeExecutor_RateLimit_FastEntitlementWithRetryAfterRemainsRequestSco
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{DisableCooling: false}
+	cfg := &config.Config{}
 	manager := coreauth.NewManager(nil, nil, nil)
-	manager.SetRetryConfig(0, 0, 2)
+	manager.SetRetryConfig(0, 0)
 
 	executor := NewClaudeExecutor(cfg)
 	manager.RegisterExecutor(executor)
@@ -434,11 +434,9 @@ func TestClaudeExecutor_AuthManager_CredentialScopeBlocksAllModelsAndAliases(t *
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{
-		DisableCooling: false,
-	}
+	cfg := &config.Config{}
 	manager := coreauth.NewManager(nil, nil, nil)
-	manager.SetRetryConfig(0, 0, 0)
+	manager.SetRetryConfig(0, 0)
 
 	executor := NewClaudeExecutor(cfg)
 	manager.RegisterExecutor(executor)
@@ -540,9 +538,9 @@ func TestClaudeExecutor_AuthManager_OrdinaryModel429DoesNotBlockSiblingModels(t 
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{DisableCooling: false}
+	cfg := &config.Config{}
 	manager := coreauth.NewManager(nil, nil, nil)
-	manager.SetRetryConfig(0, 0, 0)
+	manager.SetRetryConfig(0, 0)
 
 	executor := NewClaudeExecutor(cfg)
 	manager.RegisterExecutor(executor)
@@ -625,11 +623,9 @@ func TestClaudeExecutor_AuthManager_AlternativeCredentialCanBeSelected(t *testin
 	}))
 	defer server2.Close()
 
-	cfg := &config.Config{
-		DisableCooling: false,
-	}
+	cfg := &config.Config{}
 	manager := coreauth.NewManager(nil, nil, nil)
-	manager.SetRetryConfig(0, 0, 2)
+	manager.SetRetryConfig(0, 0)
 
 	executor := NewClaudeExecutor(cfg)
 	manager.RegisterExecutor(executor)
@@ -729,9 +725,9 @@ func TestClaudeExecutor_AuthManager_MultiModelPoolStreamStopsProbingOn429(t *tes
 	}))
 	defer server2.Close()
 
-	cfg := &config.Config{DisableCooling: false}
+	cfg := &config.Config{}
 	manager := coreauth.NewManager(nil, nil, nil)
-	manager.SetRetryConfig(0, 0, 2)
+	manager.SetRetryConfig(0, 0)
 
 	manager.SetOAuthModelAlias(map[string][]config.OAuthModelAlias{
 		"claude": {

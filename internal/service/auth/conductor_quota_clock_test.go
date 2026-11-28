@@ -8,7 +8,6 @@ import (
 )
 
 func TestQuotaDeadlineUsesWallClock_ModelExplicitRetry(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 
 	manager := NewManager(nil, nil, nil)
 	auth := &Auth{ID: "quota-clock-model-explicit", Provider: "codex"}
@@ -44,7 +43,6 @@ func TestQuotaDeadlineUsesWallClock_ModelExplicitRetry(t *testing.T) {
 }
 
 func TestQuotaDeadlineUsesWallClock_ModelFallbackBackoff(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 
 	manager := NewManager(nil, nil, nil)
 	auth := &Auth{ID: "quota-clock-model-fallback", Provider: "codex"}
@@ -78,7 +76,6 @@ func TestQuotaDeadlineUsesWallClock_ModelFallbackBackoff(t *testing.T) {
 }
 
 func TestQuotaDeadlineUsesWallClock_AuthExplicitRetry(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 
 	manager := NewManager(nil, nil, nil)
 	auth := &Auth{ID: "quota-clock-auth-explicit", Provider: "codex"}
@@ -115,7 +112,6 @@ func TestQuotaDeadlineUsesWallClock_AuthExplicitRetry(t *testing.T) {
 }
 
 func TestQuotaDeadlineUsesWallClock_AuthFallbackBackoff(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 
 	manager := NewManager(nil, nil, nil)
 	auth := &Auth{ID: "quota-clock-auth-fallback", Provider: "codex"}

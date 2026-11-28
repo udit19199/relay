@@ -310,7 +310,7 @@ func TestOpenAICompatMissingDoneDoesNotCooldownPool(t *testing.T) {
 			cfg := &config.Config{}
 			manager := coreauth.NewManager(nil, &coreauth.RoundRobinSelector{}, nil)
 			manager.SetConfig(cfg)
-			manager.SetRetryConfig(0, 0, 0)
+			manager.SetRetryConfig(0, 0)
 			manager.RegisterExecutor(NewOpenAICompatExecutor(provider, cfg))
 
 			for i := 0; i < 3; i++ {

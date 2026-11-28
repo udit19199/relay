@@ -10,18 +10,10 @@ import (
 	coreexecutor "github.com/udit19199/relay/internal/service/executor"
 )
 
-func withQuotaProbeInterval(t *testing.T, seconds int) {
-	t.Helper()
-	previous := credentialQuotaProbeIntervalSeconds.Load()
-	SetCredentialQuotaProbeIntervalSeconds(seconds)
-	t.Cleanup(func() { credentialQuotaProbeIntervalSeconds.Store(previous) })
-}
-
 // quotaProbeFixture registers a Claude credential blocked by a credential-wide
 // quota and returns a picker for the requested selection path.
 func quotaProbeFixture(t *testing.T, path string, probeAfter time.Time) (*Manager, *Auth, string) {
 	t.Helper()
-	withQuotaCooldownEnabled(t)
 	const model = "claude-sonnet-4-6"
 	manager := NewManager(nil, &RoundRobinSelector{}, nil)
 	manager.RegisterExecutor(&mockCustomErrorExecutor{identifier: "claude"})
@@ -56,7 +48,6 @@ func pickThroughPath(t *testing.T, manager *Manager, path, model string) (*Auth,
 func TestQuotaProbeWaitsForInterval(t *testing.T) {
 	for _, path := range []string{"selector", "scheduler"} {
 		t.Run(path, func(t *testing.T) {
-			withQuotaProbeInterval(t, 60)
 			manager, blocked, model := quotaProbeFixture(t, path, time.Now().Add(time.Minute))
 			healthy := &Auth{ID: "claude-healthy-" + path, Provider: "claude", Status: StatusActive}
 			registry.GetGlobalRegistry().RegisterClient(healthy.ID, "claude", []*registry.ModelInfo{{ID: model}})
@@ -85,7 +76,6 @@ func TestQuotaProbeWaitsForInterval(t *testing.T) {
 func TestQuotaProbeAdmitsExactlyOneRequest(t *testing.T) {
 	for _, path := range []string{"selector", "scheduler"} {
 		t.Run(path, func(t *testing.T) {
-			withQuotaProbeInterval(t, 60)
 			manager, blocked, model := quotaProbeFixture(t, path, time.Now().Add(-time.Second))
 
 			selected, errPick := pickThroughPath(t, manager, path, model)
@@ -110,7 +100,6 @@ func TestQuotaProbeAdmitsExactlyOneRequest(t *testing.T) {
 func TestQuotaProbeSuccessClearsBlock(t *testing.T) {
 	for _, path := range []string{"selector", "scheduler"} {
 		t.Run(path, func(t *testing.T) {
-			withQuotaProbeInterval(t, 60)
 			manager, blocked, model := quotaProbeFixture(t, path, time.Now().Add(-time.Second))
 			if _, errPick := pickThroughPath(t, manager, path, model); errPick != nil {
 				t.Fatalf("probe pick: %v", errPick)
@@ -147,7 +136,6 @@ func TestQuotaProbeSuccessClearsBlock(t *testing.T) {
 func TestQuotaProbeRateLimitKeepsBlockAndReschedules(t *testing.T) {
 	for _, path := range []string{"selector", "scheduler"} {
 		t.Run(path, func(t *testing.T) {
-			withQuotaProbeInterval(t, 60)
 			manager, blocked, model := quotaProbeFixture(t, path, time.Now().Add(-time.Second))
 			if _, errPick := pickThroughPath(t, manager, path, model); errPick != nil {
 				t.Fatalf("probe pick: %v", errPick)

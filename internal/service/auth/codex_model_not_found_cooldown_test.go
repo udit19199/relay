@@ -10,9 +10,6 @@ import (
 )
 
 func TestCodexStructuredModelNotFound_ClassificationAndCooldown(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	testCases := []struct {
 		name   string
@@ -91,9 +88,6 @@ func TestCodexStructuredModelNotFound_ClassificationAndCooldown(t *testing.T) {
 }
 
 func TestCodexStructuredModelNotFound_SessionAffinityReleased(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	selector := NewSessionAffinitySelector(&RoundRobinSelector{})
 	defer selector.Stop()
@@ -170,9 +164,6 @@ func TestCodexModelNotFound_CallerInputErrorNotModelCooldown(t *testing.T) {
 }
 
 func TestCodexModelNotFound_Generic404NotModelNotFound(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	rawErr := &statusBearingError{
 		status: http.StatusNotFound,
@@ -209,9 +200,6 @@ func TestCodexModelNotFound_Generic404NotModelNotFound(t *testing.T) {
 }
 
 func TestCodexTerminalEvent_EndToEndCooldownAndAffinity(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	selector := NewSessionAffinitySelector(&RoundRobinSelector{})
 	defer selector.Stop()
@@ -285,50 +273,5 @@ func TestCodexTerminalEvent_EndToEndCooldownAndAffinity(t *testing.T) {
 	}
 	if nextPicked.ID != "auth-e2e-2" {
 		t.Fatalf("affinity was not released: got %s, want auth-e2e-2", nextPicked.ID)
-	}
-}
-
-func TestCodexStructuredModelNotFound_DisableCooling(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
-
-	m := NewManager(nil, nil, nil)
-	auth := &Auth{
-		ID:       "auth-codex-disable-cooling",
-		Provider: "codex",
-		Metadata: map[string]any{
-			"disable_cooling": true,
-		},
-	}
-	if _, errRegister := m.Register(context.Background(), auth); errRegister != nil {
-		t.Fatalf("register auth: %v", errRegister)
-	}
-
-	rawErr := &statusBearingError{
-		status: http.StatusBadRequest,
-		msg:    `{"error":{"type":"invalid_request_error","code":"model_not_found","message":"The model gpt-5.5 does not exist or you do not have access to it."}}`,
-	}
-	resultErr := resultErrorFromError(rawErr)
-
-	model := "gpt-5.5"
-	m.MarkResult(context.Background(), Result{
-		AuthID:   auth.ID,
-		Provider: auth.Provider,
-		Model:    model,
-		Success:  false,
-		Error:    resultErr,
-	})
-
-	updated, ok := m.GetByID(auth.ID)
-	if !ok || updated == nil {
-		t.Fatal("expected auth to be registered")
-	}
-	state := updated.ModelStates[model]
-	if state == nil {
-		t.Fatal("expected model state to be present")
-	}
-	if !state.NextRetryAfter.IsZero() {
-		t.Fatalf("expected NextRetryAfter to be zero when disable_cooling=true, got %v", state.NextRetryAfter)
 	}
 }

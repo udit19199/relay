@@ -43,7 +43,6 @@ func TestIssue7017ResultErrorFromErrorMarksTransientRateLimit(t *testing.T) {
 }
 
 func TestIssue7017MarkResultTurnRateLimitCoolsModelWithoutQuota(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 
 	retryAfter := 256 * time.Second
 	manager := NewManager(nil, nil, nil)
@@ -117,7 +116,6 @@ func TestIssue7017MarkResultTurnRateLimitCoolsModelWithoutQuota(t *testing.T) {
 }
 
 func TestIssue7017MarkResultTurnRateLimitNoHintUsesTransientCooldown(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 
 	manager := NewManager(nil, nil, nil)
 	auth := &Auth{ID: "auth-turn-limit-nohint", Provider: "codex", Metadata: map[string]any{"type": "codex"}}
@@ -159,7 +157,7 @@ func TestIssue7017AuthLevelTurnRateLimitIsNotQuota(t *testing.T) {
 		Message:    issue7017TurnBody(),
 		Retryable:  true,
 		HTTPStatus: http.StatusTooManyRequests,
-	}, &retryAfter, before, false)
+	}, &retryAfter, before)
 
 	if auth.Quota.Exceeded || auth.Quota.Reason == "quota" {
 		t.Fatalf("auth-level turn rate limit must not be quota, got %+v", auth.Quota)

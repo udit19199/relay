@@ -45,7 +45,7 @@ func TestConfigCommitDoesNotHoldCommitMutexDuringCooldownPersistence(t *testing.
 	defer cancel()
 	applyDone := make(chan bool, 1)
 	go func() {
-		applyDone <- service.applyConfigUpdateWithAuthSynthesis(ctx, &config.Config{DisableCooling: true}, false)
+		applyDone <- service.applyConfigUpdateWithAuthSynthesis(ctx, &config.Config{}, false)
 	}()
 	select {
 	case <-store.started:
@@ -129,10 +129,6 @@ func TestServiceAppliesSameValueNewestSelectorCommit(t *testing.T) {
 func TestBuilderPreservesInitialSelectorForSameRouting(t *testing.T) {
 	cfg := &config.Config{
 		AuthDir: t.TempDir(),
-		Routing: internalconfig.RoutingConfig{
-			SessionAffinity:    true,
-			SessionAffinityTTL: "1h",
-		},
 	}
 	service, errBuild := NewBuilder().
 		WithConfig(cfg).
@@ -161,10 +157,7 @@ func TestServiceApplyConfigRuntimePreservesSelectorForUnchangedRouting(t *testin
 	manager := coreauth.NewManager(nil, &coreauth.RoundRobinSelector{}, nil)
 	service := &Service{cfg: &config.Config{}, coreManager: manager}
 
-	initial := service.commitConfigUpdate(&config.Config{Routing: internalconfig.RoutingConfig{
-		SessionAffinity:    true,
-		SessionAffinityTTL: "1h",
-	}})
+	initial := service.commitConfigUpdate(&config.Config{Routing: internalconfig.RoutingConfig{}})
 	if !service.applyConfigRuntime(context.Background(), initial, false) {
 		t.Fatal("initial config runtime apply failed")
 	}
@@ -175,16 +168,8 @@ func TestServiceApplyConfigRuntimePreservesSelectorForUnchangedRouting(t *testin
 	}
 	defer initialAffinity.Stop()
 
-	older := service.commitConfigUpdate(&config.Config{Routing: internalconfig.RoutingConfig{
-		SessionAffinity:    true,
-		SessionAffinityTTL: "60m",
-	}})
-	newer := service.commitConfigUpdate(&config.Config{
-		Routing: internalconfig.RoutingConfig{
-			SessionAffinity:    true,
-			SessionAffinityTTL: "1h",
-		},
-	})
+	older := service.commitConfigUpdate(&config.Config{Routing: internalconfig.RoutingConfig{}})
+	newer := service.commitConfigUpdate(&config.Config{})
 	if !service.applyConfigRuntime(context.Background(), newer, false) {
 		t.Fatal("newest same-routing config runtime apply failed")
 	}
@@ -199,8 +184,7 @@ func TestServiceApplyConfigRuntimePreservesSelectorForUnchangedRouting(t *testin
 	}
 
 	changed := service.commitConfigUpdate(&config.Config{Routing: internalconfig.RoutingConfig{
-		SessionAffinity:    true,
-		SessionAffinityTTL: "2h",
+		SessionAffinityRebindOn: "never",
 	}})
 	if !service.applyConfigRuntime(context.Background(), changed, false) {
 		t.Fatal("changed-routing config runtime apply failed")
@@ -218,8 +202,7 @@ func TestServiceApplyConfigRuntimePreservesSelectorForUnchangedRouting(t *testin
 	unrelated := service.commitConfigUpdate(&config.Config{
 		Debug: true,
 		Routing: internalconfig.RoutingConfig{
-			SessionAffinity:    true,
-			SessionAffinityTTL: "2h",
+			SessionAffinityRebindOn: "never",
 		},
 	})
 	if !service.applyConfigRuntime(context.Background(), unrelated, false) {
@@ -230,73 +213,11 @@ func TestServiceApplyConfigRuntimePreservesSelectorForUnchangedRouting(t *testin
 	}
 }
 
-func TestServiceApplyConfigRuntimeSessionAffinitySubagentsChangeRecreatesSelector(t *testing.T) {
-	manager := coreauth.NewManager(nil, &coreauth.RoundRobinSelector{}, nil)
-	service := &Service{cfg: &config.Config{}, coreManager: manager}
-
-	subagentsEnabled := true
-	initial := service.commitConfigUpdate(&config.Config{Routing: internalconfig.RoutingConfig{
-		SessionAffinity:          true,
-		SessionAffinityTTL:       "1h",
-		SessionAffinitySubagents: &subagentsEnabled,
-	}})
-	if !service.applyConfigRuntime(context.Background(), initial, false) {
-		t.Fatal("initial config runtime apply failed")
-	}
-	initialSelector := manager.Selector()
-
-	subagentsDisabled := false
-	changed := service.commitConfigUpdate(&config.Config{Routing: internalconfig.RoutingConfig{
-		SessionAffinity:          true,
-		SessionAffinityTTL:       "1h",
-		SessionAffinitySubagents: &subagentsDisabled,
-	}})
-	if !service.applyConfigRuntime(context.Background(), changed, false) {
-		t.Fatal("changed config runtime apply failed")
-	}
-	changedSelector := manager.Selector()
-	if changedSelector == initialSelector {
-		t.Fatal("changing SessionAffinitySubagents should recreate selector")
-	}
-}
-
-func TestServiceApplyConfigRuntimeSessionAffinityDisabledSubagentsChangeIsNoOp(t *testing.T) {
-	manager := coreauth.NewManager(nil, &coreauth.RoundRobinSelector{}, nil)
-	service := &Service{cfg: &config.Config{}, coreManager: manager}
-
-	subagentsEnabled := true
-	initial := service.commitConfigUpdate(&config.Config{Routing: internalconfig.RoutingConfig{
-		SessionAffinity:          false,
-		SessionAffinityTTL:       "1h",
-		SessionAffinitySubagents: &subagentsEnabled,
-	}})
-	if !service.applyConfigRuntime(context.Background(), initial, false) {
-		t.Fatal("initial config runtime apply failed")
-	}
-	initialSelector := manager.Selector()
-
-	subagentsDisabled := false
-	changed := service.commitConfigUpdate(&config.Config{Routing: internalconfig.RoutingConfig{
-		SessionAffinity:          false,
-		SessionAffinityTTL:       "1h",
-		SessionAffinitySubagents: &subagentsDisabled,
-	}})
-	if !service.applyConfigRuntime(context.Background(), changed, false) {
-		t.Fatal("changed config runtime apply failed")
-	}
-	changedSelector := manager.Selector()
-	if changedSelector != initialSelector {
-		t.Fatal("toggling SessionAffinitySubagents when SessionAffinity is false must be a no-op")
-	}
-}
-
 func TestServiceApplyConfigRuntimeSessionAffinityRebindOnChangeRecreatesSelector(t *testing.T) {
 	manager := coreauth.NewManager(nil, &coreauth.RoundRobinSelector{}, nil)
 	service := &Service{cfg: &config.Config{}, coreManager: manager}
 
 	initial := service.commitConfigUpdate(&config.Config{Routing: internalconfig.RoutingConfig{
-		SessionAffinity:         true,
-		SessionAffinityTTL:      "1h",
 		SessionAffinityRebindOn: "any",
 	}})
 	if !service.applyConfigRuntime(context.Background(), initial, false) {
@@ -305,8 +226,6 @@ func TestServiceApplyConfigRuntimeSessionAffinityRebindOnChangeRecreatesSelector
 	initialSelector := manager.Selector()
 
 	same := service.commitConfigUpdate(&config.Config{Routing: internalconfig.RoutingConfig{
-		SessionAffinity:         true,
-		SessionAffinityTTL:      "1h",
 		SessionAffinityRebindOn: "",
 	}})
 	if !service.applyConfigRuntime(context.Background(), same, false) {
@@ -317,8 +236,6 @@ func TestServiceApplyConfigRuntimeSessionAffinityRebindOnChangeRecreatesSelector
 	}
 
 	changed := service.commitConfigUpdate(&config.Config{Routing: internalconfig.RoutingConfig{
-		SessionAffinity:         true,
-		SessionAffinityTTL:      "1h",
 		SessionAffinityRebindOn: "quota",
 	}})
 	if !service.applyConfigRuntime(context.Background(), changed, false) {
@@ -330,8 +247,6 @@ func TestServiceApplyConfigRuntimeSessionAffinityRebindOnChangeRecreatesSelector
 	}
 
 	neverCfg := service.commitConfigUpdate(&config.Config{Routing: internalconfig.RoutingConfig{
-		SessionAffinity:         true,
-		SessionAffinityTTL:      "1h",
 		SessionAffinityRebindOn: "never",
 	}})
 	if !service.applyConfigRuntime(context.Background(), neverCfg, false) {
@@ -343,8 +258,6 @@ func TestServiceApplyConfigRuntimeSessionAffinityRebindOnChangeRecreatesSelector
 	}
 
 	sameNeverCfg := service.commitConfigUpdate(&config.Config{Routing: internalconfig.RoutingConfig{
-		SessionAffinity:         true,
-		SessionAffinityTTL:      "1h",
 		SessionAffinityRebindOn: " NEVER ",
 	}})
 	if !service.applyConfigRuntime(context.Background(), sameNeverCfg, false) {
@@ -355,8 +268,6 @@ func TestServiceApplyConfigRuntimeSessionAffinityRebindOnChangeRecreatesSelector
 	}
 
 	backToAnyCfg := service.commitConfigUpdate(&config.Config{Routing: internalconfig.RoutingConfig{
-		SessionAffinity:         true,
-		SessionAffinityTTL:      "1h",
 		SessionAffinityRebindOn: "any",
 	}})
 	if !service.applyConfigRuntime(context.Background(), backToAnyCfg, false) {

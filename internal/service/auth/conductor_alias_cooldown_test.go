@@ -13,7 +13,6 @@ import (
 )
 
 func TestManagerAliasQuotaFailoverWithUnobservedTargetModel(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	for name, newSelector := range map[string]func() Selector{
 		"round-robin":          func() Selector { return &RoundRobinSelector{} },
 		"weighted-round-robin": func() Selector { return &RoundRobinSelector{} },
@@ -23,7 +22,7 @@ func TestManagerAliasQuotaFailoverWithUnobservedTargetModel(t *testing.T) {
 			t.Run(name+"/"+path, func(t *testing.T) {
 				const routeModel, targetModel, otherModel = "quota-route", "quota-target", "quota-other"
 				manager := NewManager(nil, newSelector(), nil)
-				manager.SetRetryConfig(3, 30*time.Second, 0)
+				manager.SetRetryConfig(3, 30*time.Second)
 				manager.SetOAuthModelAlias(map[string][]internalconfig.OAuthModelAlias{
 					"codex": {{Name: targetModel, Alias: routeModel, Fork: true}},
 				})

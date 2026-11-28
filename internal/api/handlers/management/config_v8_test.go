@@ -389,7 +389,9 @@ func TestConfigV8DeleteLastField(t *testing.T) {
 	}{
 		{"retry", "request-retry: 3\n", "routing/retry/request-retry", func(cfg *config.Config) bool { return cfg.RequestRetry == 0 }},
 		{"debug", "debug: true\n", "observability/logs/debug", func(cfg *config.Config) bool { return !cfg.Debug }},
-		{"sibling", "routing: {session-affinity: true, retry: {request-retry: 3}}\n", "routing/retry/request-retry", func(cfg *config.Config) bool { return cfg.RequestRetry == 0 && cfg.Routing.SessionAffinity }},
+		{"sibling", "routing: {session-affinity-rebind-on: quota, retry: {request-retry: 3}}\n", "routing/retry/request-retry", func(cfg *config.Config) bool {
+			return cfg.RequestRetry == 0 && cfg.Routing.SessionAffinityRebindOn == "quota"
+		}},
 		{"provider", "oauth: {providers: {codex: {disable-codex-cloaking: true}}}\n", "upstream/codex/disable-codex-cloaking", func(cfg *config.Config) bool { return !cfg.Codex.DisableCodexCloaking }},
 		{"excluded models", "oauth: {excluded-models: {codex: [blocked-model]}}\n", "oauth/excluded-models", func(cfg *config.Config) bool { return len(cfg.OAuthExcludedModels) == 0 }},
 	} {
@@ -612,27 +614,27 @@ routing:
 	// Simulate a new sibling written on the server after the first deletion.
 	// The next request must use the latest file, not a stale runtime projection.
 	data, _ := read()
-	data = []byte(strings.Replace(string(data), "max-retry-interval: 30", "max-retry-interval: 30\n        max-retry-credentials: 7 # Keep new sibling", 1))
+	data = []byte(strings.Replace(string(data), "max-retry-interval: 30", "max-retry-interval: 30\n        request-retry: 7 # Keep new sibling", 1))
 	if err = os.WriteFile(file, data, 0600); err != nil {
 		t.Fatal(err)
 	}
 	request(http.MethodDelete, "routing/retry/max-retry-interval", http.StatusOK, "")
 	checkReload()
 	data, root := read()
-	for _, path := range []string{"routing/retry/request-retry", "routing/retry/max-retry-interval", "observability", "server/max-request-body-bytes"} {
+	for _, path := range []string{"routing/retry/max-retry-interval", "observability", "server/max-request-body-bytes"} {
 		if configV8Node(root, strings.Split(path, "/")) != nil {
 			t.Fatalf("absent field was materialized: %s", path)
 		}
 		request(http.MethodGet, path, http.StatusNotFound, "")
 	}
-	request(http.MethodGet, "routing/retry/max-retry-credentials", http.StatusOK, "7")
+	request(http.MethodGet, "routing/retry/request-retry", http.StatusOK, "7")
 	// Apart from the requested removals and the server-side sibling, the whole
 	// document must retain the same presence and values (including null/maps).
 	expected := cloneConfigV8Node(original)
 	deleteConfigV8Path(expected, []string{"routing", "retry", "request-retry"})
 	retry := configV8Node(expected, []string{"routing", "retry"})
 	retry.Content = append(retry.Content,
-		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "max-retry-credentials"},
+		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "request-retry"},
 		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: "7"})
 	deleteConfigV8Path(expected, []string{"routing", "retry", "max-retry-interval"})
 	var expectedValue, actualValue any

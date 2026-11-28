@@ -68,7 +68,7 @@ func ResolveClientHeaders(r *http.Request, clientHeaders ...http.Header) http.He
 // resolved from the client's request headers. If the client did not provide that header,
 // the custom header is omitted from the outgoing request.
 // The magic variable $CPA-SESSION-ID expands to the internal session identifier used for
-// session-affinity (regardless of whether session-affinity is enabled).
+// session affinity.
 func ApplyCustomHeadersFromAttrs(r *http.Request, attrs map[string]string, clientHeaders ...http.Header) {
 	if r == nil {
 		return

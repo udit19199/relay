@@ -156,7 +156,7 @@ func (m *Manager) Execute(ctx context.Context, providers []string, req coreexecu
 		return coreexecutor.Response{}, &Error{Code: "provider_not_found", Message: "no provider supplied"}
 	}
 
-	defaultRequestRetry, maxRetryCredentials, maxWait := m.retrySettings()
+	defaultRequestRetry, maxWait := m.retrySettings()
 
 	var lastErr error
 	var preferredUpstreamErr error
@@ -164,7 +164,7 @@ func (m *Manager) Execute(ctx context.Context, providers []string, req coreexecu
 	for attempt := 0; ; attempt++ {
 		roundAttempted := make(map[string]struct{})
 		roundOpts := withAttemptedAuthTracker(opts, roundAttempted)
-		resp, errExec := m.executeMixedOnce(ctx, normalized, req, roundOpts, maxRetryCredentials, attempt, defaultRequestRetry)
+		resp, errExec := m.executeMixedOnce(ctx, normalized, req, roundOpts, attempt, defaultRequestRetry)
 		if errExec == nil {
 			return resp, nil
 		}
@@ -208,7 +208,7 @@ func (m *Manager) ExecuteCount(ctx context.Context, providers []string, req core
 		return coreexecutor.Response{}, &Error{Code: "provider_not_found", Message: "no provider supplied"}
 	}
 
-	defaultRequestRetry, maxRetryCredentials, maxWait := m.retrySettings()
+	defaultRequestRetry, maxWait := m.retrySettings()
 
 	var lastErr error
 	var preferredUpstreamErr error
@@ -216,7 +216,7 @@ func (m *Manager) ExecuteCount(ctx context.Context, providers []string, req core
 	for attempt := 0; ; attempt++ {
 		roundAttempted := make(map[string]struct{})
 		roundOpts := withAttemptedAuthTracker(opts, roundAttempted)
-		resp, errExec := m.executeCountMixedOnce(ctx, normalized, req, roundOpts, maxRetryCredentials, attempt, defaultRequestRetry)
+		resp, errExec := m.executeCountMixedOnce(ctx, normalized, req, roundOpts, attempt, defaultRequestRetry)
 		if errExec == nil {
 			return resp, nil
 		}
@@ -261,7 +261,7 @@ func (m *Manager) ExecuteStream(ctx context.Context, providers []string, req cor
 		return nil, &Error{Code: "provider_not_found", Message: "no provider supplied"}
 	}
 
-	defaultRequestRetry, maxRetryCredentials, maxWait := m.retrySettings()
+	defaultRequestRetry, maxWait := m.retrySettings()
 
 	var lastErr error
 	var preferredUpstreamErr error
@@ -270,7 +270,7 @@ func (m *Manager) ExecuteStream(ctx context.Context, providers []string, req cor
 	for {
 		roundAttempted := make(map[string]struct{})
 		roundOpts := withAttemptedAuthTracker(opts, roundAttempted)
-		result, errStream := m.executeStreamMixedOnce(ctx, normalized, req, roundOpts, maxRetryCredentials, attempt, defaultRequestRetry)
+		result, errStream := m.executeStreamMixedOnce(ctx, normalized, req, roundOpts, attempt, defaultRequestRetry)
 		if errStream == nil {
 			return result, nil
 		}
@@ -345,7 +345,7 @@ func syncPreferredUpstreamError(upstreamErr *error, errExec error) {
 	*upstreamErr = errExec
 }
 
-func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req coreexecutor.Request, opts coreexecutor.Options, maxRetryCredentials int, retryRound int, defaultRequestRetry int) (coreexecutor.Response, error) {
+func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req coreexecutor.Request, opts coreexecutor.Options, retryRound int, defaultRequestRetry int) (coreexecutor.Response, error) {
 	if len(providers) == 0 {
 		return coreexecutor.Response{}, &Error{Code: "provider_not_found", Message: "no provider supplied"}
 	}
@@ -357,16 +357,9 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 	for authID := range m.requestRetryRoundExclusions(retryRound, defaultRequestRetry) {
 		tried[authID] = struct{}{}
 	}
-	attempted := make(map[string]struct{})
 	var lastErr error
 	var upstreamErr error
 	for {
-		if maxRetryCredentials > 0 && len(attempted) >= maxRetryCredentials {
-			if lastErr != nil {
-				return coreexecutor.Response{}, preferredExecutionAttemptError(lastErr, upstreamErr)
-			}
-			return coreexecutor.Response{}, &Error{Code: "auth_not_found", Message: "no auth available"}
-		}
 		opts.Metadata = cloneRequestMetadata(opts.Metadata)
 		pickOpts := opts
 		auth, executor, provider, errPick := m.pickNextMixed(ctx, providers, routeModel, pickOpts, tried)
@@ -395,7 +388,6 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 		if len(models) == 0 {
 			continue
 		}
-		attempted[auth.ID] = struct{}{}
 		var errPrepare error
 		auth, errPrepare = m.prepareRequestAuth(execCtx, executor, auth)
 		if errPrepare != nil {
@@ -544,7 +536,7 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 	}
 }
 
-func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string, req coreexecutor.Request, opts coreexecutor.Options, maxRetryCredentials int, retryRound int, defaultRequestRetry int) (coreexecutor.Response, error) {
+func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string, req coreexecutor.Request, opts coreexecutor.Options, retryRound int, defaultRequestRetry int) (coreexecutor.Response, error) {
 	if len(providers) == 0 {
 		return coreexecutor.Response{}, &Error{Code: "provider_not_found", Message: "no provider supplied"}
 	}
@@ -556,16 +548,9 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 	for authID := range m.requestRetryRoundExclusions(retryRound, defaultRequestRetry) {
 		tried[authID] = struct{}{}
 	}
-	attempted := make(map[string]struct{})
 	var lastErr error
 	var upstreamErr error
 	for {
-		if maxRetryCredentials > 0 && len(attempted) >= maxRetryCredentials {
-			if lastErr != nil {
-				return coreexecutor.Response{}, preferredExecutionAttemptError(lastErr, upstreamErr)
-			}
-			return coreexecutor.Response{}, &Error{Code: "auth_not_found", Message: "no auth available"}
-		}
 		opts.Metadata = cloneRequestMetadata(opts.Metadata)
 		pickOpts := opts
 		auth, executor, provider, errPick := m.pickNextMixed(ctx, providers, routeModel, pickOpts, tried)
@@ -594,7 +579,6 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 		if len(models) == 0 {
 			continue
 		}
-		attempted[auth.ID] = struct{}{}
 		var errPrepare error
 		auth, errPrepare = m.prepareRequestAuth(execCtx, executor, auth)
 		if errPrepare != nil {
@@ -748,7 +732,7 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 	}
 }
 
-func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string, req coreexecutor.Request, opts coreexecutor.Options, maxRetryCredentials int, retryRound int, defaultRequestRetry int) (*coreexecutor.StreamResult, error) {
+func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string, req coreexecutor.Request, opts coreexecutor.Options, retryRound int, defaultRequestRetry int) (*coreexecutor.StreamResult, error) {
 	if len(providers) == 0 {
 		return nil, &Error{Code: "provider_not_found", Message: "no provider supplied"}
 	}
@@ -760,17 +744,9 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 	for authID := range m.requestRetryRoundExclusions(retryRound, defaultRequestRetry) {
 		tried[authID] = struct{}{}
 	}
-	attempted := make(map[string]struct{})
 	var lastErr error
 	var upstreamErr error
 	for {
-		if maxRetryCredentials > 0 && len(attempted) >= maxRetryCredentials {
-			if lastErr != nil {
-				preferredErr := preferredExecutionAttemptError(lastErr, upstreamErr)
-				return nil, preferredErr
-			}
-			return nil, &Error{Code: "auth_not_found", Message: "no auth available"}
-		}
 		opts.Metadata = cloneRequestMetadata(opts.Metadata)
 		pickOpts := opts
 
@@ -805,7 +781,6 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 		if len(models) == 0 {
 			continue
 		}
-		attempted[auth.ID] = struct{}{}
 		auth, errPrepare := m.prepareRequestAuth(execCtx, executor, auth)
 		if errPrepare != nil {
 

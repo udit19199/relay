@@ -99,7 +99,7 @@ func newClaudeCancellationTestManager(t *testing.T, executor *claudeCancellation
 		},
 	}
 	manager := NewManager(nil, nil, hook)
-	manager.SetRetryConfig(0, 0, 0)
+	manager.SetRetryConfig(0, 0)
 	manager.RegisterExecutor(executor)
 	registry.GetGlobalRegistry().RegisterClient(auth.ID, auth.Provider, []*registry.ModelInfo{{ID: model}})
 	t.Cleanup(func() { registry.GetGlobalRegistry().UnregisterClient(auth.ID) })

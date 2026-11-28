@@ -8,8 +8,6 @@ func CanonicalCredentialMetadataKey(key string) string {
 		return "api_key"
 	case "base-url":
 		return "base_url"
-	case "disable-cooling":
-		return "disable_cooling"
 	case "excluded-models":
 		return "excluded_models"
 	case "fingerprint-profile":

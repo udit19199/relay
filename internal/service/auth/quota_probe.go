@@ -1,51 +1,23 @@
 package auth
 
 import (
-	"sync/atomic"
 	"time"
 )
 
-// defaultCredentialQuotaProbeInterval is how often a Claude credential held by
+// credentialQuotaProbeInterval is how often a Claude credential held by
 // a credential-wide quota cooldown may carry one real request. The request is
 // the only way Relay learns that Anthropic reset the quota before the
 // advertised deadline, because Claude has no active quota provider.
-const defaultCredentialQuotaProbeInterval = 12 * time.Minute
-
-// quotaProbeClaimRetries bounds how many extra picks a request performs when a
-// concurrent request claims the same probe first.
-const quotaProbeClaimRetries = 2
-
-// credentialQuotaProbeIntervalSeconds stores the configured probe interval.
-// Zero keeps the built-in default; negative values disable probing.
-var credentialQuotaProbeIntervalSeconds atomic.Int64
-
-// SetCredentialQuotaProbeIntervalSeconds configures how often an exhausted
-// Claude credential may carry one probe request while it stays blocked.
-// Zero keeps the built-in 12 minute interval; negative values disable probing.
-func SetCredentialQuotaProbeIntervalSeconds(seconds int) {
-	credentialQuotaProbeIntervalSeconds.Store(int64(seconds))
-}
-
-func credentialQuotaProbeInterval() time.Duration {
-	seconds := credentialQuotaProbeIntervalSeconds.Load()
-	if seconds < 0 {
-		return 0
-	}
-	if seconds == 0 {
-		return defaultCredentialQuotaProbeInterval
-	}
-	return time.Duration(seconds) * time.Second
-}
+const credentialQuotaProbeInterval = 12 * time.Minute
 
 // credentialQuotaProbeLease bounds how long one admitted probe blocks the next
 // one when its result never arrives. Probing must recover on its own; a lost
 // stream cannot leave the credential unprobeable for the whole cooldown.
-func credentialQuotaProbeLease(interval time.Duration) time.Duration {
-	if interval <= 0 {
-		return 0
-	}
-	return 2 * interval
-}
+const credentialQuotaProbeLease = 2 * credentialQuotaProbeInterval
+
+// quotaProbeClaimRetries bounds how many extra picks a request performs when a
+// concurrent request claims the same probe first.
+const quotaProbeClaimRetries = 2
 
 // credentialQuotaProbeDue reports whether auth may carry one probe request at
 // now. Only Claude credentials are probed: Codex and Devin already refresh
@@ -56,9 +28,6 @@ func credentialQuotaProbeDue(auth *Auth, now time.Time) bool {
 	}
 	quota := auth.Quota
 	if !quota.Exceeded || quota.Reason != "credential_quota" || !quota.NextRecoverAt.After(now) {
-		return false
-	}
-	if credentialQuotaProbeInterval() <= 0 {
 		return false
 	}
 	if quota.ProbeAfter.IsZero() || now.Before(quota.ProbeAfter) {
@@ -77,13 +46,7 @@ func stampCredentialQuotaProbe(auth *Auth, now time.Time) {
 	if !auth.Quota.Exceeded || auth.Quota.Reason != "credential_quota" {
 		return
 	}
-	interval := credentialQuotaProbeInterval()
-	if interval <= 0 {
-		auth.Quota.ProbeAfter = time.Time{}
-		auth.Quota.ProbeLeaseUntil = time.Time{}
-		return
-	}
-	auth.Quota.ProbeAfter = now.Add(interval)
+	auth.Quota.ProbeAfter = now.Add(credentialQuotaProbeInterval)
 	auth.Quota.ProbeLeaseUntil = time.Time{}
 }
 
@@ -109,13 +72,8 @@ func (m *Manager) claimCredentialQuotaProbe(selected *Auth) bool {
 		m.mu.Unlock()
 		return true
 	}
-	interval := credentialQuotaProbeInterval()
-	if interval <= 0 {
-		m.mu.Unlock()
-		return false
-	}
-	current.Quota.ProbeAfter = now.Add(interval)
-	current.Quota.ProbeLeaseUntil = now.Add(credentialQuotaProbeLease(interval))
+	current.Quota.ProbeAfter = now.Add(credentialQuotaProbeInterval)
+	current.Quota.ProbeLeaseUntil = now.Add(credentialQuotaProbeLease)
 	snapshot := current.Clone()
 	m.mu.Unlock()
 	if m.scheduler != nil {

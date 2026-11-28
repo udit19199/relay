@@ -10,7 +10,6 @@ import (
 )
 
 func TestCredentialQuotaKeepsHealthyCatalogAcrossRestart(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 	ctx := context.Background()
 	m := NewManager(nil, nil, nil)
 	store := NewFileCooldownStateStore(t.TempDir())

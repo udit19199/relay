@@ -10,7 +10,6 @@ func TestNormalizeCredentialMetadata(t *testing.T) {
 	metadata := map[string]any{
 		"api-key":               "legacy-key",
 		"base-url":              "https://legacy.example",
-		"disable-cooling":       true,
 		"excluded-models":       []any{"legacy-model"},
 		"fingerprint-profile":   "claude-code-cli",
 		"model-aliases":         []any{map[string]any{"name": "upstream", "alias": "public"}},
@@ -27,7 +26,6 @@ func TestNormalizeCredentialMetadata(t *testing.T) {
 	want := map[string]any{
 		"api_key":               "legacy-key",
 		"base_url":              "https://legacy.example",
-		"disable_cooling":       true,
 		"excluded_models":       []any{"legacy-model"},
 		"fingerprint_profile":   "claude-code-cli",
 		"model_aliases":         []any{map[string]any{"name": "upstream", "alias": "public"}},

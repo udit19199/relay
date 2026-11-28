@@ -49,8 +49,7 @@ func TestResolveCooldownStateStoreUsesCapturedBackendProvider(t *testing.T) {
 	providedStore := &serviceCooldownStateStore{}
 	authlogin.RegisterTokenStore(&cooldownProviderTokenStore{cooldownStore: providedStore})
 	cfg := &config.Config{
-		AuthDir:            t.TempDir(),
-		SaveCooldownStatus: true,
+		AuthDir: t.TempDir(),
 	}
 	service, errBuild := NewBuilder().
 		WithConfig(cfg).

@@ -360,7 +360,10 @@ func TestManagerSetConfigSnapshotDefersCooldownPersistence(t *testing.T) {
 	})
 	store.saveCount.Store(0)
 
-	if changed := manager.SetConfigSnapshot(&internalconfig.Config{DisableCooling: true}); !changed {
+	manager.mu.Lock()
+	manager.auths[auth.ID].Disabled = true
+	manager.mu.Unlock()
+	if changed := manager.SetConfigSnapshot(&internalconfig.Config{}); !changed {
 		t.Fatal("SetConfigSnapshot() = false, want cleared cooldown state")
 	}
 	if got := store.saveCount.Load(); got != 0 {
@@ -409,7 +412,10 @@ func TestManagerSwapCooldownStateStorePersistsOldStoreBeforeSwap(t *testing.T) {
 		Error: &Error{Message: "rate limited", HTTPStatus: 429},
 	})
 	oldStore.saveCount.Store(0)
-	if changed := manager.SetConfigSnapshot(&internalconfig.Config{DisableCooling: true}); !changed {
+	manager.mu.Lock()
+	manager.auths[auth.ID].Disabled = true
+	manager.mu.Unlock()
+	if changed := manager.SetConfigSnapshot(&internalconfig.Config{}); !changed {
 		t.Fatal("SetConfigSnapshot() = false, want cleared cooldown state")
 	}
 
@@ -447,7 +453,7 @@ func TestManagerApplyConfigWithCooldownStoreSerializesTransitions(t *testing.T) 
 
 	firstDone := make(chan bool, 1)
 	go func() {
-		firstDone <- manager.ApplyConfigWithCooldownStateStore(context.Background(), &internalconfig.Config{DisableCooling: true}, firstStore)
+		firstDone <- manager.ApplyConfigWithCooldownStateStore(context.Background(), &internalconfig.Config{RequestRetry: 7}, firstStore)
 	}()
 	select {
 	case <-oldStore.started:

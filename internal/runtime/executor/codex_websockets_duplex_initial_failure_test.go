@@ -125,7 +125,7 @@ func TestCodexDuplexInitialFailure(t *testing.T) {
 				} else {
 					manager := auth.NewManager(nil, &auth.RoundRobinSelector{}, nil)
 					manager.SetConfig(cfg)
-					manager.SetRetryConfig(3, 30*time.Second, 0)
+					manager.SetRetryConfig(3, 30*time.Second)
 					manager.RegisterExecutor(exec)
 					good := &auth.Auth{ID: "duplex-initial-good", Provider: "codex", Status: auth.StatusActive, Attributes: map[string]string{
 						"api_key": "good-key", "base_url": upstream.URL, "websockets": "true", "priority": "3",

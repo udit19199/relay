@@ -31,9 +31,6 @@ func newCooldownMonotonicManager(t *testing.T, models ...string) (*Manager, *Aut
 }
 
 func TestManager_MarkResult_CredentialScopeKeepsLongerSiblingDeadline(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	m, auth := newCooldownMonotonicManager(t, "model-a", "model-b")
 
@@ -81,9 +78,6 @@ func TestManager_MarkResult_CredentialScopeKeepsLongerSiblingDeadline(t *testing
 // promoted into its Quota.NextRecoverAt, which would cause subsequent credential-scoped
 // writes on that sibling to elevate other models to 12h.
 func TestManager_MarkResult_CredentialScope_DoesNotPromoteSiblingDeadlineToQuota(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	m, auth := newCooldownMonotonicManager(t, "model-a", "model-b")
 
@@ -149,9 +143,6 @@ func TestManager_MarkResult_CredentialScope_DoesNotPromoteSiblingDeadlineToQuota
 }
 
 func TestManager_MarkResult_LaterShorterFailureKeepsLongerModelDeadline(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	tests := []struct {
 		name   string
@@ -210,9 +201,6 @@ func TestManager_MarkResult_LaterShorterFailureKeepsLongerModelDeadline(t *testi
 // cooldown (auth.Unavailable + auth.NextRetryAfter) suspends models that carry no
 // per-model state (#5501).
 func TestManager_ClientModelProjection_ReflectsAuthLevelCooldown(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	m, auth := newCooldownMonotonicManager(t, "model-a")
 
@@ -234,9 +222,6 @@ func TestManager_ClientModelProjection_ReflectsAuthLevelCooldown(t *testing.T) {
 }
 
 func TestManager_ApplyAuthFailureState_PreservesLongerCredentialDeadline(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	tests := []struct {
 		name   string
@@ -285,7 +270,6 @@ func TestManager_ApplyAuthFailureState_PreservesLongerCredentialDeadline(t *test
 }
 
 func TestManager_MarkResult_CredentialScopeDoesNotInheritModelQuotaDeadline(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 
 	testCases := []struct {
 		name            string
@@ -361,7 +345,6 @@ func TestManager_MarkResult_CredentialScopeDoesNotInheritModelQuotaDeadline(t *t
 }
 
 func TestManager_MarkResult_CredentialScopeBackoffPersistsAcrossWindows(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 
 	m, auth := newCooldownMonotonicManager(t, "model-a", "model-b")
 	ctx := context.Background()
@@ -404,7 +387,6 @@ func TestManager_MarkResult_CredentialScopeBackoffPersistsAcrossWindows(t *testi
 }
 
 func TestManager_MarkResult_CredentialScopeDoesNotInheritModelBackoffLevel(t *testing.T) {
-	withQuotaCooldownEnabled(t)
 
 	retryAfter := 10 * time.Second
 	tests := []struct {

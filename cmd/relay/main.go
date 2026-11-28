@@ -23,7 +23,6 @@ import (
 	"github.com/udit19199/relay/internal/registry"
 	"github.com/udit19199/relay/internal/relaycli"
 	"github.com/udit19199/relay/internal/safemode"
-	coreauth "github.com/udit19199/relay/internal/service/auth"
 	_ "github.com/udit19199/relay/internal/translator"
 	"github.com/udit19199/relay/internal/util"
 )
@@ -185,9 +184,6 @@ func main() {
 			configFileExists = true
 		}
 	}
-	coreauth.SetQuotaCooldownDisabled(cfg.DisableCooling)
-	coreauth.SetTransientErrorCooldownSeconds(cfg.TransientErrorCooldownSeconds)
-	coreauth.SetCredentialQuotaProbeIntervalSeconds(cfg.QuotaProbeIntervalSeconds)
 
 	log.Infof("Relay Version: %s, Commit: %s, BuiltAt: %s", buildinfo.Version, buildinfo.Commit, buildinfo.BuildDate)
 

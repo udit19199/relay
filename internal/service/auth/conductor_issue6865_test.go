@@ -65,9 +65,6 @@ func (e *issue6865Executor) HttpRequest(context.Context, *Auth, *http.Request) (
 }
 
 func TestIssue6865_RequestScoped401_AccessTokenOnly_RemainsSelectable(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	for _, action := range []string{"continue", "stop"} {
 		t.Run(action, func(t *testing.T) {
@@ -143,9 +140,6 @@ func TestIssue6865_RequestScoped401_AccessTokenOnly_RemainsSelectable(t *testing
 }
 
 func TestIssue6865_RequestScoped401_Refreshable_NoRefreshOrSameCredentialRetry(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	t.Run("execute_stop", func(t *testing.T) {
 		cfg := &internalconfig.Config{
@@ -303,9 +297,6 @@ func TestIssue6865_RequestScoped401_Refreshable_NoRefreshOrSameCredentialRetry(t
 }
 
 func TestIssue6865_RequestScoped401_ForceCooldown_CoolsWithoutRejectingOrRefreshing(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	for _, action := range []string{"stop-and-cooldown", "continue-and-cooldown"} {
 		t.Run("access_token_only_"+action, func(t *testing.T) {
@@ -491,9 +482,6 @@ func TestIssue6865_RequestScoped401_ForceCooldown_CoolsWithoutRejectingOrRefresh
 }
 
 func TestIssue6865_Unmatched401_StillRejectsAccessTokenOnlyCredential(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	cfg := &internalconfig.Config{
 		OAuthRequestScopedErrors: map[string][]internalconfig.RequestScopedErrorRule{

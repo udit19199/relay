@@ -32,22 +32,6 @@ type Config struct {
 	// KVStore configures the local bbolt key-value store.
 	KVStore KVStoreConfig `yaml:"kv-store" json:"kv-store"`
 
-	// DisableCooling disables auth/model cooldown scheduling when true unless a credential or provider overrides it.
-	DisableCooling bool `yaml:"disable-cooling" json:"disable-cooling"`
-
-	// SaveCooldownStatus persists runtime cooldown status next to auth files when true.
-	SaveCooldownStatus bool `yaml:"save-cooldown-status" json:"save-cooldown-status"`
-
-	// TransientErrorCooldownSeconds controls cooldowns for transient upstream errors (408/500/502/503/504/520-526).
-	// 0 keeps the legacy default cooldown. Negative values disable these cooldowns.
-	TransientErrorCooldownSeconds int `yaml:"transient-error-cooldown-seconds" json:"transient-error-cooldown-seconds"`
-
-	// QuotaProbeIntervalSeconds controls how often a Claude credential blocked by a
-	// credential-wide quota may carry one real probe request, so an early quota reset
-	// is noticed before the advertised deadline.
-	// 0 keeps the default of 12 minutes. Negative values disable probing.
-	QuotaProbeIntervalSeconds int `yaml:"quota-probe-interval-seconds" json:"quota-probe-interval-seconds"`
-
 	// AuthAutoRefreshWorkers overrides the size of the core auth auto-refresh and manual refresh-all worker pool.
 	// When <= 0, the default worker count is used.
 	AuthAutoRefreshWorkers int `yaml:"auth-auto-refresh-workers" json:"auth-auto-refresh-workers"`
@@ -55,10 +39,6 @@ type Config struct {
 	// RequestRetry defines the number of additional credential retry rounds after
 	// the first round has exhausted its eligible credentials.
 	RequestRetry int `yaml:"request-retry" json:"request-retry"`
-	// MaxRetryCredentials defines the maximum number of different credentials to
-	// try in each credential retry round.
-	// Set to 0 or a negative value to keep trying all available credentials (legacy behavior).
-	MaxRetryCredentials int `yaml:"max-retry-credentials" json:"max-retry-credentials"`
 	// MaxRetryInterval defines the maximum positive cooldown wait, in seconds,
 	// allowed before starting another credential retry round. A non-positive value
 	// forbids positive cooldown waits; it does not disable same-round credential

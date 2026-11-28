@@ -89,9 +89,6 @@ func (e customStatusError) RetryAfter() *time.Duration {
 }
 
 func TestRequestScopedErrors_ActionStop(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	m := NewManager(nil, nil, nil)
 
@@ -171,9 +168,6 @@ func TestRequestScopedErrors_ActionStop(t *testing.T) {
 }
 
 func TestRequestScopedErrors_ActionStopAndCooldown(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	m := NewManager(nil, nil, nil)
 
@@ -244,9 +238,6 @@ func TestRequestScopedErrors_ActionStopAndCooldown(t *testing.T) {
 }
 
 func TestRequestScopedErrors_ActionContinue(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	m := NewManager(nil, nil, nil)
 
@@ -323,9 +314,6 @@ func TestRequestScopedErrors_ActionContinue(t *testing.T) {
 }
 
 func TestRequestScopedErrors_ActionContinueAndCooldown(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	m := NewManager(nil, nil, nil)
 
@@ -402,9 +390,6 @@ func TestRequestScopedErrors_ActionContinueAndCooldown(t *testing.T) {
 }
 
 func TestRequestScopedErrors_MatchRegexr(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	m := NewManager(nil, nil, nil)
 
@@ -492,9 +477,6 @@ func (e *customStreamMockExecutor) ExecuteStream(ctx context.Context, auth *Auth
 }
 
 func TestRequestScopedErrors_Stream_ActionStop(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	m := NewManager(nil, nil, nil)
 
@@ -562,9 +544,6 @@ func TestRequestScopedErrors_Stream_ActionStop(t *testing.T) {
 }
 
 func TestRequestScopedErrors_StreamBootstrap_StopAndCooldown(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	m := NewManager(nil, nil, nil)
 
@@ -634,13 +613,10 @@ func TestRequestScopedErrors_StreamBootstrap_StopAndCooldown(t *testing.T) {
 }
 
 func TestRequestScopedErrors_Stop_StopsOuterRetryOn429(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	m := NewManager(nil, nil, nil)
 	retryDelay := 100 * time.Millisecond
-	m.SetRetryConfig(3, 5*time.Second, 5)
+	m.SetRetryConfig(3, 5*time.Second)
 
 	auth1 := &Auth{
 		ID:         "auth-retry-stop-1",
@@ -692,9 +668,6 @@ func TestRequestScopedErrors_Stop_StopsOuterRetryOn429(t *testing.T) {
 }
 
 func TestRequestScopedErrors_Cooldown_OverridesDisableCooling(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	m := NewManager(nil, nil, nil)
 
@@ -704,7 +677,6 @@ func TestRequestScopedErrors_Cooldown_OverridesDisableCooling(t *testing.T) {
 		Status:     StatusActive,
 		Attributes: map[string]string{"priority": "10"},
 		Metadata: map[string]any{
-			"disable_cooling": true,
 			"request_scoped_errors": []internalconfig.RequestScopedErrorRule{
 				{
 					Status: 400,
@@ -747,9 +719,6 @@ func TestRequestScopedErrors_Cooldown_OverridesDisableCooling(t *testing.T) {
 }
 
 func TestRequestScopedErrors_CountTokens_StopAndCooldown(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	m := NewManager(nil, nil, nil)
 
@@ -805,9 +774,6 @@ func TestRequestScopedErrors_CountTokens_StopAndCooldown(t *testing.T) {
 }
 
 func TestRequestScopedErrors_ResolvedFromManagerConfig(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	cfg := &internalconfig.Config{
 		ClaudeKey: []internalconfig.ClaudeKey{
@@ -861,9 +827,6 @@ func TestRequestScopedErrors_ResolvedFromManagerConfig(t *testing.T) {
 }
 
 func TestRequestScopedErrors_NonMatching_FallsBackToDefault(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	m := NewManager(nil, nil, nil)
 
@@ -917,9 +880,6 @@ func TestRequestScopedErrors_NonMatching_FallsBackToDefault(t *testing.T) {
 }
 
 func TestRequestScopedErrors_StreamSubsequentChunkError(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	m := NewManager(nil, nil, nil)
 
@@ -982,9 +942,6 @@ func TestRequestScopedErrors_StreamSubsequentChunkError(t *testing.T) {
 }
 
 func TestRequestScopedErrors_UnmatchedBootstrapError_PreservesDefault(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	m := NewManager(nil, nil, nil)
 
@@ -1040,13 +997,6 @@ func TestRequestScopedErrors_UnmatchedBootstrapError_PreservesDefault(t *testing
 }
 
 func TestRequestScopedErrors_TransientCooldownDisabled_ForceCooldownStillApplies(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
-
-	prevTransient := transientErrorCooldownSeconds.Load()
-	transientErrorCooldownSeconds.Store(-1)
-	t.Cleanup(func() { transientErrorCooldownSeconds.Store(prevTransient) })
 
 	m := NewManager(nil, nil, nil)
 
@@ -1130,9 +1080,6 @@ func TestExtractRequestScopedErrorRulesSupportsLegacyMetadataKey(t *testing.T) {
 }
 
 func TestRequestScopedErrors_ResponseBodyProvider_MatchesUnderlyingPayload(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	m := NewManager(nil, nil, nil)
 

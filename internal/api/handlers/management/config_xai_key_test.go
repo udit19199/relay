@@ -11,14 +11,12 @@ import (
 )
 
 func TestPatchXAIKeyUpdatesExecutionFields(t *testing.T) {
-	disableCooling := false
 	h := &Handler{
 		cfg: &config.Config{XAIKey: []config.XAIKey{{
-			APIKey:         "xai-key",
-			Priority:       1,
-			BaseURL:        "https://api.x.ai/v1",
-			Websockets:     true,
-			DisableCooling: &disableCooling,
+			APIKey:     "xai-key",
+			Priority:   1,
+			BaseURL:    "https://api.x.ai/v1",
+			Websockets: true,
 		}}},
 		configFilePath: writeTestConfigFile(t),
 	}
@@ -30,7 +28,6 @@ func TestPatchXAIKeyUpdatesExecutionFields(t *testing.T) {
 		"value": {
 			"priority": 7,
 			"websockets": false,
-			"disable-cooling": true,
 			"request-retry": 0
 		}
 	}`))
@@ -47,9 +44,6 @@ func TestPatchXAIKeyUpdatesExecutionFields(t *testing.T) {
 	}
 	if entry.Websockets {
 		t.Fatal("websockets = true, want false")
-	}
-	if entry.DisableCooling == nil || !*entry.DisableCooling {
-		t.Fatalf("disable-cooling = %v, want true", entry.DisableCooling)
 	}
 	if entry.RequestRetry == nil || *entry.RequestRetry != 0 {
 		t.Fatalf("request-retry = %v, want 0", entry.RequestRetry)

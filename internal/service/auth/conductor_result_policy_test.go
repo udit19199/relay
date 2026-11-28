@@ -44,9 +44,6 @@ func (s *recordingCooldownStore) getRecords() []CooldownStateRecord {
 }
 
 func TestManager_MarkResult_ResultPolicy_DemotesCredentialScopeBeforeMutationAndPersist(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	m, auth := newCooldownMonotonicManager(t, "claude-3-7-sonnet", "claude-3-5-haiku")
 	auth.ModelStates = map[string]*ModelState{
@@ -167,9 +164,6 @@ func TestManager_MarkResult_ResultPolicy_DemotesCredentialScopeBeforeMutationAnd
 }
 
 func TestManager_MarkResult_ResultPolicy_NilPolicyNoop(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	m, auth := newCooldownMonotonicManager(t, "model-1", "model-2")
 

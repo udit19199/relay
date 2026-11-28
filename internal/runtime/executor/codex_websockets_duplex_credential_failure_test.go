@@ -82,7 +82,7 @@ func TestCodexDuplexLaterCredentialFailure(t *testing.T) {
 					executor.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
 					manager := auth.NewManager(nil, &auth.RoundRobinSelector{}, nil)
 					manager.SetConfig(cfg)
-					manager.SetRetryConfig(3, 30*time.Second, 0)
+					manager.SetRetryConfig(3, 30*time.Second)
 					manager.RegisterExecutor(executor)
 					model := "later-credential-model"
 					bad := &auth.Auth{ID: t.Name() + "-bad", Provider: "codex", Status: auth.StatusActive, Attributes: map[string]string{"api_key": "test", "base_url": upstream.URL, "websockets": "true", "priority": "4"}}

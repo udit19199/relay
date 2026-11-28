@@ -459,7 +459,7 @@ func TestAuthFileRequestRetryFromJSON(t *testing.T) {
 func TestNormalizeAuthFilePatchFieldsCanonicalizesLegacyRoots(t *testing.T) {
 	fields := map[string]json.RawMessage{
 		"request-retry":             json.RawMessage(`2`),
-		" disable-cooling ":         json.RawMessage(`true`),
+		" proxy-url ":               json.RawMessage(`"http://legacy"`),
 		"fingerprint-profile.value": json.RawMessage(`"x"`),
 		"provider-specific":         json.RawMessage(`"preserved"`),
 	}
@@ -468,7 +468,7 @@ func TestNormalizeAuthFilePatchFieldsCanonicalizesLegacyRoots(t *testing.T) {
 	if errNormalize != nil {
 		t.Fatalf("normalizeAuthFilePatchFields() error = %v", errNormalize)
 	}
-	for _, key := range []string{"request_retry", "disable_cooling", "fingerprint_profile.value", "provider-specific"} {
+	for _, key := range []string{"request_retry", "proxy_url", "fingerprint_profile.value", "provider-specific"} {
 		if _, exists := normalized[key]; !exists {
 			t.Fatalf("normalized fields missing %q: %#v", key, normalized)
 		}
@@ -486,8 +486,8 @@ func TestNormalizeAuthFilePatchFieldsCanonicalizesLegacyRoots(t *testing.T) {
 	}
 
 	_, errNestedDuplicate := normalizeAuthFilePatchFields(map[string]json.RawMessage{
-		"disable_cooling.value":   json.RawMessage(`true`),
-		"disable_cooling . value": json.RawMessage(`false`),
+		"proxy_url.value":   json.RawMessage(`"a"`),
+		"proxy_url . value": json.RawMessage(`"b"`),
 	})
 	if errNestedDuplicate == nil {
 		t.Fatal("normalizeAuthFilePatchFields() accepted equivalent nested paths")

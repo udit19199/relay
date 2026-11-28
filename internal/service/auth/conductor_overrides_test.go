@@ -20,7 +20,7 @@ const requestScopedNotFoundMessage = "Item with id 'rs_0b5f3eb6f51f175c0169ca74e
 
 func TestManager_ShouldRetryAfterError_RespectsAuthRequestRetryOverride(t *testing.T) {
 	m := NewManager(nil, nil, nil)
-	m.SetRetryConfig(3, 30*time.Second, 0)
+	m.SetRetryConfig(3, 30*time.Second)
 
 	model := "test-model"
 	next := time.Now().Add(5 * time.Second)
@@ -46,8 +46,8 @@ func TestManager_ShouldRetryAfterError_RespectsAuthRequestRetryOverride(t *testi
 		t.Fatalf("register auth: %v", errRegister)
 	}
 
-	_, _, maxWait := m.retrySettings()
-	wait, shouldRetry := m.shouldRetryAfterError(&Error{HTTPStatus: 500, Message: "boom"}, 0, []string{"claude"}, model, maxWait)
+	_, maxWait := m.retrySettings()
+	wait, shouldRetry := m.shouldRetryAfterError(&retryAfterStatusError{status: 500, message: "boom", retryAfter: 5 * time.Millisecond}, 0, []string{"claude"}, model, maxWait)
 	if shouldRetry {
 		t.Fatalf("expected shouldRetry=false for request_retry=0, got true (wait=%v)", wait)
 	}
@@ -57,7 +57,7 @@ func TestManager_ShouldRetryAfterError_RespectsAuthRequestRetryOverride(t *testi
 		t.Fatalf("update auth: %v", errUpdate)
 	}
 
-	wait, shouldRetry = m.shouldRetryAfterError(&Error{HTTPStatus: 500, Message: "boom"}, 0, []string{"claude"}, model, maxWait)
+	wait, shouldRetry = m.shouldRetryAfterError(&retryAfterStatusError{status: 500, message: "boom", retryAfter: 5 * time.Millisecond}, 0, []string{"claude"}, model, maxWait)
 	if !shouldRetry {
 		t.Fatalf("expected shouldRetry=true for request_retry=1, got false")
 	}
@@ -65,7 +65,7 @@ func TestManager_ShouldRetryAfterError_RespectsAuthRequestRetryOverride(t *testi
 		t.Fatalf("expected wait > 0, got %v", wait)
 	}
 
-	_, shouldRetry = m.shouldRetryAfterError(&Error{HTTPStatus: 500, Message: "boom"}, 1, []string{"claude"}, model, maxWait)
+	_, shouldRetry = m.shouldRetryAfterError(&retryAfterStatusError{status: 500, message: "boom", retryAfter: 5 * time.Millisecond}, 1, []string{"claude"}, model, maxWait)
 	if shouldRetry {
 		t.Fatalf("expected shouldRetry=false on attempt=1 for request_retry=1, got true")
 	}
@@ -73,7 +73,7 @@ func TestManager_ShouldRetryAfterError_RespectsAuthRequestRetryOverride(t *testi
 
 func TestManager_ShouldRetryAfterError_RetriesLocalRoundWithoutCooldown(t *testing.T) {
 	m := NewManager(nil, nil, nil)
-	m.SetRetryConfig(1, 0, 0)
+	m.SetRetryConfig(1, 0)
 	model := "gpt-retry-without-cooldown-" + uuid.NewString()
 	registry.GetGlobalRegistry().RegisterClient("retry-auth", "codex", []*registry.ModelInfo{{ID: model}})
 	t.Cleanup(func() { registry.GetGlobalRegistry().UnregisterClient("retry-auth") })
@@ -94,7 +94,7 @@ func TestManager_ShouldRetryAfterError_RetriesLocalRoundWithoutCooldown(t *testi
 
 func TestManager_ShouldRetryAfterError_DoesNotWaitWhenAnotherCredentialIsAvailable(t *testing.T) {
 	m := NewManager(nil, nil, nil)
-	m.SetRetryConfig(1, time.Minute, 1)
+	m.SetRetryConfig(1, time.Minute)
 	model := "retry-available-credential-" + uuid.NewString()
 	next := time.Now().Add(30 * time.Second)
 	auths := []*Auth{
@@ -123,7 +123,7 @@ func TestManager_ShouldRetryAfterError_DoesNotWaitWhenAnotherCredentialIsAvailab
 
 func TestManager_ShouldRetryAfterError_IgnoresUnrelatedModelOverride(t *testing.T) {
 	m := NewManager(nil, nil, nil)
-	m.SetRetryConfig(0, 0, 0)
+	m.SetRetryConfig(0, 0)
 	targetModel := "retry-target-" + uuid.NewString()
 	unrelatedModel := "retry-unrelated-" + uuid.NewString()
 	registryRef := registry.GetGlobalRegistry()
@@ -147,7 +147,7 @@ func TestManager_ShouldRetryAfterError_IgnoresUnrelatedModelOverride(t *testing.
 
 func TestManager_ShouldRetryAfterError_IgnoresDisabledRetryOverride(t *testing.T) {
 	m := NewManager(nil, nil, nil)
-	m.SetRetryConfig(0, 0, 0)
+	m.SetRetryConfig(0, 0)
 	if _, errRegister := m.Register(context.Background(), &Auth{ID: "active-auth", Provider: "codex", Metadata: map[string]any{"request_retry": 0}}); errRegister != nil {
 		t.Fatalf("register active auth: %v", errRegister)
 	}
@@ -174,7 +174,7 @@ func TestManager_ShouldRetryAfterError_IgnoresNonRoundCooldownOverrides(t *testi
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			manager := NewManager(nil, nil, nil)
-			manager.SetRetryConfig(0, time.Minute, 0)
+			manager.SetRetryConfig(0, time.Minute)
 			model := "retry-non-round-" + uuid.NewString()
 			if test.state.Status != StatusDisabled {
 				test.state.NextRetryAfter = time.Now().Add(time.Minute)
@@ -203,10 +203,7 @@ func TestManager_ShouldRetryAfterError_IgnoresNonRoundCooldownOverrides(t *testi
 	}
 }
 
-func TestManager_RequestRetryRunsAdditionalLocalRoundWithoutCooldown(t *testing.T) {
-	previousDisableCooling := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previousDisableCooling) })
+func TestManager_RequestRetryRunsAdditionalLocalRound(t *testing.T) {
 
 	tests := []struct {
 		name    string
@@ -237,12 +234,12 @@ func TestManager_RequestRetryRunsAdditionalLocalRoundWithoutCooldown(t *testing.
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			m := NewManager(nil, nil, nil)
-			m.SetRetryConfig(1, 0, 0)
+			m.SetRetryConfig(1, 30*time.Second)
 			executor := &credentialRetryLimitExecutor{id: "claude"}
 			m.RegisterExecutor(executor)
 			authID := uuid.NewString()
 			model := "retry-model-" + authID
-			auth := &Auth{ID: authID, Provider: "claude", Metadata: map[string]any{"disable_cooling": true}}
+			auth := &Auth{ID: authID, Provider: "claude"}
 			registry.GetGlobalRegistry().RegisterClient(authID, "claude", []*registry.ModelInfo{{ID: model}})
 			t.Cleanup(func() { registry.GetGlobalRegistry().UnregisterClient(authID) })
 			if _, errRegister := m.Register(context.Background(), auth); errRegister != nil {
@@ -261,7 +258,7 @@ func TestManager_RequestRetryRunsAdditionalLocalRoundWithoutCooldown(t *testing.
 
 func TestManager_ShouldRetryAfterError_UsesOAuthModelAliasForCooldown(t *testing.T) {
 	m := NewManager(nil, nil, nil)
-	m.SetRetryConfig(3, 30*time.Second, 0)
+	m.SetRetryConfig(3, 30*time.Second)
 	m.SetOAuthModelAlias(map[string][]internalconfig.OAuthModelAlias{
 		"kimi": {
 			{Name: "deepseek-v3.1", Alias: "pool-model"},
@@ -294,7 +291,7 @@ func TestManager_ShouldRetryAfterError_UsesOAuthModelAliasForCooldown(t *testing
 		t.Fatalf("register auth: %v", errRegister)
 	}
 
-	_, _, maxWait := m.retrySettings()
+	_, maxWait := m.retrySettings()
 	wait, shouldRetry := m.shouldRetryAfterError(&Error{HTTPStatus: 429, Message: "quota"}, 0, []string{"kimi"}, routeModel, maxWait)
 	if !shouldRetry {
 		t.Fatalf("expected shouldRetry=true, got false (wait=%v)", wait)
@@ -317,12 +314,12 @@ func (e *credentialRetryLimitExecutor) Identifier() string {
 
 func (e *credentialRetryLimitExecutor) Execute(context.Context, *Auth, coreexecutor.Request, coreexecutor.Options) (coreexecutor.Response, error) {
 	e.recordCall()
-	return coreexecutor.Response{}, &Error{HTTPStatus: 500, Message: "boom"}
+	return coreexecutor.Response{}, &retryAfterStatusError{status: 500, message: "boom", retryAfter: 5 * time.Millisecond}
 }
 
 func (e *credentialRetryLimitExecutor) ExecuteStream(context.Context, *Auth, coreexecutor.Request, coreexecutor.Options) (*coreexecutor.StreamResult, error) {
 	e.recordCall()
-	return nil, &Error{HTTPStatus: 500, Message: "boom"}
+	return nil, &retryAfterStatusError{status: 500, message: "boom", retryAfter: 5 * time.Millisecond}
 }
 
 func (e *credentialRetryLimitExecutor) Refresh(_ context.Context, auth *Auth) (*Auth, error) {
@@ -331,7 +328,7 @@ func (e *credentialRetryLimitExecutor) Refresh(_ context.Context, auth *Auth) (*
 
 func (e *credentialRetryLimitExecutor) CountTokens(context.Context, *Auth, coreexecutor.Request, coreexecutor.Options) (coreexecutor.Response, error) {
 	e.recordCall()
-	return coreexecutor.Response{}, &Error{HTTPStatus: 500, Message: "boom"}
+	return coreexecutor.Response{}, &retryAfterStatusError{status: 500, message: "boom", retryAfter: 5 * time.Millisecond}
 }
 
 func (e *credentialRetryLimitExecutor) HttpRequest(context.Context, *Auth, *http.Request) (*http.Response, error) {
@@ -507,89 +504,6 @@ func (e *retryAfterStatusError) RetryAfter() *time.Duration {
 	}
 	d := e.retryAfter
 	return &d
-}
-
-func newCredentialRetryLimitTestManager(t *testing.T, maxRetryCredentials int) (*Manager, *credentialRetryLimitExecutor) {
-	t.Helper()
-
-	m := NewManager(nil, nil, nil)
-	m.SetRetryConfig(0, 0, maxRetryCredentials)
-
-	executor := &credentialRetryLimitExecutor{id: "claude"}
-	m.RegisterExecutor(executor)
-
-	baseID := uuid.NewString()
-	auth1 := &Auth{ID: baseID + "-auth-1", Provider: "claude"}
-	auth2 := &Auth{ID: baseID + "-auth-2", Provider: "claude"}
-
-	// Auth selection requires that the global model registry knows each credential supports the model.
-	reg := registry.GetGlobalRegistry()
-	reg.RegisterClient(auth1.ID, "claude", []*registry.ModelInfo{{ID: "test-model"}})
-	reg.RegisterClient(auth2.ID, "claude", []*registry.ModelInfo{{ID: "test-model"}})
-	t.Cleanup(func() {
-		reg.UnregisterClient(auth1.ID)
-		reg.UnregisterClient(auth2.ID)
-	})
-
-	if _, errRegister := m.Register(context.Background(), auth1); errRegister != nil {
-		t.Fatalf("register auth1: %v", errRegister)
-	}
-	if _, errRegister := m.Register(context.Background(), auth2); errRegister != nil {
-		t.Fatalf("register auth2: %v", errRegister)
-	}
-
-	return m, executor
-}
-
-func TestManager_MaxRetryCredentials_LimitsCrossCredentialRetries(t *testing.T) {
-	request := coreexecutor.Request{Model: "test-model"}
-	testCases := []struct {
-		name   string
-		invoke func(*Manager) error
-	}{
-		{
-			name: "execute",
-			invoke: func(m *Manager) error {
-				_, errExecute := m.Execute(context.Background(), []string{"claude"}, request, coreexecutor.Options{})
-				return errExecute
-			},
-		},
-		{
-			name: "execute_count",
-			invoke: func(m *Manager) error {
-				_, errExecute := m.ExecuteCount(context.Background(), []string{"claude"}, request, coreexecutor.Options{})
-				return errExecute
-			},
-		},
-		{
-			name: "execute_stream",
-			invoke: func(m *Manager) error {
-				_, errExecute := m.ExecuteStream(context.Background(), []string{"claude"}, request, coreexecutor.Options{})
-				return errExecute
-			},
-		},
-	}
-
-	for _, tc := range testCases {
-		tc := tc
-		t.Run(tc.name, func(t *testing.T) {
-			limitedManager, limitedExecutor := newCredentialRetryLimitTestManager(t, 1)
-			if errInvoke := tc.invoke(limitedManager); errInvoke == nil {
-				t.Fatalf("expected error for limited retry execution")
-			}
-			if calls := limitedExecutor.Calls(); calls != 1 {
-				t.Fatalf("expected 1 call with max-retry-credentials=1, got %d", calls)
-			}
-
-			unlimitedManager, unlimitedExecutor := newCredentialRetryLimitTestManager(t, 0)
-			if errInvoke := tc.invoke(unlimitedManager); errInvoke == nil {
-				t.Fatalf("expected error for unlimited retry execution")
-			}
-			if calls := unlimitedExecutor.Calls(); calls != 2 {
-				t.Fatalf("expected 2 calls with max-retry-credentials=0, got %d", calls)
-			}
-		})
-	}
 }
 
 func TestManager_ModelSupportBadRequest_FallsBackAndSuspendsAuth(t *testing.T) {
@@ -891,55 +805,7 @@ func TestManagerExecuteStream_ModelSupportBadRequestFallsBackAndSuspendsAuth(t *
 	}
 }
 
-func TestManager_MarkResult_RespectsAuthDisableCoolingOverride(t *testing.T) {
-	prev := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(prev) })
-
-	m := NewManager(nil, nil, nil)
-
-	auth := &Auth{
-		ID:       "auth-1",
-		Provider: "claude",
-		Metadata: map[string]any{
-			"disable_cooling": true,
-		},
-	}
-	if _, errRegister := m.Register(context.Background(), auth); errRegister != nil {
-		t.Fatalf("register auth: %v", errRegister)
-	}
-
-	model := "test-model"
-	m.MarkResult(context.Background(), Result{
-		AuthID:   "auth-1",
-		Provider: "claude",
-		Model:    model,
-		Success:  false,
-		Error:    &Error{HTTPStatus: 500, Message: "boom"},
-	})
-
-	updated, ok := m.GetByID("auth-1")
-	if !ok || updated == nil {
-		t.Fatalf("expected auth to be present")
-	}
-	state := updated.ModelStates[model]
-	if state == nil {
-		t.Fatalf("expected model state to be present")
-	}
-	if !state.NextRetryAfter.IsZero() {
-		t.Fatalf("expected NextRetryAfter to be zero when disable_cooling=true, got %v", state.NextRetryAfter)
-	}
-}
-
 func TestManager_MarkResult_TransientErrorCooldownDefault(t *testing.T) {
-	prevQuota := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	prevTransient := transientErrorCooldownSeconds.Load()
-	SetTransientErrorCooldownSeconds(0)
-	t.Cleanup(func() {
-		quotaCooldownDisabled.Store(prevQuota)
-		transientErrorCooldownSeconds.Store(prevTransient)
-	})
 
 	m := NewManager(nil, nil, nil)
 
@@ -977,80 +843,7 @@ func TestManager_MarkResult_TransientErrorCooldownDefault(t *testing.T) {
 	}
 }
 
-func TestManager_MarkResult_TransientErrorCooldownDisabled(t *testing.T) {
-	prevQuota := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	prevTransient := transientErrorCooldownSeconds.Load()
-	SetTransientErrorCooldownSeconds(-1)
-	t.Cleanup(func() {
-		quotaCooldownDisabled.Store(prevQuota)
-		transientErrorCooldownSeconds.Store(prevTransient)
-	})
-
-	m := NewManager(nil, nil, nil)
-
-	modelAuth := &Auth{
-		ID:       "auth-transient-model-disabled",
-		Provider: "claude",
-	}
-	if _, errRegisterModel := m.Register(context.Background(), modelAuth); errRegisterModel != nil {
-		t.Fatalf("register model auth: %v", errRegisterModel)
-	}
-
-	model := "test-model-transient-disabled"
-	m.MarkResult(context.Background(), Result{
-		AuthID:   modelAuth.ID,
-		Provider: modelAuth.Provider,
-		Model:    model,
-		Success:  false,
-		Error:    &Error{HTTPStatus: http.StatusBadGateway, Message: "bad gateway"},
-	})
-
-	updatedModelAuth, okModelAuth := m.GetByID(modelAuth.ID)
-	if !okModelAuth || updatedModelAuth == nil {
-		t.Fatalf("expected model auth to be present")
-	}
-	state := updatedModelAuth.ModelStates[model]
-	if state == nil {
-		t.Fatalf("expected model state to be present")
-	}
-	if !state.NextRetryAfter.IsZero() {
-		t.Fatalf("expected transient model cooldown to be disabled, got %v", state.NextRetryAfter)
-	}
-
-	authLevelAuth := &Auth{
-		ID:       "auth-transient-auth-disabled",
-		Provider: "claude",
-	}
-	if _, errRegisterAuth := m.Register(context.Background(), authLevelAuth); errRegisterAuth != nil {
-		t.Fatalf("register auth-level auth: %v", errRegisterAuth)
-	}
-
-	m.MarkResult(context.Background(), Result{
-		AuthID:   authLevelAuth.ID,
-		Provider: authLevelAuth.Provider,
-		Success:  false,
-		Error:    &Error{HTTPStatus: http.StatusServiceUnavailable, Message: "unavailable"},
-	})
-
-	updatedAuthLevel, okAuthLevel := m.GetByID(authLevelAuth.ID)
-	if !okAuthLevel || updatedAuthLevel == nil {
-		t.Fatalf("expected auth-level auth to be present")
-	}
-	if !updatedAuthLevel.NextRetryAfter.IsZero() {
-		t.Fatalf("expected transient auth cooldown to be disabled, got %v", updatedAuthLevel.NextRetryAfter)
-	}
-}
-
 func TestManager_MarkResult_TransientErrorCooldownDoesNotDisableAuthErrors(t *testing.T) {
-	prevQuota := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	prevTransient := transientErrorCooldownSeconds.Load()
-	SetTransientErrorCooldownSeconds(-1)
-	t.Cleanup(func() {
-		quotaCooldownDisabled.Store(prevQuota)
-		transientErrorCooldownSeconds.Store(prevTransient)
-	})
 
 	m := NewManager(nil, nil, nil)
 
@@ -1088,58 +881,7 @@ func TestManager_MarkResult_TransientErrorCooldownDoesNotDisableAuthErrors(t *te
 	}
 }
 
-func TestManager_MarkResult_RespectsAuthDisableCoolingOverride_On403(t *testing.T) {
-	prev := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(prev) })
-
-	m := NewManager(nil, nil, nil)
-
-	auth := &Auth{
-		ID:       "auth-403",
-		Provider: "claude",
-		Metadata: map[string]any{
-			"disable_cooling": true,
-		},
-	}
-	if _, errRegister := m.Register(context.Background(), auth); errRegister != nil {
-		t.Fatalf("register auth: %v", errRegister)
-	}
-
-	model := "test-model-403"
-	reg := registry.GetGlobalRegistry()
-	reg.RegisterClient(auth.ID, "claude", []*registry.ModelInfo{{ID: model}})
-	t.Cleanup(func() { reg.UnregisterClient(auth.ID) })
-
-	m.MarkResult(context.Background(), Result{
-		AuthID:   auth.ID,
-		Provider: "claude",
-		Model:    model,
-		Success:  false,
-		Error:    &Error{HTTPStatus: http.StatusForbidden, Message: "forbidden"},
-	})
-
-	updated, ok := m.GetByID(auth.ID)
-	if !ok || updated == nil {
-		t.Fatalf("expected auth to be present")
-	}
-	state := updated.ModelStates[model]
-	if state == nil {
-		t.Fatalf("expected model state to be present")
-	}
-	if !state.NextRetryAfter.IsZero() {
-		t.Fatalf("expected NextRetryAfter to be zero when disable_cooling=true, got %v", state.NextRetryAfter)
-	}
-
-	if count := reg.GetModelCount(model); count <= 0 {
-		t.Fatalf("expected model count > 0 when disable_cooling=true, got %d", count)
-	}
-}
-
 func TestManager_MarkResult_CloudflareChallenge_On403(t *testing.T) {
-	prev := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(prev) })
 
 	m := NewManager(nil, nil, nil)
 
@@ -1187,177 +929,6 @@ func TestManager_MarkResult_CloudflareChallenge_On403(t *testing.T) {
 	// so the model SHOULD be suspended in the global registry for this client.
 	if !reg.IsModelSuspendedForClient(auth.ID, model) {
 		t.Fatalf("expected model to be suspended in registry for cloudflare challenge")
-	}
-}
-
-func TestManager_Execute_DisableCooling_DoesNotBlackoutAfter403(t *testing.T) {
-	prev := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(prev) })
-
-	m := NewManager(nil, nil, nil)
-	executor := &authFallbackExecutor{
-		id: "claude",
-		executeErrors: map[string]error{
-			"auth-403-exec": &Error{
-				HTTPStatus: http.StatusForbidden,
-				Message:    "forbidden",
-			},
-		},
-	}
-	m.RegisterExecutor(executor)
-
-	auth := &Auth{
-		ID:       "auth-403-exec",
-		Provider: "claude",
-		Metadata: map[string]any{
-			"disable_cooling": true,
-		},
-	}
-	if _, errRegister := m.Register(context.Background(), auth); errRegister != nil {
-		t.Fatalf("register auth: %v", errRegister)
-	}
-
-	model := "test-model-403-exec"
-	reg := registry.GetGlobalRegistry()
-	reg.RegisterClient(auth.ID, "claude", []*registry.ModelInfo{{ID: model}})
-	t.Cleanup(func() { reg.UnregisterClient(auth.ID) })
-
-	req := coreexecutor.Request{Model: model}
-	_, errExecute1 := m.Execute(context.Background(), []string{"claude"}, req, coreexecutor.Options{})
-	if errExecute1 == nil {
-		t.Fatal("expected first execute error")
-	}
-	if statusCodeFromError(errExecute1) != http.StatusForbidden {
-		t.Fatalf("first execute status = %d, want %d", statusCodeFromError(errExecute1), http.StatusForbidden)
-	}
-
-	_, errExecute2 := m.Execute(context.Background(), []string{"claude"}, req, coreexecutor.Options{})
-	if errExecute2 == nil {
-		t.Fatal("expected second execute error")
-	}
-	if statusCodeFromError(errExecute2) != http.StatusForbidden {
-		t.Fatalf("second execute status = %d, want %d", statusCodeFromError(errExecute2), http.StatusForbidden)
-	}
-}
-
-func TestManager_Execute_DisableCooling_DoesNotBlackoutAfter429RetryAfter(t *testing.T) {
-	prev := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(prev) })
-
-	m := NewManager(nil, nil, nil)
-	executor := &authFallbackExecutor{
-		id: "claude",
-		executeErrors: map[string]error{
-			"auth-429-exec": &retryAfterStatusError{
-				status:     http.StatusTooManyRequests,
-				message:    "quota exhausted",
-				retryAfter: 2 * time.Minute,
-			},
-		},
-	}
-	m.RegisterExecutor(executor)
-
-	auth := &Auth{
-		ID:       "auth-429-exec",
-		Provider: "claude",
-		Metadata: map[string]any{
-			"disable_cooling": true,
-		},
-	}
-	if _, errRegister := m.Register(context.Background(), auth); errRegister != nil {
-		t.Fatalf("register auth: %v", errRegister)
-	}
-
-	model := "test-model-429-exec"
-	reg := registry.GetGlobalRegistry()
-	reg.RegisterClient(auth.ID, "claude", []*registry.ModelInfo{{ID: model}})
-	t.Cleanup(func() { reg.UnregisterClient(auth.ID) })
-
-	req := coreexecutor.Request{Model: model}
-	_, errExecute1 := m.Execute(context.Background(), []string{"claude"}, req, coreexecutor.Options{})
-	if errExecute1 == nil {
-		t.Fatal("expected first execute error")
-	}
-	if statusCodeFromError(errExecute1) != http.StatusTooManyRequests {
-		t.Fatalf("first execute status = %d, want %d", statusCodeFromError(errExecute1), http.StatusTooManyRequests)
-	}
-
-	_, errExecute2 := m.Execute(context.Background(), []string{"claude"}, req, coreexecutor.Options{})
-	if errExecute2 == nil {
-		t.Fatal("expected second execute error")
-	}
-	if statusCodeFromError(errExecute2) != http.StatusTooManyRequests {
-		t.Fatalf("second execute status = %d, want %d", statusCodeFromError(errExecute2), http.StatusTooManyRequests)
-	}
-
-	calls := executor.ExecuteCalls()
-	if len(calls) != 2 {
-		t.Fatalf("execute calls = %d, want 2", len(calls))
-	}
-
-	updated, ok := m.GetByID(auth.ID)
-	if !ok || updated == nil {
-		t.Fatalf("expected auth to be present")
-	}
-	state := updated.ModelStates[model]
-	if state == nil {
-		t.Fatalf("expected model state to be present")
-	}
-	if !state.NextRetryAfter.IsZero() {
-		t.Fatalf("expected NextRetryAfter to be zero when disable_cooling=true, got %v", state.NextRetryAfter)
-	}
-}
-
-func TestManager_Execute_DisableCooling_RetriesAfter429RetryAfter(t *testing.T) {
-	prev := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(prev) })
-
-	m := NewManager(nil, nil, nil)
-	m.SetRetryConfig(3, 100*time.Millisecond, 0)
-
-	executor := &authFallbackExecutor{
-		id: "claude",
-		executeErrors: map[string]error{
-			"auth-429-retryafter-exec": &retryAfterStatusError{
-				status:     http.StatusTooManyRequests,
-				message:    "quota exhausted",
-				retryAfter: 5 * time.Millisecond,
-			},
-		},
-	}
-	m.RegisterExecutor(executor)
-
-	auth := &Auth{
-		ID:       "auth-429-retryafter-exec",
-		Provider: "claude",
-		Metadata: map[string]any{
-			"disable_cooling": true,
-		},
-	}
-	if _, errRegister := m.Register(context.Background(), auth); errRegister != nil {
-		t.Fatalf("register auth: %v", errRegister)
-	}
-
-	model := "test-model-429-retryafter-exec"
-	reg := registry.GetGlobalRegistry()
-	reg.RegisterClient(auth.ID, "claude", []*registry.ModelInfo{{ID: model}})
-	t.Cleanup(func() { reg.UnregisterClient(auth.ID) })
-
-	req := coreexecutor.Request{Model: model}
-	_, errExecute := m.Execute(context.Background(), []string{"claude"}, req, coreexecutor.Options{})
-	if errExecute == nil {
-		t.Fatal("expected execute error")
-	}
-	if statusCodeFromError(errExecute) != http.StatusTooManyRequests {
-		t.Fatalf("execute status = %d, want %d", statusCodeFromError(errExecute), http.StatusTooManyRequests)
-	}
-
-	calls := executor.ExecuteCalls()
-	if len(calls) != 4 {
-		t.Fatalf("execute calls = %d, want 4 (initial + 3 retries)", len(calls))
 	}
 }
 
@@ -1448,7 +1019,7 @@ func TestManager_RequestScopedErrorStopsCredentialFallbackWithoutSuspendingAuth(
 				provider = "codex"
 			}
 			m := NewManager(nil, nil, nil)
-			m.SetRetryConfig(2, 30*time.Second, 0)
+			m.SetRetryConfig(2, 30*time.Second)
 
 			executor := &authFallbackExecutor{id: provider}
 			if tc.streamAfterPayload {
@@ -1539,7 +1110,7 @@ func TestManager_RequestScopedErrorStopsCredentialFallbackWithoutSuspendingAuth(
 
 func TestManager_DeepSeekInsufficientBalanceRotatesCredentialAndRebindsSession(t *testing.T) {
 	m := NewManager(nil, nil, nil)
-	m.SetRetryConfig(2, 30*time.Second, 0)
+	m.SetRetryConfig(2, 30*time.Second)
 	affinity := NewSessionAffinitySelectorWithConfig(SessionAffinityConfig{
 		Fallback: &RoundRobinSelector{},
 		TTL:      time.Hour,
@@ -1632,7 +1203,7 @@ func TestManager_DeepSeekInsufficientBalanceRotatesCredentialAndRebindsSession(t
 
 func TestManager_AnthropicCreditBalanceTooLowRotatesCredentialAndRebindsSession(t *testing.T) {
 	m := NewManager(nil, nil, nil)
-	m.SetRetryConfig(2, 30*time.Second, 0)
+	m.SetRetryConfig(2, 30*time.Second)
 	affinity := NewSessionAffinitySelectorWithConfig(SessionAffinityConfig{
 		Fallback: &RoundRobinSelector{},
 		TTL:      time.Hour,
@@ -1727,7 +1298,7 @@ func TestManager_AnthropicCreditBalanceTooLowRotatesCredentialAndRebindsSession(
 	applyAuthFailureState(authLevel, &Error{
 		HTTPStatus: http.StatusBadRequest,
 		Message:    creditBalanceLowBody,
-	}, nil, beforeExecute, false)
+	}, nil, beforeExecute)
 	if authLevel.StatusMessage != "payment_required" {
 		t.Fatalf("auth StatusMessage = %q, want %q", authLevel.StatusMessage, "payment_required")
 	}
@@ -1759,7 +1330,7 @@ func TestManager_DeepSeekCredentialFailuresRotateCredential(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			m := NewManager(nil, nil, nil)
-			m.SetRetryConfig(2, 30*time.Second, 0)
+			m.SetRetryConfig(2, 30*time.Second)
 
 			const provider = "openai-compatibility"
 			const model = "deepseek-v4-pro"
@@ -1830,7 +1401,7 @@ func TestManager_DeepSeekCredentialFailuresRotateCredential(t *testing.T) {
 // models on the same credential stay selectable.
 func TestManager_UnknownUpstreamErrorRotatesAndPenalizesModelOnly(t *testing.T) {
 	m := NewManager(nil, nil, nil)
-	m.SetRetryConfig(3, 30*time.Second, 0)
+	m.SetRetryConfig(3, 30*time.Second)
 
 	const provider = "gemini"
 	const model = "gemini-3.6-pro"
@@ -1935,9 +1506,6 @@ func TestManager_MarkResult_RequestScopedNotFoundDoesNotCooldownAuth(t *testing.
 }
 
 func TestManager_ExecuteCount_GenericRouteNotFoundDoesNotSuspendModel(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	hook := &resultCaptureHook{}
 	m := NewManager(nil, nil, hook)
@@ -1997,9 +1565,6 @@ func TestManager_ExecuteCount_GenericRouteNotFoundDoesNotSuspendModel(t *testing
 }
 
 func TestManager_ExecuteCount_NotImplementedDoesNotSuspendModelOrExtendCooldown(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	hook := &resultCaptureHook{}
 	m := NewManager(nil, nil, hook)
@@ -2099,9 +1664,6 @@ func TestManager_ExecuteCount_NotImplementedDoesNotSuspendModelOrExtendCooldown(
 }
 
 func TestManager_ExecuteCount_ExplicitModelNotFoundSuspendsModel(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	hook := &resultCaptureHook{}
 	m := NewManager(nil, nil, hook)
@@ -2364,9 +1926,6 @@ func TestIsCountTokensEndpointNotFoundError(t *testing.T) {
 }
 
 func TestManager_Execute_GenericRouteNotFoundStillSuspendsModel(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	m := NewManager(nil, nil, nil)
 	executor := &authFallbackExecutor{
@@ -2513,9 +2072,6 @@ func TestManager_RequestScopedNotFoundStopsRetryWithoutSuspendingAuth(t *testing
 }
 
 func TestManager_MarkResult_RequestFaultBodyDoesNotCooldownModelOrAuth(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
 	m := NewManager(nil, nil, nil)
 
@@ -2665,12 +2221,9 @@ func TestManager_MarkResult_RequestFaultBodyDoesNotCooldownModelOrAuth(t *testin
 }
 
 func TestManager_Execute_DevinMCPConfigurationIssue403_DoesNotRetryOrCooldown(t *testing.T) {
-	prev := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(prev) })
 
 	m := NewManager(nil, nil, nil)
-	m.SetRetryConfig(3, 30*time.Second, 0)
+	m.SetRetryConfig(3, 30*time.Second)
 
 	mcpErr := &Error{
 		HTTPStatus: http.StatusForbidden,

@@ -14,13 +14,6 @@ import (
 )
 
 func TestManager_MarkResult_ConnectionLifecycleDoesNotCooldown(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
-
-	prevTransient := transientErrorCooldownSeconds.Load()
-	SetTransientErrorCooldownSeconds(5)
-	t.Cleanup(func() { transientErrorCooldownSeconds.Store(prevTransient) })
 
 	cases := []struct {
 		name string
@@ -65,13 +58,6 @@ func TestManager_MarkResult_ConnectionLifecycleDoesNotCooldown(t *testing.T) {
 }
 
 func TestManager_MarkResult_ConnectionLifecycleAuthLevelDoesNotCooldown(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
-
-	prevTransient := transientErrorCooldownSeconds.Load()
-	SetTransientErrorCooldownSeconds(5)
-	t.Cleanup(func() { transientErrorCooldownSeconds.Store(prevTransient) })
 
 	m := NewManager(nil, nil, nil)
 	auth := &Auth{ID: "auth-lifecycle-auth-level", Provider: "codex"}
@@ -100,13 +86,6 @@ func TestManager_MarkResult_ConnectionLifecycleAuthLevelDoesNotCooldown(t *testi
 }
 
 func TestManager_MarkResult_HTTP2ClosedConnectionKeepsPoolAvailable(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
-
-	prevTransient := transientErrorCooldownSeconds.Load()
-	SetTransientErrorCooldownSeconds(60)
-	t.Cleanup(func() { transientErrorCooldownSeconds.Store(prevTransient) })
 
 	cases := []struct {
 		name    string
@@ -156,13 +135,6 @@ func TestManager_MarkResult_HTTP2ClosedConnectionKeepsPoolAvailable(t *testing.T
 }
 
 func TestManager_MarkResult_HTTPStatusWithLifecycleTextStillCooldowns(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
-
-	prevTransient := transientErrorCooldownSeconds.Load()
-	SetTransientErrorCooldownSeconds(5)
-	t.Cleanup(func() { transientErrorCooldownSeconds.Store(prevTransient) })
 
 	cases := []struct {
 		name       string
@@ -223,13 +195,6 @@ func TestManager_MarkResult_HTTPStatusWithLifecycleTextStillCooldowns(t *testing
 }
 
 func TestManager_MarkResult_NonLifecycleStillCooldowns(t *testing.T) {
-	previous := quotaCooldownDisabled.Load()
-	quotaCooldownDisabled.Store(false)
-	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
-
-	prevTransient := transientErrorCooldownSeconds.Load()
-	SetTransientErrorCooldownSeconds(5)
-	t.Cleanup(func() { transientErrorCooldownSeconds.Store(prevTransient) })
 
 	m := NewManager(nil, nil, nil)
 	auth := &Auth{ID: "auth-still-cools", Provider: "codex"}

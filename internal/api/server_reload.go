@@ -10,7 +10,6 @@ import (
 	"github.com/udit19199/relay/internal/api/handlers/openai"
 	authlogin "github.com/udit19199/relay/internal/auth/login"
 	"github.com/udit19199/relay/internal/config"
-	"github.com/udit19199/relay/internal/service/auth"
 	responsesclaude "github.com/udit19199/relay/internal/translator/claude/openai/responses"
 	"github.com/udit19199/relay/internal/util"
 	"gopkg.in/yaml.v3"
@@ -71,20 +70,10 @@ func (s *Server) UpdateClientsContext(ctx context.Context, cfg *config.Config) b
 		}
 	}
 
-	if oldCfg == nil || oldCfg.DisableCooling != cfg.DisableCooling {
-		auth.SetQuotaCooldownDisabled(cfg.DisableCooling)
-	}
-	if oldCfg == nil || oldCfg.TransientErrorCooldownSeconds != cfg.TransientErrorCooldownSeconds {
-		auth.SetTransientErrorCooldownSeconds(cfg.TransientErrorCooldownSeconds)
-	}
-	if oldCfg == nil || oldCfg.QuotaProbeIntervalSeconds != cfg.QuotaProbeIntervalSeconds {
-		auth.SetCredentialQuotaProbeIntervalSeconds(cfg.QuotaProbeIntervalSeconds)
-	}
-
 	applyClaudeToolSearchConfig(cfg)
 
 	if s.handlers != nil && s.handlers.AuthManager != nil {
-		s.handlers.AuthManager.SetRetryConfig(cfg.RequestRetry, time.Duration(cfg.MaxRetryInterval)*time.Second, cfg.MaxRetryCredentials)
+		s.handlers.AuthManager.SetRetryConfig(cfg.RequestRetry, time.Duration(cfg.MaxRetryInterval)*time.Second)
 	}
 
 	// Update log level dynamically when debug flag changes

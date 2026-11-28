@@ -78,7 +78,6 @@ func TestPersist_SkipsConfigAPIKeyAuth(t *testing.T) {
 			"api_key": "secret",
 			"source":  "config:codex[abc]",
 		},
-		Metadata: map[string]any{"disable_cooling": true},
 	}
 	if _, err := mgr.Register(context.Background(), auth); err != nil {
 		t.Fatalf("Register returned error: %v", err)

@@ -88,7 +88,7 @@ func TestCodexDuplexBootstrapPreservesFollowup(t *testing.T) {
 			executor.store = &codexWebsocketSessionStore{sessions: make(map[string]*codexWebsocketSession)}
 			manager := auth.NewManager(nil, &auth.RoundRobinSelector{}, nil)
 			manager.SetConfig(cfg)
-			manager.SetRetryConfig(3, 30*time.Second, 0)
+			manager.SetRetryConfig(3, 30*time.Second)
 			manager.RegisterExecutor(executor)
 			model := "duplex-bootstrap-followup-model"
 			for i, key := range []string{"bad-key", "good-key"} {

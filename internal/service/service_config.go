@@ -55,57 +55,40 @@ type configCommit struct {
 	sequence uint64
 }
 
+// routingRuntimeState holds the configurable part of credential selection.
+// Session affinity itself is always on with a one-hour binding TTL and subagent
+// inheritance enabled: an established session binding outranks credential
+// priority, which is the right shape for a single-user proxy.
 type routingRuntimeState struct {
-	sessionAffinity          bool
-	sessionAffinityTTL       time.Duration
-	sessionAffinitySubagents bool
-	sessionAffinityRebindOn  string
+	sessionAffinityRebindOn string
 }
 
 func normalizedRoutingRuntimeState(cfg *config.Config) routingRuntimeState {
 	state := routingRuntimeState{
-		sessionAffinityTTL:       time.Hour,
-		sessionAffinitySubagents: true,
-		sessionAffinityRebindOn:  coreauth.SessionAffinityRebindOnAny,
+		sessionAffinityRebindOn: coreauth.SessionAffinityRebindOnAny,
 	}
 	if cfg == nil {
 		return state
 	}
 
-	state.sessionAffinity = cfg.Routing.SessionAffinity
-	if ttl := strings.TrimSpace(cfg.Routing.SessionAffinityTTL); ttl != "" {
-		if parsed, errParse := time.ParseDuration(ttl); errParse == nil && parsed > 0 {
-			if parsed < time.Second {
-				parsed = time.Second
-			}
-			state.sessionAffinityTTL = parsed
-		}
-	}
-	if state.sessionAffinity && cfg.Routing.SessionAffinitySubagents != nil {
-		state.sessionAffinitySubagents = *cfg.Routing.SessionAffinitySubagents
-	}
-	if state.sessionAffinity {
-		switch strings.ToLower(strings.TrimSpace(cfg.Routing.SessionAffinityRebindOn)) {
-		case coreauth.SessionAffinityRebindOnQuota:
-			state.sessionAffinityRebindOn = coreauth.SessionAffinityRebindOnQuota
-		case coreauth.SessionAffinityRebindOnNever:
-			state.sessionAffinityRebindOn = coreauth.SessionAffinityRebindOnNever
-		}
+	switch strings.ToLower(strings.TrimSpace(cfg.Routing.SessionAffinityRebindOn)) {
+	case coreauth.SessionAffinityRebindOnQuota:
+		state.sessionAffinityRebindOn = coreauth.SessionAffinityRebindOnQuota
+	case coreauth.SessionAffinityRebindOnNever:
+		state.sessionAffinityRebindOn = coreauth.SessionAffinityRebindOnNever
 	}
 	return state
 }
 
 func newRoutingSelector(state routingRuntimeState) coreauth.Selector {
 	var selector coreauth.Selector = &coreauth.RoundRobinSelector{}
-	if state.sessionAffinity {
-		subagents := state.sessionAffinitySubagents
-		selector = coreauth.NewSessionAffinitySelectorWithConfig(coreauth.SessionAffinityConfig{
-			Fallback:         selector,
-			TTL:              state.sessionAffinityTTL,
-			SubagentAffinity: &subagents,
-			RebindOn:         state.sessionAffinityRebindOn,
-		})
-	}
+	subagents := true
+	selector = coreauth.NewSessionAffinitySelectorWithConfig(coreauth.SessionAffinityConfig{
+		Fallback:         selector,
+		TTL:              time.Hour,
+		SubagentAffinity: &subagents,
+		RebindOn:         state.sessionAffinityRebindOn,
+	})
 	return selector
 }
 
@@ -222,7 +205,7 @@ func (s *Service) applyConfigRuntime(ctx context.Context, commit configCommit, s
 	if errContext := ctx.Err(); errContext != nil {
 		return false
 	}
-	if s.coreManager != nil && cfg.SaveCooldownStatus {
+	if s.coreManager != nil {
 		if errRestoreCooldown := s.coreManager.RestoreCooldownStates(registrationCtx); errRestoreCooldown != nil && ctx.Err() == nil {
 			log.Warnf("failed to restore cooldown state after config update: %v", errRestoreCooldown)
 		}

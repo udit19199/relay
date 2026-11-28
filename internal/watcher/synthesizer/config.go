@@ -86,9 +86,6 @@ func (s *ConfigSynthesizer) synthesizeClaudeKeys(ctx *SynthesisContext) []*corea
 			attrs["api_key"] = key
 		}
 		metadata := map[string]any{}
-		if ck.DisableCooling != nil {
-			metadata["disable_cooling"] = *ck.DisableCooling
-		}
 		addRequestRetryToMetadata(ck.RequestRetry, metadata)
 		addRequestScopedErrorsToMetadata(ck.RequestScopedErrors, metadata)
 		if ck.Priority != 0 {
@@ -168,9 +165,6 @@ func (s *ConfigSynthesizer) synthesizeCodexStyleKeys(ctx *SynthesisContext, entr
 			attrs["api_key"] = key
 		}
 		metadata := map[string]any{}
-		if entry.DisableCooling != nil {
-			metadata["disable_cooling"] = *entry.DisableCooling
-		}
 		addRequestRetryToMetadata(entry.RequestRetry, metadata)
 		addRequestScopedErrorsToMetadata(entry.RequestScopedErrors, metadata)
 		if entry.Priority != 0 {
