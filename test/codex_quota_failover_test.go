@@ -70,7 +70,7 @@ func TestCodexTerminalQuotaCoolsAccountAcrossModels(t *testing.T) {
 			}))
 			defer server.Close()
 			manager := coreauth.NewManager(nil, &coreauth.RoundRobinSelector{}, nil)
-			manager.SetRetryConfig(0, 0, 0)
+			manager.SetRetryConfig(0, 0)
 			cfg := &config.Config{}
 			if transport == "sse" {
 				manager.RegisterExecutor(runtimeexecutor.NewCodexExecutor(cfg))
@@ -204,7 +204,7 @@ func TestCodexModelLevelCoolingPreservesSiblingModel(t *testing.T) {
 			}))
 			defer server.Close()
 			manager := coreauth.NewManager(nil, &coreauth.RoundRobinSelector{}, nil)
-			manager.SetRetryConfig(0, 0, 0)
+			manager.SetRetryConfig(0, 0)
 			cfg, errParse := config.ParseConfigBytes([]byte("codex:\n  model-level-cooling: true\n"))
 			if errParse != nil {
 				t.Fatalf("parse config: %v", errParse)

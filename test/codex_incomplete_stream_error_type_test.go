@@ -52,7 +52,7 @@ func TestCodexIncompleteStreamIsNotTypedAsInvalidRequest(t *testing.T) {
 	defer server.Close()
 
 	manager := coreauth.NewManager(nil, &coreauth.RoundRobinSelector{}, nil)
-	manager.SetRetryConfig(0, 0, 0)
+	manager.SetRetryConfig(0, 0)
 	cfg := &config.Config{}
 	manager.RegisterExecutor(runtimeexecutor.NewCodexExecutor(cfg))
 

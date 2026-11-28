@@ -85,7 +85,7 @@ func TestCodexSIWCRecoveryPreservesRequestPartition(t *testing.T) {
 
 			cfg := &config.Config{AuthDir: t.TempDir()}
 			manager := coreauth.NewManager(nil, &coreauth.RoundRobinSelector{}, nil)
-			manager.SetRetryConfig(0, 0, 0)
+			manager.SetRetryConfig(0, 0)
 			manager.RegisterExecutor(runtimeexecutor.NewCodexExecutor(cfg))
 			authID := t.Name()
 			registry.GetGlobalRegistry().RegisterClient(authID, "codex", []*registry.ModelInfo{{ID: model}})

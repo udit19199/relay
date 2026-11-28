@@ -67,7 +67,7 @@ func TestCodexStreamDisconnectAfterHeadersFailsOver(t *testing.T) {
 			defer server.Close()
 
 			manager := coreauth.NewManager(nil, &coreauth.RoundRobinSelector{}, nil)
-			manager.SetRetryConfig(0, 0, 2)
+			manager.SetRetryConfig(0, 0)
 			cfg := &config.Config{}
 			cfg.Codex.StreamBootstrapBuffering = buffering
 			manager.RegisterExecutor(runtimeexecutor.NewCodexExecutor(cfg))
@@ -155,7 +155,7 @@ func TestCodexStreamDisconnectExhaustionNotInvalidRequestError(t *testing.T) {
 	defer server.Close()
 
 	manager := coreauth.NewManager(nil, &coreauth.RoundRobinSelector{}, nil)
-	manager.SetRetryConfig(0, 0, 0)
+	manager.SetRetryConfig(0, 0)
 	cfg := &config.Config{}
 	manager.RegisterExecutor(runtimeexecutor.NewCodexExecutor(cfg))
 
@@ -235,7 +235,7 @@ func TestCodexStreamDisconnectAfterOutputDoesNotFailOver(t *testing.T) {
 			defer server.Close()
 
 			manager := coreauth.NewManager(nil, &coreauth.RoundRobinSelector{}, nil)
-			manager.SetRetryConfig(0, 0, 2)
+			manager.SetRetryConfig(0, 0)
 			cfg := &config.Config{}
 			cfg.Codex.StreamBootstrapBuffering = buffering
 			manager.RegisterExecutor(runtimeexecutor.NewCodexExecutor(cfg))
@@ -351,7 +351,7 @@ func TestCodexStreamAbnormalDisconnectBeforeOutputFailsOver(t *testing.T) {
 	defer server.Close()
 
 	manager := coreauth.NewManager(nil, &coreauth.RoundRobinSelector{}, nil)
-	manager.SetRetryConfig(0, 0, 2)
+	manager.SetRetryConfig(0, 0)
 	cfg := &config.Config{}
 	manager.RegisterExecutor(runtimeexecutor.NewCodexExecutor(cfg))
 
