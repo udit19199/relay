@@ -98,7 +98,7 @@ func TestLogRequestWithTraversalPathStaysInsideLogsDir(t *testing.T) {
 		{name: "normal_request_log_when_enabled", enabled: true, force: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			logger := NewFileRequestLogger(tc.enabled, logsDir, rootDir, 10)
+			logger := NewFileRequestLogger(tc.enabled, logsDir, rootDir)
 			now := time.Now()
 			errLog := logger.LogRequestWithOptions(
 				`/v1beta/models/x\..\..\..\..\traversal-probe:generateContent`,

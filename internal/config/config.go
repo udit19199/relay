@@ -4,24 +4,12 @@
 // debug settings, proxy configuration, and API keys.
 package config
 
-// ServerResponseCompression mirrors SDKConfig.ResponseCompression on the outer
-// Config so JSON and YAML round trips preserve server.response-compression.
-// The canonical storage remains SDKConfig.ResponseCompression; read the
-// effective value via EffectiveResponseCompression.
-type ServerResponseCompression = ResponseCompressionConfig
-
 // Config represents the application's configuration, loaded from a YAML file.
 type Config struct {
-	// ServerResponseCompression is the JSON-visible mirror of the downstream
-	// response compression settings (YAML: server.response-compression).
-	ServerResponseCompression ResponseCompressionConfig `yaml:"-" json:"response-compression"`
 	// Models selects optional catalog sources independently for each catalog.
 	Models ModelCatalogs `yaml:"models" json:"models"`
 
 	SDKConfig `yaml:",inline"`
-	// Host is the network host/interface on which the API server will bind.
-	// Default is empty ("") to bind all interfaces (IPv4 + IPv6). Use "127.0.0.1" or "localhost" for local-only access.
-	Host string `yaml:"host" json:"-"`
 	// Port is the network port on which the API server will listen.
 	Port int `yaml:"port" json:"-"`
 
@@ -43,17 +31,6 @@ type Config struct {
 
 	// KVStore configures the local bbolt key-value store.
 	KVStore KVStoreConfig `yaml:"kv-store" json:"kv-store"`
-
-	// LoggingToFile controls whether application logs are written to rotating files or stdout.
-	LoggingToFile bool `yaml:"logging-to-file" json:"logging-to-file"`
-
-	// LogsMaxTotalSizeMB limits the total size (in MB) of log files under the logs directory.
-	// When exceeded, the oldest log files are deleted until within the limit. Set to 0 to disable.
-	LogsMaxTotalSizeMB int `yaml:"logs-max-total-size-mb" json:"logs-max-total-size-mb"`
-
-	// ErrorLogsMaxFiles limits the number of error log files retained when request logging is disabled.
-	// When exceeded, the oldest error log files are deleted. Default is 10. Set to 0 to disable cleanup.
-	ErrorLogsMaxFiles int `yaml:"error-logs-max-files" json:"error-logs-max-files"`
 
 	// DisableCooling disables auth/model cooldown scheduling when true unless a credential or provider overrides it.
 	DisableCooling bool `yaml:"disable-cooling" json:"disable-cooling"`

@@ -30,7 +30,7 @@ func TestServiceApplyKVStoreConfig_LifecycleAndHotReload(t *testing.T) {
 		t.Fatalf("CurrentKVClient(unmanaged applyConfigUpdate) = %v, %v, %v; want nil, false, nil", client, active, errClient)
 	}
 
-	// Default configuration (Disabled: false, Path: "") opens <auth-dir>/kv.db.
+	// Default configuration (Path: "") opens <auth-dir>/kv.db.
 	svc := &Service{}
 	svc.applyKVStoreConfig(&config.Config{
 		AuthDir: authDir,
@@ -46,7 +46,7 @@ func TestServiceApplyKVStoreConfig_LifecycleAndHotReload(t *testing.T) {
 	// Explicit Path overrides AuthDir.
 	svc.applyKVStoreConfig(&config.Config{
 		AuthDir: authDir,
-		KVStore: config.KVStoreConfig{Disabled: false, Path: dbPath1},
+		KVStore: config.KVStoreConfig{Path: dbPath1},
 	})
 	client1, active, errClient := kvstore.CurrentKVClient()
 	if errClient != nil || !active || client1 == nil || client1 == clientDefault {
@@ -59,7 +59,7 @@ func TestServiceApplyKVStoreConfig_LifecycleAndHotReload(t *testing.T) {
 	// Same path reload reuses the store instance.
 	svc.applyKVStoreConfig(&config.Config{
 		AuthDir: authDir,
-		KVStore: config.KVStoreConfig{Disabled: false, Path: dbPath1},
+		KVStore: config.KVStoreConfig{Path: dbPath1},
 	})
 	clientSame, active, errClient := kvstore.CurrentKVClient()
 	if errClient != nil || !active || clientSame != client1 {
@@ -68,24 +68,16 @@ func TestServiceApplyKVStoreConfig_LifecycleAndHotReload(t *testing.T) {
 
 	// Switching path closes old store and opens new store.
 	svc.applyKVStoreConfig(&config.Config{
-		KVStore: config.KVStoreConfig{Disabled: false, Path: dbPath2},
+		KVStore: config.KVStoreConfig{Path: dbPath2},
 	})
 	client2, active, errClient := kvstore.CurrentKVClient()
 	if errClient != nil || !active || client2 == nil || client2 == client1 {
 		t.Fatalf("path switch failed: client=%v active=%v err=%v", client2, active, errClient)
 	}
 
-	// Disabling (Disabled: true) closes the local store and falls back to memory mode.
-	svc.applyKVStoreConfig(&config.Config{
-		KVStore: config.KVStoreConfig{Disabled: true, Path: dbPath2},
-	})
-	if client, active, errClient := kvstore.CurrentKVClient(); client != nil || active || errClient != nil {
-		t.Fatalf("CurrentKVClient(disabled) = %v, %v, %v; want nil, false, nil", client, active, errClient)
-	}
-
 	// applyKVStoreConfig(nil) shuts down the local store cleanly.
 	svc.applyKVStoreConfig(&config.Config{
-		KVStore: config.KVStoreConfig{Disabled: false, Path: dbPath2},
+		KVStore: config.KVStoreConfig{Path: dbPath2},
 	})
 	svc.applyKVStoreConfig(nil)
 	if client, active, errClient := kvstore.CurrentKVClient(); client != nil || active || errClient != nil {
@@ -94,7 +86,7 @@ func TestServiceApplyKVStoreConfig_LifecycleAndHotReload(t *testing.T) {
 
 	// applyConfigUpdate hot-reloads KVStore when svc is managed, and Shutdown closes it and resets managed state.
 	svc.applyConfigUpdate(&config.Config{
-		KVStore: config.KVStoreConfig{Disabled: false, Path: dbPath1},
+		KVStore: config.KVStoreConfig{Path: dbPath1},
 	})
 	if client, active, errClient := kvstore.CurrentKVClient(); errClient != nil || !active || client == nil {
 		t.Fatalf("CurrentKVClient(after applyConfigUpdate) = %v, %v, %v; want client, true, nil", client, active, errClient)
@@ -108,7 +100,7 @@ func TestServiceApplyKVStoreConfig_LifecycleAndHotReload(t *testing.T) {
 
 	var nilSvc *Service
 	nilSvc.applyKVStoreConfig(&config.Config{
-		KVStore: config.KVStoreConfig{Disabled: false, Path: dbPath1},
+		KVStore: config.KVStoreConfig{Path: dbPath1},
 	})
 	if errNilShutdown := nilSvc.shutdownKVStore(); errNilShutdown != nil {
 		t.Fatalf("nilSvc.shutdownKVStore() error = %v; want nil", errNilShutdown)

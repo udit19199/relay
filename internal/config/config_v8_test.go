@@ -207,7 +207,7 @@ func TestV8KeyInheritance(t *testing.T) {
 }
 
 func TestV8MigrationPreservesLegacySemantics(t *testing.T) {
-	raw := []byte(`host: 127.0.0.1
+	raw := []byte(`max-request-body-bytes: 1024
 port: 8317
 api-keys: [client]
 request-retry: 0
@@ -348,8 +348,8 @@ func TestV8MigrationCommentsUnknownLegacySectionsWarnsConsole(t *testing.T) {
 		logger.SetOutput(previousOut)
 	})
 
-	raw := []byte(`host: "127.0.0.1"
-port: 8317
+	raw := []byte(`port: 8317
+max-request-body-bytes: 1024
 some-obsolete-legacy-block:
   alpha: 1
   beta: two
@@ -376,7 +376,7 @@ another-legacy-key:
 			if !strings.Contains(entry.Message, "unrecognized") || !strings.Contains(entry.Message, "commented out") {
 				t.Fatalf("expected warning message to convey 'unrecognized' and 'commented out', got: %s", entry.Message)
 			}
-			if strings.Contains(entry.Message, "server") || strings.Contains(entry.Message, "host") || strings.Contains(entry.Message, "port") {
+			if strings.Contains(entry.Message, "server") || strings.Contains(entry.Message, "max-request-body-bytes") || strings.Contains(entry.Message, "port") {
 				t.Fatalf("known section falsely reported in warning: %s", entry.Message)
 			}
 		}
@@ -423,7 +423,7 @@ another-legacy-key:
 	// Known-only config produces no warnings
 	hook.Reset()
 	hookBuf.Reset()
-	knownRaw := []byte(`host: "127.0.0.1"
+	knownRaw := []byte(`max-request-body-bytes: 1024
 port: 8317
 debug: true
 `)
@@ -437,7 +437,7 @@ debug: true
 }
 
 func TestV8MigrationConcurrentOutputSwitch(t *testing.T) {
-	raw := []byte(`host: "127.0.0.1"
+	raw := []byte(`max-request-body-bytes: 1024
 port: 8317
 some-concurrent-legacy-block:
   data: true

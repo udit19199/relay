@@ -23,7 +23,6 @@ func TestServerStop_ViolentShutdownImmediatelyClosesWithoutContextDeadlineError(
 	port := ln.Addr().(*net.TCPAddr).Port
 
 	cfg := &config.Config{
-		Host: "127.0.0.1",
 		Port: port,
 	}
 

@@ -25,7 +25,6 @@ func TestServiceShutdown_ViolentShutdownImmediatelyClosesServer(t *testing.T) {
 	}
 
 	cfg := &config.Config{
-		Host: "127.0.0.1",
 		Port: port,
 	}
 
@@ -91,7 +90,6 @@ func TestServiceRun_ShutdownContextFreshAtExit(t *testing.T) {
 
 	authDir := t.TempDir()
 	cfg := &config.Config{
-		Host:    "127.0.0.1",
 		Port:    port,
 		AuthDir: authDir,
 	}

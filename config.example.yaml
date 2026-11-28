@@ -20,12 +20,8 @@ models:
   devin-catalog: ""
 
 # Listener, TLS, network discovery, and server operation.
+# Relay always binds loopback (127.0.0.1) only; it never listens on the network.
 server:
-  # Server host/interface to bind to. Relay listens on this Mac only.
-  # Set 0.0.0.0 to bind all interfaces and expose the proxy to your network.
-  # When the key is absent, Relay binds loopback only.
-  host: "127.0.0.1"
-
   # Server port
   port: 8317
 
@@ -34,20 +30,8 @@ server:
   # Default is 0 (disabled / no limit).
   max-request-body-bytes: 0
 
-  # Negotiated compression of downstream HTTP responses (including SSE streams).
-  # Responses are compressed only when the client advertises zstd or gzip in
-  # Accept-Encoding; WebSocket upgrades are never wrapped. Encoder memory is
-  # retained for the lifetime of an open stream and depends on prior pool usage.
-  response-compression:
-    # Default: true.
-    enabled: true
-    # Non-streaming responses smaller than this many bytes are sent uncompressed.
-    min-bytes: 1024
-
-  # Local persistent KV store settings (bbolt).
+  # Local persistent KV store settings (bbolt). The store is always enabled.
   kv-store:
-    # Disable local bbolt KV persistence and fall back to in-memory maps (default: false).
-    disabled: false
     # File path for the bbolt database (default: "<auth-dir>/kv.db" when empty).
     path: ""
 
@@ -157,23 +141,9 @@ requests:
   # `connection-pool` on an api-keys entry (group level, overridable per key). See the
   # api-keys section below. OAuth credentials are never pooled by this setting;
 
-  # Maximum time, in seconds, for upstream TLS handshakes made by the shared built-in
-  # uTLS client. It applies to both the Claude Code Anthropic transport and the Chrome
-  # ChatGPT/Codex transport; the standard fallback transport is unaffected. The timer
-  # starts after TCP or proxy connection establishment returns; it does not bound dialing
-  # or proxy CONNECT. When the upstream path accepts the connection but never answers the
-  # TLS ClientHello, the request would otherwise wait indefinitely and request-retry could
-  # never engage. The bound applies only during the TLS handshake and is lifted once it
-  # succeeds, so inference and long-running streams are never time-limited.
-  # Set to 0 to disable (default).
-  tls-handshake-timeout-seconds: 0
-
   # When true, forward filtered upstream response headers to downstream clients.
   # Default is false (disabled).
   passthrough-headers: false
-
-  # When > 0, emit blank lines every N seconds for non-streaming responses to prevent idle timeouts.
-  nonstream-keepalive-interval: 0
 
   # Streaming behavior (SSE keep-alives + safe bootstrap retries).
   # streaming:
@@ -379,8 +349,8 @@ upstream:
     # Default false keeps the translation and catalog behavior that predate tool_search support.
     tool-search: false
 
-    # Days to retain the cloaked currentDate pin per session in in-memory mode
-    # (server.kv-store.disabled: true without Home), so an idle gap or a credential
+    # Days to retain the cloaked currentDate pin per session while no KV store is
+    # active, so an idle gap or a credential
     # switch cannot re-anchor the date and invalidate earlier thinking signatures and the
     # prompt cache. Default 7; an explicit 0 keeps the continuity-scoped pin (1h lifetime).
     # When a KV store (local bbolt or Home KV) is active, session date pins are persisted
@@ -781,17 +751,6 @@ observability:
     # Enable debug logging
     debug: false
 
-    # When true, write application logs to rotating files instead of stdout
-    logging-to-file: false
-
-    # Maximum total size (MB) of log files under the logs directory. When exceeded, the oldest log
-    # files are deleted until within the limit. Set to 0 to disable.
-    logs-max-total-size-mb: 0
-
-    # Maximum number of error log files retained when request logging is disabled.
-    # When exceeded, the oldest error log files are deleted. Default is 10. Set to 0 to disable cleanup.
-    error-logs-max-files: 10
-
     # Record proxy request/response logs. Management requests are excluded.
     request-log: false
 
@@ -809,7 +768,6 @@ observability:
 # api-keys is reserved for provider groups. These cannot share one YAML key.
 #
 # Old spellings shown for reference:
-#   host: ""                         # now server.host
 #   port: 8317                       # now server.port
 #   remote-management:               # now management
 #     allow-remote: false

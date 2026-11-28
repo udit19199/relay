@@ -17,10 +17,6 @@ func ParseConfigBytes(data []byte) (*Config, error) {
 
 	var cfg Config
 	// Keep defaults aligned with LoadConfigOptional.
-	cfg.Host = "127.0.0.1" // Default loopback only; set host: 0.0.0.0 explicitly to bind all interfaces
-	cfg.LoggingToFile = false
-	cfg.LogsMaxTotalSizeMB = 0
-	cfg.ErrorLogsMaxFiles = 10
 	cfg.DisableCooling = false
 	cfg.SaveCooldownStatus = false
 	cfg.TransientErrorCooldownSeconds = 0
@@ -46,14 +42,6 @@ func ParseConfigBytes(data []byte) (*Config, error) {
 	}
 
 	cfg.KVStore.Path = strings.TrimSpace(cfg.KVStore.Path)
-
-	if cfg.LogsMaxTotalSizeMB < 0 {
-		cfg.LogsMaxTotalSizeMB = 0
-	}
-
-	if cfg.ErrorLogsMaxFiles < 0 {
-		cfg.ErrorLogsMaxFiles = 10
-	}
 
 	if cfg.MaxRetryCredentials < 0 {
 		cfg.MaxRetryCredentials = 0

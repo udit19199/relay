@@ -426,8 +426,6 @@ func isKnownDefaultValue(path []string, node *yaml.Node) bool {
 	// Check integer defaults
 	if node.Kind == yaml.ScalarNode && node.Tag == "!!int" {
 		switch fullPath {
-		case "error-logs-max-files":
-			return node.Value == "10"
 		case "claude.session-date-pin-days":
 			return node.Value == strconv.Itoa(DefaultClaudeSessionDatePinDays)
 		}

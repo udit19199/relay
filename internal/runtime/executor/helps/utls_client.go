@@ -82,10 +82,7 @@ func (t *utlsRoundTripper) createConnection(ctx context.Context, host, addr stri
 	tlsConfig := &tls.Config{ServerName: host}
 	tlsConn := tls.UClient(conn, tlsConfig, tls.HelloChrome_Auto)
 
-	handshakeCtx, cancelHandshake := handshakeContext(ctx)
-	defer cancelHandshake()
-	if errHandshake := tlsConn.HandshakeContext(handshakeCtx); errHandshake != nil {
-		errHandshake = classifyHandshakeError(ctx, handshakeCtx, errHandshake)
+	if errHandshake := tlsConn.HandshakeContext(ctx); errHandshake != nil {
 		if errors.Is(errHandshake, context.Canceled) || errors.Is(errHandshake, context.DeadlineExceeded) {
 			return nil, fmt.Errorf("utls: TLS handshake: %w", errHandshake)
 		}
@@ -412,10 +409,7 @@ func newClaudeCodeRoundTripperForDialerAndRoots(dialer proxy.Dialer, roots *x509
 				}
 				return nil, fmt.Errorf("claude tls: apply Claude Code ClientHello: %w", errPreset)
 			}
-			handshakeCtx, cancelHandshake := handshakeContext(ctx)
-			defer cancelHandshake()
-			if errHandshake := tlsConn.HandshakeContext(handshakeCtx); errHandshake != nil {
-				errHandshake = classifyHandshakeError(ctx, handshakeCtx, errHandshake)
+			if errHandshake := tlsConn.HandshakeContext(ctx); errHandshake != nil {
 				if errClose := tlsConn.Close(); errClose != nil {
 					log.Debugf("claude tls: close connection after handshake failure: %v", errClose)
 				}
@@ -481,22 +475,8 @@ func (f *fallbackRoundTripper) RoundTrip(req *http.Request) (*http.Response, err
 // for Anthropic and a Chrome profile for ChatGPT, with a standard-transport
 // fallback for other hosts.
 func NewUtlsHTTPClient(ctx context.Context, cfg *config.Config, auth *coreauth.Auth, timeout time.Duration) (clientOut *http.Client) {
-	// Carry the opt-in TLS establishment bound (requests
-	// tls-handshake-timeout-seconds) on a request-scoped wrapper. This
-	// client is shared, so the bound intentionally reaches both the Claude
-	// Code Anthropic dial path and the Chrome ChatGPT/Codex dial path; the
-	// standard fallback transport ignores the context value. The uTLS dial
-	// paths read it per dial, so cached per-proxy transports need no rebuild
-	// when the value changes. A disabled bound (0) leaves requests untouched.
-	var handshakeTimeout time.Duration
-	if cfg != nil {
-		handshakeTimeout = cfg.TLSHandshakeTimeout()
-	}
 	defer func() {
 		clientOut = httptransport.Decorate(ctx, clientOut)
-		if clientOut != nil && handshakeTimeout > 0 {
-			clientOut.Transport = &tlsHandshakeTimeoutRoundTripper{base: clientOut.Transport, timeout: handshakeTimeout}
-		}
 	}()
 	proxyURL := effectiveProxyURL(ctx, cfg, auth)
 

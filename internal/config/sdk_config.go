@@ -22,12 +22,6 @@ type SDKConfig struct {
 	// Values <= 0 disable the limit (default).
 	MaxRequestBodyBytes int64 `yaml:"max-request-body-bytes" json:"max-request-body-bytes"`
 
-	// ResponseCompression controls negotiated compression of downstream HTTP responses.
-	// It is configured under server.response-compression. Config.ServerResponseCompression
-	// mirrors it for JSON and programmatic access; read the effective value via
-	// Config.EffectiveResponseCompression.
-	ResponseCompression ResponseCompressionConfig `yaml:"response-compression" json:"-"`
-
 	// Client configures client-facing compatibility behavior.
 	Client ClientConfig `yaml:"client" json:"client"`
 
@@ -41,21 +35,6 @@ type SDKConfig struct {
 
 	// ProxyURL is the URL of an optional proxy server to use for outbound requests.
 	ProxyURL string `yaml:"proxy-url" json:"proxy-url"`
-
-	// TLSHandshakeTimeoutSeconds bounds upstream TLS handshakes made by the
-	// shared uTLS client, in seconds. It applies to both the Claude Code
-	// Anthropic transport and the Chrome ChatGPT/Codex transport; the
-	// standard fallback transport is unaffected. It starts after TCP or
-	// proxy connection establishment returns and does not bound dialing or
-	// proxy CONNECT. Those uTLS paths use custom TLS dialing, for which Go
-	// ignores http.Transport.TLSHandshakeTimeout, so a peer that accepts the
-	// connection but never answers the ClientHello would otherwise block the
-	// request indefinitely and request-retry could never engage. The bound
-	// applies only during the TLS handshake and is removed once it succeeds,
-	// so inference and long-running streams are unaffected. The default 0
-	// disables the bound (previous behavior); negative values are treated as
-	// 0, and values beyond the representable duration range saturate.
-	TLSHandshakeTimeoutSeconds int `yaml:"tls-handshake-timeout-seconds" json:"tls-handshake-timeout-seconds"`
 
 	// RequestLog enables or disables detailed request logging functionality.
 	RequestLog bool `yaml:"request-log" json:"request-log"`
@@ -75,24 +54,6 @@ type SDKConfig struct {
 
 	// Streaming configures server-side streaming behavior (keep-alives and safe bootstrap retries).
 	Streaming StreamingConfig `yaml:"streaming" json:"streaming"`
-
-	// NonStreamKeepAliveInterval controls how often blank lines are emitted for non-streaming responses.
-	// <= 0 disables keep-alives. Value is in seconds.
-	NonStreamKeepAliveInterval int `yaml:"nonstream-keepalive-interval,omitempty" json:"nonstream-keepalive-interval,omitempty"`
-}
-
-// TLSHandshakeTimeout returns the configured upstream TLS handshake bound
-// for requests using the shared uTLS client. A non-positive configured
-// value disables the bound and yields 0.
-func (c *SDKConfig) TLSHandshakeTimeout() time.Duration {
-	if c == nil || c.TLSHandshakeTimeoutSeconds <= 0 {
-		return 0
-	}
-	const maxTLSHandshakeTimeoutSeconds = math.MaxInt64 / int64(time.Second)
-	if int64(c.TLSHandshakeTimeoutSeconds) > maxTLSHandshakeTimeoutSeconds {
-		return time.Duration(math.MaxInt64)
-	}
-	return time.Duration(c.TLSHandshakeTimeoutSeconds) * time.Second
 }
 
 // ClientConfig configures client-facing compatibility behavior.

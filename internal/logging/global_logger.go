@@ -14,17 +14,12 @@ import (
 	log "github.com/sirupsen/logrus"
 	"github.com/udit19199/relay/internal/config"
 	"github.com/udit19199/relay/internal/util"
-	"gopkg.in/natefinch/lumberjack.v2"
 )
 
 var (
 	setupOnce      sync.Once
-	writerMu       sync.RWMutex
-	consoleMu      sync.Mutex
-	logWriter      *lumberjack.Logger
 	ginInfoWriter  *io.PipeWriter
 	ginErrorWriter *io.PipeWriter
-	consoleWriter  io.Writer = os.Stderr
 )
 
 func init() {
@@ -32,17 +27,7 @@ func init() {
 }
 
 func logV8MigrationWarning(section, msg string) {
-	writerMu.RLock()
-	defer writerMu.RUnlock()
-
 	log.Warn(msg)
-	if logWriter != nil {
-		consoleMu.Lock()
-		if consoleWriter != nil {
-			_, _ = fmt.Fprintf(consoleWriter, "WARNING: %s\n", msg)
-		}
-		consoleMu.Unlock()
-	}
 }
 
 // LogFormatter defines a custom log format for logrus.
@@ -195,56 +180,7 @@ func ResolveLogDirectory(cfg *config.Config) string {
 	return logDir
 }
 
-// ConfigureLogOutput switches the global log destination between rotating files and stdout.
-// When logsMaxTotalSizeMB > 0, a background cleaner removes the oldest log files in the logs directory
-// until the total size is within the limit.
-func ConfigureLogOutput(cfg *config.Config) error {
-	SetupBaseLogger()
-
-	writerMu.Lock()
-	defer writerMu.Unlock()
-
-	logDir := ResolveLogDirectory(cfg)
-
-	protectedPath := ""
-	if cfg.LoggingToFile {
-		if err := os.MkdirAll(logDir, 0o755); err != nil {
-			return fmt.Errorf("logging: failed to create log directory: %w", err)
-		}
-		if logWriter != nil {
-			_ = logWriter.Close()
-		}
-		protectedPath = filepath.Join(logDir, "main.log")
-		logWriter = &lumberjack.Logger{
-			Filename:   protectedPath,
-			MaxSize:    10,
-			MaxBackups: 0,
-			MaxAge:     0,
-			Compress:   false,
-		}
-		log.SetOutput(logWriter)
-	} else {
-		if logWriter != nil {
-			_ = logWriter.Close()
-			logWriter = nil
-		}
-		log.SetOutput(os.Stdout)
-	}
-
-	configureLogDirCleanerLocked(logDir, cfg.LogsMaxTotalSizeMB, protectedPath)
-	return nil
-}
-
 func closeLogOutputs() {
-	writerMu.Lock()
-	defer writerMu.Unlock()
-
-	stopLogDirCleanerLocked()
-
-	if logWriter != nil {
-		_ = logWriter.Close()
-		logWriter = nil
-	}
 	if ginInfoWriter != nil {
 		_ = ginInfoWriter.Close()
 		ginInfoWriter = nil

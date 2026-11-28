@@ -8,7 +8,7 @@ import (
 )
 
 func TestParseConfigBytes_ServerKVStoreV8AndLegacy(t *testing.T) {
-	v8YAML := []byte("config-version: 8\nserver:\n  kv-store:\n    disabled: true\n    path: ./data/kv.db\n")
+	v8YAML := []byte("config-version: 8\nserver:\n  kv-store:\n    path: ./data/kv.db\n")
 	if errValidate := ValidateV8Config(v8YAML); errValidate != nil {
 		t.Fatalf("ValidateV8Config() error = %v", errValidate)
 	}
@@ -16,16 +16,16 @@ func TestParseConfigBytes_ServerKVStoreV8AndLegacy(t *testing.T) {
 	if errParse != nil {
 		t.Fatalf("ParseConfigBytes(v8) error = %v", errParse)
 	}
-	if !cfg.KVStore.Disabled || cfg.KVStore.Path != "./data/kv.db" {
-		t.Fatalf("cfg.KVStore = %+v, want {Disabled:true Path:./data/kv.db}", cfg.KVStore)
+	if cfg.KVStore.Path != "./data/kv.db" {
+		t.Fatalf("cfg.KVStore = %+v, want {Path:./data/kv.db}", cfg.KVStore)
 	}
 
 	cloned := cfg.CloneForRuntime()
-	if !cloned.KVStore.Disabled || cloned.KVStore.Path != "./data/kv.db" {
-		t.Fatalf("cloned.KVStore = %+v, want {Disabled:true Path:./data/kv.db}", cloned.KVStore)
+	if cloned.KVStore.Path != "./data/kv.db" {
+		t.Fatalf("cloned.KVStore = %+v, want {Path:./data/kv.db}", cloned.KVStore)
 	}
 
-	legacyYAML := []byte("kv-store:\n  disabled: true\n  path: /var/lib/cpa/kv.db\n")
+	legacyYAML := []byte("kv-store:\n  path: /var/lib/cpa/kv.db\n")
 	migrated, changed, errNorm := NormalizeConfigLayout(legacyYAML, true)
 	if errNorm != nil || !changed {
 		t.Fatalf("NormalizeConfigLayout() changed=%v err=%v", changed, errNorm)
@@ -39,7 +39,7 @@ func TestParseConfigBytes_ServerKVStoreV8AndLegacy(t *testing.T) {
 		t.Fatalf("migrated server section missing: %#v", tree)
 	}
 	kvMap, okKV := serverMap["kv-store"].(map[string]any)
-	if !okKV || kvMap["disabled"] != true || kvMap["path"] != "/var/lib/cpa/kv.db" {
+	if !okKV || kvMap["path"] != "/var/lib/cpa/kv.db" {
 		t.Fatalf("migrated server.kv-store = %#v", serverMap["kv-store"])
 	}
 }
@@ -47,13 +47,13 @@ func TestParseConfigBytes_ServerKVStoreV8AndLegacy(t *testing.T) {
 func TestParseConfigBytes_ServerKVStoreDefaultsAndEffectivePath(t *testing.T) {
 	wantDefaultAuthPath := filepath.Join(DefaultAuthDir, DefaultKVStorePath)
 
-	// Omitted kv-store section defaults to Disabled=false and Path="" (resolving to <auth-dir>/kv.db).
+	// An omitted kv-store section defaults to Path="" (resolving to <auth-dir>/kv.db).
 	omittedCfg, errOmitted := ParseConfigBytes([]byte("config-version: 8\nserver:\n  port: 8317\n"))
 	if errOmitted != nil {
 		t.Fatalf("ParseConfigBytes(omitted) error = %v", errOmitted)
 	}
-	if omittedCfg.KVStore.Disabled || omittedCfg.KVStore.Path != "" {
-		t.Fatalf("omittedCfg.KVStore = %+v, want {Disabled:false Path:\"\"}", omittedCfg.KVStore)
+	if omittedCfg.KVStore.Path != "" {
+		t.Fatalf("omittedCfg.KVStore = %+v, want {Path:\"\"}", omittedCfg.KVStore)
 	}
 	if got := omittedCfg.KVStore.EffectivePath(); got != DefaultKVStorePath {
 		t.Fatalf("omittedCfg.KVStore.EffectivePath() = %q, want %q", got, DefaultKVStorePath)
@@ -77,21 +77,21 @@ func TestParseConfigBytes_ServerKVStoreDefaultsAndEffectivePath(t *testing.T) {
 	if errExplicitPath != nil {
 		t.Fatalf("ParseConfigBytes(explicit path) error = %v", errExplicitPath)
 	}
-	if explicitPathCfg.KVStore.Disabled || explicitPathCfg.KVStore.Path != "/var/data/custom.db" {
-		t.Fatalf("explicitPathCfg.KVStore = %+v, want {Disabled:false Path:/var/data/custom.db}", explicitPathCfg.KVStore)
+	if explicitPathCfg.KVStore.Path != "/var/data/custom.db" {
+		t.Fatalf("explicitPathCfg.KVStore = %+v, want {Path:/var/data/custom.db}", explicitPathCfg.KVStore)
 	}
 	if got := explicitPathCfg.EffectiveKVStorePath(); got != "/var/data/custom.db" {
 		t.Fatalf("explicitPathCfg.EffectiveKVStorePath() = %q, want /var/data/custom.db", got)
 	}
 
 	// Whitespace-only path is trimmed to "" (not overwritten with "kv.db") in ParseConfigBytes and LoadConfigOptional.
-	blankYAML := "config-version: 8\noauth:\n  auth-dir: /tmp/blank-auth\nserver:\n  kv-store:\n    disabled: false\n    path: \"   \"\n"
+	blankYAML := "config-version: 8\noauth:\n  auth-dir: /tmp/blank-auth\nserver:\n  kv-store:\n    path: \"   \"\n"
 	blankCfg, errBlank := ParseConfigBytes([]byte(blankYAML))
 	if errBlank != nil {
 		t.Fatalf("ParseConfigBytes(blank path) error = %v", errBlank)
 	}
-	if blankCfg.KVStore.Disabled || blankCfg.KVStore.Path != "" {
-		t.Fatalf("blankCfg.KVStore = %+v, want {Disabled:false Path:\"\"}", blankCfg.KVStore)
+	if blankCfg.KVStore.Path != "" {
+		t.Fatalf("blankCfg.KVStore = %+v, want {Path:\"\"}", blankCfg.KVStore)
 	}
 	wantBlankAuthPath := filepath.Join("/tmp/blank-auth", DefaultKVStorePath)
 	if got := blankCfg.EffectiveKVStorePath(); got != wantBlankAuthPath {
@@ -103,8 +103,8 @@ func TestParseConfigBytes_ServerKVStoreDefaultsAndEffectivePath(t *testing.T) {
 	if errLoad != nil {
 		t.Fatalf("LoadConfigOptional(blank path) error = %v", errLoad)
 	}
-	if loadedCfg.KVStore.Disabled || loadedCfg.KVStore.Path != "" {
-		t.Fatalf("loadedCfg.KVStore = %+v, want {Disabled:false Path:\"\"}", loadedCfg.KVStore)
+	if loadedCfg.KVStore.Path != "" {
+		t.Fatalf("loadedCfg.KVStore = %+v, want {Path:\"\"}", loadedCfg.KVStore)
 	}
 	if got := loadedCfg.EffectiveKVStorePath(); got != wantBlankAuthPath {
 		t.Fatalf("loadedCfg.EffectiveKVStorePath() = %q, want %q", got, wantBlankAuthPath)

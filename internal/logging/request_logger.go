@@ -134,6 +134,10 @@ type StreamingLogWriter interface {
 	Close() error
 }
 
+// errorLogsMaxFilesRetained is the fixed number of error log files retained when
+// request logging is disabled; older error log files are deleted beyond it.
+const errorLogsMaxFilesRetained = 10
+
 // FileRequestLogger implements RequestLogger using file-based storage.
 // It provides file-based logging functionality for HTTP requests and responses.
 type FileRequestLogger struct {
@@ -142,9 +146,6 @@ type FileRequestLogger struct {
 
 	// logsDir is the directory where log files are stored.
 	logsDir string
-
-	// errorLogsMaxFiles limits the number of error log files retained.
-	errorLogsMaxFiles int
 }
 
 // NewFileRequestLogger creates a new file-based request logger.
@@ -154,11 +155,10 @@ type FileRequestLogger struct {
 //   - logsDir: The directory where log files should be stored (can be relative)
 //   - configDir: The directory of the configuration file; when logsDir is
 //     relative, it will be resolved relative to this directory
-//   - errorLogsMaxFiles: Maximum number of error log files to retain (0 = no cleanup)
 //
 // Returns:
 //   - *FileRequestLogger: A new file-based request logger instance
-func NewFileRequestLogger(enabled bool, logsDir string, configDir string, errorLogsMaxFiles int) *FileRequestLogger {
+func NewFileRequestLogger(enabled bool, logsDir string, configDir string) *FileRequestLogger {
 	// Resolve logsDir relative to the configuration file directory when it's not absolute.
 	if !filepath.IsAbs(logsDir) {
 		// If configDir is provided, resolve logsDir relative to it.
@@ -167,9 +167,8 @@ func NewFileRequestLogger(enabled bool, logsDir string, configDir string, errorL
 		}
 	}
 	return &FileRequestLogger{
-		enabled:           enabled,
-		logsDir:           logsDir,
-		errorLogsMaxFiles: errorLogsMaxFiles,
+		enabled: enabled,
+		logsDir: logsDir,
 	}
 }
 
@@ -188,11 +187,6 @@ func (l *FileRequestLogger) IsEnabled() bool {
 //   - enabled: Whether request logging should be enabled
 func (l *FileRequestLogger) SetEnabled(enabled bool) {
 	l.enabled = enabled
-}
-
-// SetErrorLogsMaxFiles updates the maximum number of error log files to retain.
-func (l *FileRequestLogger) SetErrorLogsMaxFiles(maxFiles int) {
-	l.errorLogsMaxFiles = maxFiles
 }
 
 // NewFileBodySource creates a temp-backed source under the request log directory.

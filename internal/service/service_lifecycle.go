@@ -126,7 +126,7 @@ func (s *Service) Run(ctx context.Context) error {
 
 	time.Sleep(100 * time.Millisecond)
 	if currentCfg := s.currentConfig(); currentCfg != nil {
-		fmt.Printf("API server started successfully on: %s:%d\n", currentCfg.Host, currentCfg.Port)
+		fmt.Printf("API server started successfully on: 127.0.0.1:%d\n", currentCfg.Port)
 	}
 
 	s.configRuntimeMu.Lock()

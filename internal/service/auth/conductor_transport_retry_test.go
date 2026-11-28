@@ -84,36 +84,16 @@ func TestManager_ShouldRetryAfterError_RetriesPreHTTPTransportFailure(t *testing
 	}
 }
 
-// TestConfiguredTLSHandshakeTimeoutIsRetryable pins the Issue #6615 retry
-// contract: an internal establishment deadline is a transient pre-HTTP
-// failure even though its chain contains context.DeadlineExceeded, while
-// caller-owned deadline and cancellation shapes remain non-retryable.
-func TestConfiguredTLSHandshakeTimeoutIsRetryable(t *testing.T) {
-	configuredClaudeErr := &url.Error{
-		Op:  "Post",
-		URL: "https://api.anthropic.com/v1/messages",
-		Err: fmt.Errorf("claude tls: handshake upstream: %w", coreexecutor.NewConfiguredTLSHandshakeTimeoutError(context.DeadlineExceeded)),
-	}
-	configuredChromeErr := &url.Error{
-		Op:  "Post",
-		URL: "https://chatgpt.com/backend-api/codex/responses",
-		Err: fmt.Errorf("utls: TLS handshake: %w", coreexecutor.NewConfiguredTLSHandshakeTimeoutError(context.DeadlineExceeded)),
-	}
+// TestCallerOwnedContextErrorsAreNotRetryableTransport pins the caller-owned
+// context contract: caller deadline and cancellation shapes are never
+// transient pre-HTTP transport failures, even when a timeout phrase appears
+// in the message text.
+func TestCallerOwnedContextErrorsAreNotRetryableTransport(t *testing.T) {
 	tests := []struct {
 		name      string
 		err       error
 		wantRetry bool
 	}{
-		{
-			name:      "claude configured handshake timeout",
-			err:       configuredClaudeErr,
-			wantRetry: true,
-		},
-		{
-			name:      "chrome configured handshake timeout",
-			err:       configuredChromeErr,
-			wantRetry: true,
-		},
 		{
 			name: "caller deadline stays non retryable",
 			err: &url.Error{
@@ -150,24 +130,6 @@ func TestConfiguredTLSHandshakeTimeoutIsRetryable(t *testing.T) {
 			},
 			wantRetry: false,
 		},
-		{
-			name: "caller cancellation joined with configured timeout stays non retryable",
-			err: &url.Error{
-				Op:  "Post",
-				URL: "https://api.anthropic.com/v1/messages",
-				Err: errors.Join(coreexecutor.NewConfiguredTLSHandshakeTimeoutError(context.DeadlineExceeded), context.Canceled),
-			},
-			wantRetry: false,
-		},
-		{
-			name: "caller deadline joined with configured timeout stays non retryable",
-			err: &url.Error{
-				Op:  "Post",
-				URL: "https://api.anthropic.com/v1/messages",
-				Err: errors.Join(coreexecutor.NewConfiguredTLSHandshakeTimeoutError(context.DeadlineExceeded), context.DeadlineExceeded),
-			},
-			wantRetry: false,
-		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -181,20 +143,10 @@ func TestConfiguredTLSHandshakeTimeoutIsRetryable(t *testing.T) {
 			if resultErr == nil {
 				t.Fatalf("resultErrorFromError(%v) = nil", tt.err)
 			}
-			if tt.wantRetry {
-				if resultErr.Code != transientTransportErrorCode {
-					t.Fatalf("result code = %q, want %q", resultErr.Code, transientTransportErrorCode)
-				}
-				if !isTransientTransportResultError(resultErr) {
-					t.Fatalf("isTransientTransportResultError(%#v) = false, want true", resultErr)
-				}
-				if isConnectionLifecycleResultError(resultErr) {
-					t.Fatalf("configured handshake timeout became a connection-lifecycle result: %#v", resultErr)
-				}
-			} else if resultErr.Code == transientTransportErrorCode {
+			if resultErr.Code == transientTransportErrorCode {
 				t.Fatalf("caller-owned context error became transient transport: %#v", resultErr)
 			}
-			if !tt.wantRetry && isTransientTransportResultError(resultErr) {
+			if isTransientTransportResultError(resultErr) {
 				t.Fatalf("message-only fallback promoted a non-retryable error: %#v", resultErr)
 			}
 		})
@@ -415,26 +367,26 @@ func (*alwaysFailExecutor) HttpRequest(context.Context, *Auth, *http.Request) (*
 
 func (e *alwaysFailExecutor) callCount() int { return e.calls }
 
-// TestExecuteRetriesConfiguredClaudeHandshakeTimeoutToConfiguredRounds
+// TestExecuteRetriesPreHTTPTransportFailureToConfiguredRounds
 // verifies the complete request-retry round behavior with one credential:
 // request-retry 3 means the initial attempt plus three additional rounds,
 // and a caller deadline with the same retry setting still runs only once.
-func TestExecuteRetriesConfiguredClaudeHandshakeTimeoutToConfiguredRounds(t *testing.T) {
+func TestExecuteRetriesPreHTTPTransportFailureToConfiguredRounds(t *testing.T) {
 	previous := quotaCooldownDisabled.Load()
 	quotaCooldownDisabled.Store(false)
 	t.Cleanup(func() { quotaCooldownDisabled.Store(previous) })
 
-	configuredErr := &url.Error{
+	transportErr := &url.Error{
 		Op:  "Post",
 		URL: "https://api.anthropic.com/v1/messages",
-		Err: fmt.Errorf("claude tls: handshake upstream: %w", coreexecutor.NewConfiguredTLSHandshakeTimeoutError(context.DeadlineExceeded)),
+		Err: &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED},
 	}
 	tests := []struct {
 		name      string
 		err       error
 		wantCalls int
 	}{
-		{name: "configured handshake timeout", err: configuredErr, wantCalls: 4},
+		{name: "pre-http transport failure", err: transportErr, wantCalls: 4},
 		{name: "caller deadline", err: context.DeadlineExceeded, wantCalls: 1},
 	}
 	for _, tt := range tests {
@@ -454,7 +406,7 @@ func TestExecuteRetriesConfiguredClaudeHandshakeTimeoutToConfiguredRounds(t *tes
 
 			_, errExecute := manager.Execute(context.Background(), []string{"claude"}, coreexecutor.Request{Model: model}, coreexecutor.Options{})
 			if errExecute == nil {
-				t.Fatal("Execute() error = nil, want final handshake failure")
+				t.Fatal("Execute() error = nil, want final transport failure")
 			}
 			if calls := executor.callCount(); calls != tt.wantCalls {
 				t.Fatalf("executor calls = %d, want %d", calls, tt.wantCalls)

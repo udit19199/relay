@@ -254,7 +254,6 @@ func TestBuildConfigChangeDetails_FlagsAndKeys(t *testing.T) {
 		Port:                          1000,
 		AuthDir:                       "/old",
 		Debug:                         false,
-		LoggingToFile:                 false,
 		DisableCooling:                false,
 		SaveCooldownStatus:            false,
 		TransientErrorCooldownSeconds: 0,
@@ -265,17 +264,15 @@ func TestBuildConfigChangeDetails_FlagsAndKeys(t *testing.T) {
 		CodexKey:                      []config.CodexKey{{APIKey: "x1"}},
 		RemoteManagement:              config.RemoteManagement{SecretKey: "keep"},
 		SDKConfig: config.SDKConfig{
-			RequestLog:                 false,
-			ProxyURL:                   "http://old-proxy",
-			APIKeys:                    []string{"key-1"},
-			NonStreamKeepAliveInterval: 0,
+			RequestLog: false,
+			ProxyURL:   "http://old-proxy",
+			APIKeys:    []string{"key-1"},
 		},
 	}
 	newCfg := &config.Config{
 		Port:                          2000,
 		AuthDir:                       "/new",
 		Debug:                         true,
-		LoggingToFile:                 true,
 		DisableCooling:                true,
 		SaveCooldownStatus:            true,
 		TransientErrorCooldownSeconds: -1,
@@ -296,10 +293,9 @@ func TestBuildConfigChangeDetails_FlagsAndKeys(t *testing.T) {
 			SecretKey: "",
 		},
 		SDKConfig: config.SDKConfig{
-			RequestLog:                 true,
-			ProxyURL:                   "http://new-proxy",
-			APIKeys:                    []string{" key-1 ", "key-2"},
-			NonStreamKeepAliveInterval: 5,
+			RequestLog: true,
+			ProxyURL:   "http://new-proxy",
+			APIKeys:    []string{" key-1 ", "key-2"},
 			ClaudeCode: config.ClaudeCodeConfig{
 				DisableCloakingModelList: true,
 			},
@@ -308,7 +304,6 @@ func TestBuildConfigChangeDetails_FlagsAndKeys(t *testing.T) {
 
 	details := BuildConfigChangeDetails(oldCfg, newCfg)
 	expectContains(t, details, "debug: false -> true")
-	expectContains(t, details, "logging-to-file: false -> true")
 	expectContains(t, details, "disable-cooling: false -> true")
 	expectContains(t, details, "save-cooldown-status: false -> true")
 	expectContains(t, details, "transient-error-cooldown-seconds: 0 -> -1")
@@ -318,7 +313,6 @@ func TestBuildConfigChangeDetails_FlagsAndKeys(t *testing.T) {
 	expectContains(t, details, "max-retry-credentials: 1 -> 3")
 	expectContains(t, details, "max-retry-interval: 1 -> 3")
 	expectContains(t, details, "proxy-url: http://old-proxy -> http://new-proxy")
-	expectContains(t, details, "nonstream-keepalive-interval: 0 -> 5")
 	expectContains(t, details, "xai.inject-x-search: false -> true")
 	expectContains(t, details, "claude.tool-search: false -> true")
 	expectContains(t, details, "api-keys count: 1 -> 2")
@@ -332,7 +326,6 @@ func TestBuildConfigChangeDetails_AllBranches(t *testing.T) {
 		Port:                          1,
 		AuthDir:                       "/a",
 		Debug:                         false,
-		LoggingToFile:                 false,
 		DisableCooling:                false,
 		SaveCooldownStatus:            false,
 		TransientErrorCooldownSeconds: 0,
@@ -360,7 +353,6 @@ func TestBuildConfigChangeDetails_AllBranches(t *testing.T) {
 		Port:                          2,
 		AuthDir:                       "/b",
 		Debug:                         true,
-		LoggingToFile:                 true,
 		DisableCooling:                true,
 		SaveCooldownStatus:            true,
 		TransientErrorCooldownSeconds: -1,
@@ -389,7 +381,6 @@ func TestBuildConfigChangeDetails_AllBranches(t *testing.T) {
 	expectContains(t, changes, "port: 1 -> 2")
 	expectContains(t, changes, "auth-dir: /a -> /b")
 	expectContains(t, changes, "debug: false -> true")
-	expectContains(t, changes, "logging-to-file: false -> true")
 	expectContains(t, changes, "disable-cooling: false -> true")
 	expectContains(t, changes, "save-cooldown-status: false -> true")
 	expectContains(t, changes, "transient-error-cooldown-seconds: 0 -> -1")
@@ -508,25 +499,21 @@ func TestBuildConfigChangeDetails_KVStore(t *testing.T) {
 	oldCfg := &config.Config{
 		AuthDir: "/tmp/auth-a",
 		KVStore: config.KVStoreConfig{
-			Disabled: false,
-			Path:     "",
+			Path: "",
 		},
 	}
 	newCfg := &config.Config{
 		AuthDir: "/tmp/auth-a",
 		KVStore: config.KVStoreConfig{
-			Disabled: true,
-			Path:     " ./data/kv.db ",
+			Path: " ./data/kv.db ",
 		},
 	}
 	changes := BuildConfigChangeDetails(oldCfg, newCfg)
-	expectContains(t, changes, "kv-store.disabled: false -> true")
 	expectContains(t, changes, "kv-store.path: "+oldCfg.EffectiveKVStorePath()+" -> ./data/kv.db")
 	samePathTrimmed := &config.Config{
 		AuthDir: "/tmp/auth-a",
 		KVStore: config.KVStoreConfig{
-			Disabled: true,
-			Path:     "./data/kv.db",
+			Path: "./data/kv.db",
 		},
 	}
 	if unchanged := BuildConfigChangeDetails(newCfg, samePathTrimmed); len(unchanged) != 0 {

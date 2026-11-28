@@ -619,7 +619,7 @@ routing:
 	request(http.MethodDelete, "routing/retry/max-retry-interval", http.StatusOK, "")
 	checkReload()
 	data, root := read()
-	for _, path := range []string{"routing/retry/request-retry", "routing/retry/max-retry-interval", "observability", "server/host"} {
+	for _, path := range []string{"routing/retry/request-retry", "routing/retry/max-retry-interval", "observability", "server/max-request-body-bytes"} {
 		if configV8Node(root, strings.Split(path, "/")) != nil {
 			t.Fatalf("absent field was materialized: %s", path)
 		}

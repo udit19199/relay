@@ -44,7 +44,6 @@ func TestServiceRun_WatcherReloadConcurrentWithStartupModelRegistration_Issue658
 
 	initialCfg := &config.Config{
 		SDKConfig: config.SDKConfig{},
-		Host:      "127.0.0.1",
 		Port:      port,
 		AuthDir:   authDir,
 		ClaudeKey: []config.ClaudeKey{
@@ -60,7 +59,6 @@ func TestServiceRun_WatcherReloadConcurrentWithStartupModelRegistration_Issue658
 
 	updatedCfg := &config.Config{
 		SDKConfig: config.SDKConfig{},
-		Host:      "127.0.0.1",
 		Port:      port,
 		AuthDir:   authDir,
 		ClaudeKey: []config.ClaudeKey{

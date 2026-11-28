@@ -14,7 +14,7 @@ func (s *Service) applyKVStoreConfig(cfg *config.Config) {
 		return
 	}
 	s.kvStoreManaged.Store(true)
-	if cfg == nil || cfg.KVStore.Disabled {
+	if cfg == nil {
 		if errShutdown := kvstore.ShutdownLocal(); errShutdown != nil {
 			log.Errorf("failed to shutdown local kv store: %v", errShutdown)
 		}

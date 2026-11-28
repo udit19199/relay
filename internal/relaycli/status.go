@@ -232,12 +232,6 @@ func runDoctor(args []string) int {
 	}
 	add("config", "ok", p.config, "")
 
-	if host := cfg.host(); host == "" || host == "0.0.0.0" || host == "::" {
-		add("listen address", "warn", "Relay listens on every network interface", `set server.host to "127.0.0.1" in `+p.config)
-	} else {
-		add("listen address", "ok", host, "")
-	}
-
 	if cfg.clientKey() == "" {
 		add("client key", "fail", "access.api-keys is empty", "add a key under access.api-keys in "+p.config)
 	} else {

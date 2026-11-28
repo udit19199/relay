@@ -33,8 +33,8 @@ type ClaudeConfig struct {
 	// catalog. Default false keeps the translation that predates tool_search support.
 	ToolSearch bool `yaml:"tool-search" json:"tool-search"`
 	// SessionDatePinDays retains the cloaked currentDate pin per session for
-	// this many days in in-memory mode (server.kv-store.disabled: true without
-	// Home), independently of continuity expiry and credential switches. A nil
+	// this many days while no KV store is active, independently of continuity
+	// expiry and credential switches. A nil
 	// value (unset) defaults to 7 days; an explicit 0 keeps the
 	// continuity-scoped pin (1h lifetime). When a KV store (local bbolt or Home
 	// KV) is active, session date pins are persisted permanently and
@@ -142,27 +142,6 @@ type ProxyConnectionPoolConfig struct {
 	// Defaults to 2, matching net/http's DefaultMaxIdleConnsPerHost. Zero or a
 	// negative value disables keep-alives as well.
 	MaxIdleConnsPerHost *int `yaml:"max-idle-conns-per-host,omitempty" json:"max-idle-conns-per-host,omitempty"`
-}
-
-// ResponseCompressionConfig controls downstream HTTP response compression.
-type ResponseCompressionConfig struct {
-	// Enabled defaults to true when unset.
-	Enabled *bool `yaml:"enabled,omitempty" json:"enabled,omitempty"`
-	// MinBytes defaults to 1024 when zero or negative.
-	MinBytes int `yaml:"min-bytes" json:"min-bytes"`
-}
-
-// IsEnabled reports whether negotiated response compression is enabled.
-func (c ResponseCompressionConfig) IsEnabled() bool {
-	return c.Enabled == nil || *c.Enabled
-}
-
-// EffectiveMinBytes returns the minimum non-streaming response size to compress.
-func (c ResponseCompressionConfig) EffectiveMinBytes() int {
-	if c.MinBytes <= 0 {
-		return 1024
-	}
-	return c.MinBytes
 }
 
 // CodexConfig configures provider-wide Codex request behavior.
@@ -280,10 +259,6 @@ type PprofConfig struct {
 
 // KVStoreConfig holds configuration for the local persistent bbolt KV store.
 type KVStoreConfig struct {
-	// Disabled turns off the local bbolt KV store when true (fallback to in-memory).
-	// Defaults to false (bbolt enabled by default).
-	Disabled bool `yaml:"disabled" json:"disabled"`
-
 	// Path is the file system path to the bbolt database file.
 	// When empty, it defaults to "<auth-dir>/kv.db".
 	Path string `yaml:"path,omitempty" json:"path,omitempty"`

@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/udit19199/relay/internal/config"
 	"github.com/udit19199/relay/internal/httpwire"
 )
 
@@ -21,7 +20,6 @@ func TestResponseCompressionVary(t *testing.T) {
 		name          string
 		accept        string
 		encoding      string
-		minBytes      int
 		vary          []string
 		addVary       []string
 		contentLength bool
@@ -40,16 +38,16 @@ func TestResponseCompressionVary(t *testing.T) {
 		{name: "identity_refused_no_encoding", accept: "*;q=0, identity;q=0"},
 		{name: "empty_accept"},
 		{name: "no_accept_origin", vary: []string{"Origin"}},
-		{name: "gzip_origin", accept: "gzip", minBytes: 1, encoding: "gzip", vary: []string{"Origin"}},
-		{name: "zstd_origin", accept: "zstd", minBytes: 1, encoding: "zstd", vary: []string{"Origin"}},
-		{name: "gzip_existing_token", accept: "gzip", minBytes: 1, encoding: "gzip", vary: []string{"Origin", "accept-encoding"}},
-		{name: "gzip_duplicate_tokens", accept: "gzip", minBytes: 1, encoding: "gzip", vary: []string{"Origin, Accept-Encoding"}, addVary: []string{"accept-encoding"}},
-		{name: "zstd_duplicate_tokens", accept: "zstd", minBytes: 1, encoding: "zstd", vary: []string{"Origin, Accept-Encoding"}, addVary: []string{"ACCEPT-ENCODING"}},
+		{name: "gzip_origin", accept: "gzip", encoding: "gzip", vary: []string{"Origin"}},
+		{name: "zstd_origin", accept: "zstd", encoding: "zstd", vary: []string{"Origin"}},
+		{name: "gzip_existing_token", accept: "gzip", encoding: "gzip", vary: []string{"Origin", "accept-encoding"}},
+		{name: "gzip_duplicate_tokens", accept: "gzip", encoding: "gzip", vary: []string{"Origin, Accept-Encoding"}, addVary: []string{"accept-encoding"}},
+		{name: "zstd_duplicate_tokens", accept: "zstd", encoding: "zstd", vary: []string{"Origin, Accept-Encoding"}, addVary: []string{"ACCEPT-ENCODING"}},
 		{name: "plaintext_existing_token", accept: "gzip", vary: []string{"Origin, ACCEPT-ENCODING"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			engine := gin.New()
-			engine.Use(responseCompressionMiddleware(&config.Config{ServerResponseCompression: config.ResponseCompressionConfig{MinBytes: tc.minBytes}}))
+			engine.Use(responseCompressionMiddleware())
 			engine.GET("/", func(c *gin.Context) {
 				c.Header("Content-Type", "application/json")
 				if len(tc.vary) > 0 {
@@ -67,7 +65,11 @@ func TestResponseCompressionVary(t *testing.T) {
 				if tc.forceHeader {
 					c.Writer.WriteHeaderNow()
 				}
-				if _, errWrite := c.Writer.WriteString(`{}`); errWrite != nil {
+				payload := `{}`
+				if tc.encoding != "" {
+					payload = strings.Repeat("compressible text ", 128)
+				}
+				if _, errWrite := c.Writer.WriteString(payload); errWrite != nil {
 					t.Fatal(errWrite)
 				}
 			})
@@ -98,23 +100,22 @@ func TestResponseCompressionVary(t *testing.T) {
 			if len(tc.vary) > 0 && originTokens != 1 {
 				t.Errorf("Vary=%q, want Origin preserved", header.Values("Vary"))
 			}
-			if got := string(compressionTestBody(t, tc.encoding, response.Body.Bytes())); got != `{}` {
-				t.Errorf("body=%q, want {}", got)
+			wantBody := `{}`
+			if tc.encoding != "" {
+				wantBody = strings.Repeat("compressible text ", 128)
+			}
+			if got := string(compressionTestBody(t, tc.encoding, response.Body.Bytes())); got != wantBody {
+				t.Errorf("body=%q, want %q", got, wantBody)
 			}
 		})
 	}
 }
 
 func TestResponseCompressionVaryPaths(t *testing.T) {
-	for _, name := range []string{"disabled", "head", "websocket", "no_accept", "already_encoded", "binary", "no_content", "not_modified", "empty"} {
+	for _, name := range []string{"head", "websocket", "no_accept", "already_encoded", "binary", "no_content", "not_modified", "empty"} {
 		t.Run(name, func(t *testing.T) {
-			cfg := &config.Config{}
-			if name == "disabled" {
-				disabled := false
-				cfg.ServerResponseCompression.Enabled = &disabled
-			}
 			engine := gin.New()
-			engine.Use(responseCompressionMiddleware(cfg))
+			engine.Use(responseCompressionMiddleware())
 			engine.Any("/", func(c *gin.Context) {
 				c.Header("Content-Type", "application/json")
 				c.Header("Vary", "Origin")
@@ -152,7 +153,7 @@ func TestResponseCompressionVaryPaths(t *testing.T) {
 			response := httptest.NewRecorder()
 			engine.ServeHTTP(response, req)
 			wantVary := "Origin, Accept-Encoding"
-			if name == "disabled" || name == "websocket" {
+			if name == "websocket" {
 				wantVary = "Origin"
 			}
 			if got := response.Result().Header.Get("Vary"); got != wantVary {
@@ -167,7 +168,7 @@ func TestResponseCompressionVaryCommitPaths(t *testing.T) {
 		for _, commit := range []string{"write", "write_string", "header_now", "flush", "flush_error", "implicit"} {
 			t.Run(accept+"/"+commit, func(t *testing.T) {
 				engine := gin.New()
-				engine.Use(responseCompressionMiddleware(&config.Config{}))
+				engine.Use(responseCompressionMiddleware())
 				engine.GET("/", func(c *gin.Context) {
 					c.Header("Content-Type", "application/json")
 					c.Writer.WriteHeader(http.StatusAccepted)
@@ -213,7 +214,7 @@ func TestResponseCompressionVaryChangedWhileBuffered(t *testing.T) {
 	for _, accept := range []string{"gzip", "zstd"} {
 		t.Run(accept, func(t *testing.T) {
 			engine := gin.New()
-			engine.Use(responseCompressionMiddleware(&config.Config{}))
+			engine.Use(responseCompressionMiddleware())
 			engine.GET("/", func(c *gin.Context) {
 				c.Header("Content-Type", "application/json")
 				if _, errWriteString := c.Writer.WriteString(`{}`); errWriteString != nil {
@@ -236,7 +237,7 @@ func TestResponseCompressionPlaintextWriterContract(t *testing.T) {
 	for _, accept := range []string{"", "identity", "br"} {
 		t.Run(accept, func(t *testing.T) {
 			engine := gin.New()
-			engine.Use(responseCompressionMiddleware(&config.Config{}))
+			engine.Use(responseCompressionMiddleware())
 			response := httptest.NewRecorder()
 			engine.GET("/", func(c *gin.Context) {
 				if c.Writer.Written() || c.Writer.Size() != -1 || c.Writer.Status() != http.StatusOK {
@@ -293,7 +294,7 @@ func (w *compressionPlaintextHijackWriter) Hijack() (net.Conn, *bufio.ReadWriter
 
 func TestResponseCompressionPlaintextHijack(t *testing.T) {
 	engine := gin.New()
-	engine.Use(responseCompressionMiddleware(&config.Config{}))
+	engine.Use(responseCompressionMiddleware())
 	response := &compressionPlaintextHijackWriter{
 		ResponseRecorder: httptest.NewRecorder(),
 		hijackErr:        errors.New("test hijack result"),
@@ -316,11 +317,11 @@ func TestResponseCompressionPlaintextHijack(t *testing.T) {
 }
 
 func TestResponseCompressionWriterContract(t *testing.T) {
-	for _, minBytes := range []int{1, 1024} {
+	for _, large := range []bool{false, true} {
 		for _, flush := range []bool{false, true} {
-			t.Run("min="+strconv.Itoa(minBytes)+"/flush="+strconv.FormatBool(flush), func(t *testing.T) {
+			t.Run("large="+strconv.FormatBool(large)+"/flush="+strconv.FormatBool(flush), func(t *testing.T) {
 				engine := gin.New()
-				engine.Use(responseCompressionMiddleware(&config.Config{ServerResponseCompression: config.ResponseCompressionConfig{MinBytes: minBytes}}))
+				engine.Use(responseCompressionMiddleware())
 				response := httptest.NewRecorder()
 				engine.GET("/", func(c *gin.Context) {
 					if c.Writer.Written() || c.Writer.Size() != -1 || c.Writer.Status() != http.StatusOK {
@@ -328,10 +329,14 @@ func TestResponseCompressionWriterContract(t *testing.T) {
 					}
 					c.Header("Content-Type", "application/json")
 					c.Writer.WriteHeader(http.StatusAccepted)
-					if _, errWrite := c.Writer.Write([]byte(`{"partial":`)); errWrite != nil {
+					part1 := `{"partial":`
+					if large {
+						part1 += strings.Repeat("compressible data ", 100)
+					}
+					if _, errWrite := c.Writer.Write([]byte(part1)); errWrite != nil {
 						t.Fatal(errWrite)
 					}
-					if !c.Writer.Written() || c.Writer.Size() != len(`{"partial":`) || c.Writer.Status() != http.StatusAccepted {
+					if !c.Writer.Written() || c.Writer.Size() != len(part1) || c.Writer.Status() != http.StatusAccepted {
 						t.Errorf("after write: written=%v size=%d status=%d", c.Writer.Written(), c.Writer.Size(), c.Writer.Status())
 					}
 					c.Writer.WriteHeader(http.StatusInternalServerError)
@@ -347,8 +352,8 @@ func TestResponseCompressionWriterContract(t *testing.T) {
 					if _, errWriteString := c.Writer.WriteString(`true}`); errWriteString != nil {
 						t.Fatal(errWriteString)
 					}
-					if got := c.Writer.Size(); got != len(`{"partial":true}`) {
-						t.Errorf("logical size=%d, want %d", got, len(`{"partial":true}`))
+					if got := c.Writer.Size(); got != len(part1)+len(`true}`) {
+						t.Errorf("logical size=%d, want %d", got, len(part1)+len(`true}`))
 					}
 				})
 				req := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -357,7 +362,11 @@ func TestResponseCompressionWriterContract(t *testing.T) {
 				if response.Code != http.StatusAccepted {
 					t.Errorf("final status=%d, want %d", response.Code, http.StatusAccepted)
 				}
-				if got := string(compressionTestBody(t, response.Header().Get("Content-Encoding"), response.Body.Bytes())); got != `{"partial":true}` {
+				wantBody := `{"partial":` + `true}`
+				if large {
+					wantBody = `{"partial":` + strings.Repeat("compressible data ", 100) + `true}`
+				}
+				if got := string(compressionTestBody(t, response.Header().Get("Content-Encoding"), response.Body.Bytes())); got != wantBody {
 					t.Errorf("body=%q", got)
 				}
 			})
@@ -367,7 +376,7 @@ func TestResponseCompressionWriterContract(t *testing.T) {
 
 func TestResponseCompressionWriterHeaderNowContract(t *testing.T) {
 	engine := gin.New()
-	engine.Use(responseCompressionMiddleware(&config.Config{}))
+	engine.Use(responseCompressionMiddleware())
 	engine.GET("/", func(c *gin.Context) {
 		c.Writer.WriteHeader(http.StatusCreated)
 		c.Writer.WriteHeaderNow()
@@ -404,7 +413,7 @@ func TestResponseCompressionPanicFinalization(t *testing.T) {
 					}
 					c.AbortWithStatus(http.StatusInternalServerError)
 				}))
-				engine.Use(responseCompressionMiddleware(&config.Config{}))
+				engine.Use(responseCompressionMiddleware())
 				partial := `{"partial":"`
 				if stage == "committed" || stage == "flushed" {
 					partial += strings.Repeat("compressible data ", 400)

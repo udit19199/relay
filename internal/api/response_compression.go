@@ -16,20 +16,16 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/klauspost/compress/zstd"
 	log "github.com/sirupsen/logrus"
-	"github.com/udit19199/relay/internal/config"
 	"github.com/udit19199/relay/internal/httpwire"
 )
 
-func (s *Server) responseCompressionMiddleware() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		responseCompressionMiddleware(s.getConfig())(c)
-	}
-}
+// responseCompressionMinBytes is the fixed minimum non-streaming response size
+// that is compressed; smaller responses are sent uncompressed.
+const responseCompressionMinBytes = 1024
 
-func responseCompressionMiddleware(cfg *config.Config) gin.HandlerFunc {
+func responseCompressionMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if cfg == nil || !cfg.EffectiveResponseCompression().IsEnabled() ||
-			strings.EqualFold(strings.TrimSpace(c.GetHeader("Upgrade")), "websocket") {
+		if strings.EqualFold(strings.TrimSpace(c.GetHeader("Upgrade")), "websocket") {
 			c.Next()
 			return
 		}
@@ -61,7 +57,7 @@ func responseCompressionMiddleware(cfg *config.Config) gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		minBytes := cfg.EffectiveResponseCompression().EffectiveMinBytes()
+		minBytes := responseCompressionMinBytes
 		if !identityAllowed {
 			minBytes = 0
 		}

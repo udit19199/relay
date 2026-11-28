@@ -10,7 +10,6 @@ import (
 	"github.com/udit19199/relay/internal/api/handlers/openai"
 	authlogin "github.com/udit19199/relay/internal/auth/login"
 	"github.com/udit19199/relay/internal/config"
-	"github.com/udit19199/relay/internal/logging"
 	"github.com/udit19199/relay/internal/service/auth"
 	responsesclaude "github.com/udit19199/relay/internal/translator/claude/openai/responses"
 	"github.com/udit19199/relay/internal/util"
@@ -69,21 +68,6 @@ func (s *Server) UpdateClientsContext(ctx context.Context, cfg *config.Config) b
 			s.loggerToggle(cfg.RequestLog)
 		} else if toggler, ok := s.requestLogger.(interface{ SetEnabled(bool) }); ok {
 			toggler.SetEnabled(cfg.RequestLog)
-		}
-	}
-
-	if oldCfg == nil || oldCfg.LoggingToFile != cfg.LoggingToFile || oldCfg.LogsMaxTotalSizeMB != cfg.LogsMaxTotalSizeMB {
-		if err := logging.ConfigureLogOutput(cfg); err != nil {
-			log.Errorf("failed to reconfigure log output: %v", err)
-		}
-		if errContext := ctx.Err(); errContext != nil {
-			return false
-		}
-	}
-
-	if s.requestLogger != nil && (oldCfg == nil || oldCfg.ErrorLogsMaxFiles != cfg.ErrorLogsMaxFiles) {
-		if setter, ok := s.requestLogger.(interface{ SetErrorLogsMaxFiles(int) }); ok {
-			setter.SetErrorLogsMaxFiles(cfg.ErrorLogsMaxFiles)
 		}
 	}
 

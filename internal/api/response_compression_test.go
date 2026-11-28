@@ -16,7 +16,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/klauspost/compress/zstd"
 	log "github.com/sirupsen/logrus"
-	"github.com/udit19199/relay/internal/config"
 	"github.com/udit19199/relay/internal/httpwire"
 )
 
@@ -101,7 +100,7 @@ func TestResponseCompression(t *testing.T) {
 				payload = tc.body
 			}
 			engine := gin.New()
-			engine.Use(responseCompressionMiddleware(&config.Config{}))
+			engine.Use(responseCompressionMiddleware())
 			engine.Any("/", func(c *gin.Context) {
 				contentType := tc.contentType
 				if contentType == "" {
@@ -173,30 +172,11 @@ func TestResponseCompression(t *testing.T) {
 	}
 }
 
-func TestResponseCompressionDisabled(t *testing.T) {
-	disabled := false
-	for _, cfg := range []*config.Config{nil, {ServerResponseCompression: config.ResponseCompressionConfig{Enabled: &disabled}}} {
-		engine := gin.New()
-		engine.Use(responseCompressionMiddleware(cfg))
-		engine.GET("/", func(c *gin.Context) { c.String(http.StatusOK, strings.Repeat("text", 1024)) })
-		req := httptest.NewRequest(http.MethodGet, "/", nil)
-		req.Header.Set("Accept-Encoding", "zstd")
-		response := httptest.NewRecorder()
-		engine.ServeHTTP(response, req)
-		if response.Header().Get("Content-Encoding") != "" {
-			t.Fatal("disabled middleware compressed response")
-		}
-		if got := response.Result().Header.Values("Vary"); len(got) != 0 {
-			t.Fatalf("disabled middleware added Vary=%q", got)
-		}
-	}
-}
-
 func TestResponseCompressionWebsocketUpgradeSkipped(t *testing.T) {
 	engine := gin.New()
 	var original gin.ResponseWriter
 	engine.Use(func(c *gin.Context) { original = c.Writer; c.Next() })
-	engine.Use(responseCompressionMiddleware(&config.Config{}))
+	engine.Use(responseCompressionMiddleware())
 	engine.GET("/", func(c *gin.Context) {
 		if c.Writer != original {
 			t.Error("WebSocket upgrade writer was wrapped")
@@ -221,7 +201,7 @@ func TestResponseCompressionSSEIncremental(t *testing.T) {
 		t.Run(encoding, func(t *testing.T) {
 			advance := make(chan struct{})
 			engine := gin.New()
-			engine.Use(responseCompressionMiddleware(&config.Config{}))
+			engine.Use(responseCompressionMiddleware())
 			events := []string{"data: first\n\n", "data: second\n\n", "data: third\n\n"}
 			engine.GET("/", func(c *gin.Context) {
 				c.Header("Content-Type", "text/event-stream")
@@ -333,7 +313,7 @@ func TestResponseCompressionReusesPooledEncoders(t *testing.T) {
 		"{\"message\":\"" + strings.Repeat("second, different response ", 150) + "\"}",
 	}
 	engine := gin.New()
-	engine.Use(responseCompressionMiddleware(&config.Config{}))
+	engine.Use(responseCompressionMiddleware())
 	body := ""
 	engine.GET("/", func(c *gin.Context) {
 		c.Data(http.StatusOK, "application/json", []byte(body))

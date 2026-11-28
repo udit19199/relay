@@ -173,7 +173,7 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *acc
 	}
 
 	engine.Use(corsMiddleware())
-	engine.Use(s.responseCompressionMiddleware())
+	engine.Use(responseCompressionMiddleware())
 	openai.SetResponsesWebsocketCompressionEnabled(cfg.Codex.WebsocketCompressionEnabled())
 	s.exampleAPIKeySafeModeActive.Store(s.exampleAPIKeySafeModeRequired(cfg))
 	// Save initial YAML snapshot
@@ -226,7 +226,7 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *acc
 
 	// Create HTTP server
 	s.server = &http.Server{
-		Addr:              fmt.Sprintf("%s:%d", cfg.Host, cfg.Port),
+		Addr:              fmt.Sprintf("127.0.0.1:%d", cfg.Port),
 		Handler:           wrapUnconsumedRequestBodyHandler(engine),
 		ReadHeaderTimeout: 10 * time.Second,
 	}

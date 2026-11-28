@@ -71,7 +71,7 @@ var v8KeyFamilies = []configPath{
 
 func buildV8Paths() []configPath {
 	prefixes := []configPath{
-		{"host", "server.host"}, {"port", "server.port"}, {"max-request-body-bytes", "server.max-request-body-bytes"},
+		{"port", "server.port"}, {"max-request-body-bytes", "server.max-request-body-bytes"},
 
 		{"kv-store", "server.kv-store"},
 		{"remote-management", "management"}, {"api-keys", "access.api-keys"},
@@ -80,9 +80,8 @@ func buildV8Paths() []configPath {
 		{"disable-cooling", "routing.cooldown.disable-cooling"}, {"save-cooldown-status", "routing.cooldown.save-cooldown-status"},
 		{"transient-error-cooldown-seconds", "routing.cooldown.transient-error-cooldown-seconds"},
 		{"quota-probe-interval-seconds", "routing.cooldown.quota-probe-interval-seconds"},
-		{"proxy-url", "requests.proxy-url"}, {"tls-handshake-timeout-seconds", "requests.tls-handshake-timeout-seconds"}, {"passthrough-headers", "requests.passthrough-headers"},
-		{"nonstream-keepalive-interval", "requests.nonstream-keepalive-interval"}, {"streaming", "requests.streaming"}, {"payload", "requests.payload"},
-		{"response-compression", "server.response-compression"},
+		{"proxy-url", "requests.proxy-url"}, {"passthrough-headers", "requests.passthrough-headers"},
+		{"streaming", "requests.streaming"}, {"payload", "requests.payload"},
 		{"auth-dir", "oauth.auth-dir"}, {"auth-auto-refresh-workers", "oauth.auth-auto-refresh-workers"},
 		{"oauth-model-alias", "oauth.model-alias"}, {"oauth-excluded-models", "oauth.excluded-models"},
 		{"oauth-request-scoped-errors", "oauth.request-scoped-errors"}, {"oauth-settings", "oauth.settings"},
@@ -100,9 +99,7 @@ func buildV8Paths() []configPath {
 		{"disable-claude-cloak-mode", "upstream.claude.disable-claude-cloak-mode"},
 		{"claude-header-defaults", "upstream.claude.header-defaults"},
 		{"xai", "upstream.xai"}, {"devin", "oauth.providers.devin"},
-		{"debug", "observability.logs.debug"}, {"logging-to-file", "observability.logs.logging-to-file"},
-		{"logs-max-total-size-mb", "observability.logs.logs-max-total-size-mb"}, {"request-log", "observability.logs.request-log"},
-		{"error-logs-max-files", "observability.logs.error-logs-max-files"},
+		{"debug", "observability.logs.debug"}, {"request-log", "observability.logs.request-log"},
 		{"pprof", "observability.pprof"},
 	}
 	var out []configPath
@@ -236,29 +233,6 @@ func legacyPath(root *yaml.Node, path string) *yaml.Node {
 	return node
 }
 
-// EffectiveResponseCompression returns the downstream response compression
-// settings from their canonical storage (SDKConfig.ResponseCompression, YAML
-// server.response-compression), falling back to the JSON/programmatic mirror
-// on the outer Config when the canonical value was never populated.
-func (cfg *Config) EffectiveResponseCompression() ResponseCompressionConfig {
-	if cfg == nil {
-		return ResponseCompressionConfig{}
-	}
-	if cfg.ResponseCompression.Enabled != nil || cfg.ResponseCompression.MinBytes != 0 {
-		return cfg.ResponseCompression
-	}
-	return cfg.ServerResponseCompression
-}
-
-// SyncServerResponseCompression copies the canonical response compression
-// settings into the JSON-visible mirror on the outer Config.
-func (cfg *Config) SyncServerResponseCompression() {
-	if cfg == nil {
-		return
-	}
-	cfg.ServerResponseCompression = cfg.ResponseCompression
-}
-
 // UnmarshalYAML accepts both layouts, including partially migrated documents.
 // Presence, rather than Go zero values, determines which setting wins.
 func (cfg *Config) UnmarshalYAML(node *yaml.Node) error {
@@ -274,7 +248,6 @@ func (cfg *Config) UnmarshalYAML(node *yaml.Node) error {
 		return errValidate
 	}
 	*cfg = Config(decoded)
-	cfg.SyncServerResponseCompression()
 	cfg.OAuthOnlyFields = nil
 	source := expandConfigAliases(node)
 	for _, path := range v8Paths {

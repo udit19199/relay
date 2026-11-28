@@ -16,37 +16,6 @@ import (
 	"github.com/udit19199/relay/internal/httpwire"
 )
 
-func TestResponseCompressionServerHotReload(t *testing.T) {
-	cfg := &config.Config{}
-	server := newTestServerWithConfig(t, cfg)
-	body := strings.Repeat("response text ", 128)
-	server.engine.GET("/compression-test", func(c *gin.Context) { c.String(http.StatusOK, body) })
-	for _, tc := range []struct {
-		enabled  bool
-		minBytes int
-		encoding string
-	}{
-		{enabled: true, encoding: "zstd"},
-		{enabled: false},
-		{enabled: true, minBytes: len(body) + 1},
-		{enabled: true, minBytes: 1, encoding: "zstd"},
-	} {
-		cfg.ServerResponseCompression.Enabled = &tc.enabled
-		cfg.ServerResponseCompression.MinBytes = tc.minBytes
-		server.UpdateClients(cfg)
-		request := httptest.NewRequest(http.MethodGet, "/compression-test", nil)
-		request.Header.Set("Accept-Encoding", "zstd")
-		response := httptest.NewRecorder()
-		server.engine.ServeHTTP(response, request)
-		if got := response.Header().Get("Content-Encoding"); got != tc.encoding {
-			t.Fatalf("after reload Content-Encoding = %q, want %q", got, tc.encoding)
-		}
-		if got := string(compressionTestBody(t, tc.encoding, response.Body.Bytes())); got != body {
-			t.Fatal("body differs after config reload")
-		}
-	}
-}
-
 func TestWebsocketCompressionServerHotReload(t *testing.T) {
 	cfg := &config.Config{SDKConfig: config.SDKConfig{APIKeys: []string{"test-key"}}}
 	server := newTestServerWithConfig(t, cfg)

@@ -95,11 +95,9 @@ func relayPaths() paths {
 // legacy spellings are accepted.
 type relayConfig struct {
 	Server struct {
-		Host string `yaml:"host"`
-		Port int    `yaml:"port"`
+		Port int `yaml:"port"`
 	} `yaml:"server"`
-	Host   string `yaml:"host"`
-	Port   int    `yaml:"port"`
+	Port   int `yaml:"port"`
 	Access struct {
 		APIKeys []string `yaml:"api-keys"`
 	} `yaml:"access"`
@@ -131,13 +129,6 @@ func (c *relayConfig) port() int {
 		return c.Port
 	}
 	return defaultPort
-}
-
-func (c *relayConfig) host() string {
-	if c.Server.Host != "" {
-		return c.Server.Host
-	}
-	return c.Host
 }
 
 func (c *relayConfig) clientKey() string {

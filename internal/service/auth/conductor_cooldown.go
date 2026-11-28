@@ -1969,12 +1969,6 @@ func resultErrorFromError(err error) *Error {
 		// Prefer true request-scoped faults (including Claude OAuth cancellation)
 		// over the broader connection-lifecycle classification.
 		resultErr.Code = requestScopedErrorCode
-	case isConfiguredTLSHandshakeTimeoutError(err):
-		// An internal TLS establishment deadline is a transient transport
-		// failure, not a caller-owned context lifecycle event.
-		if resultErr.Code == "" || resultErr.Code == transientTransportErrorCode {
-			resultErr.Code = transientTransportErrorCode
-		}
 	case isConnectionLifecycleError(err):
 		// Preserve lifecycle classification for MarkResult without making the error
 		// request-scoped (which would also stop credential fallback).
@@ -2015,9 +2009,6 @@ func isConnectionLifecycleError(err error) bool {
 	}
 	// Credential/auth/quota statuses must never be reclassified from response text.
 	if statusCodeFromError(err) != 0 {
-		return false
-	}
-	if isConfiguredTLSHandshakeTimeoutError(err) {
 		return false
 	}
 	// Client abort and request-scoped timeouts are not credential faults.
@@ -2073,18 +2064,6 @@ func isHTTP2ClosedConnectionMessage(lower string) bool {
 		strings.Contains(lower, "http2: client conn is closed")
 }
 
-// isConfiguredTLSHandshakeTimeoutError identifies the typed internal
-// establishment deadline produced by the configured TLS handshake bound.
-// Delegating to the shared executor predicate ensures classification is
-// based on error identity rather than message text and that any
-// caller-owned context error outside a configured-timeout subtree wins.
-func isConfiguredTLSHandshakeTimeoutError(err error) bool {
-	if err == nil || statusCodeFromError(err) != 0 {
-		return false
-	}
-	return coreexecutor.IsConfiguredTLSHandshakeTimeoutError(err)
-}
-
 // isTransientTransportError reports pre-HTTP dial/TLS/DNS/reset failures that
 // should retry under request-retry without cooling the selected credential.
 func isTransientTransportError(err error) bool {
@@ -2094,9 +2073,6 @@ func isTransientTransportError(err error) bool {
 	// HTTP-status failures stay on the credential/status retry path.
 	if statusCodeFromError(err) != 0 {
 		return false
-	}
-	if isConfiguredTLSHandshakeTimeoutError(err) {
-		return true
 	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return false

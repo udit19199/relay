@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/udit19199/relay/internal/config"
 )
 
 // benchSSEEvents returns Responses-style SSE deltas whose text mixes common words and random
@@ -37,7 +36,7 @@ func benchSSEEvents(n int) []string {
 
 func benchCompressionEngine(events []string, hold <-chan struct{}, started *sync.WaitGroup) *gin.Engine {
 	engine := gin.New()
-	engine.Use(responseCompressionMiddleware(&config.Config{}))
+	engine.Use(responseCompressionMiddleware())
 	engine.GET("/sse", func(c *gin.Context) {
 		c.Header("Content-Type", "text/event-stream")
 		for i, event := range events {
