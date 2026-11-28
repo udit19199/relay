@@ -60,9 +60,6 @@ type APIKeyClientResult struct {
 
 	// XAIKeyCount is the number of xAI API keys loaded
 	XAIKeyCount int
-
-	// OpenAICompatCount is the number of OpenAI compatibility API keys loaded
-	OpenAICompatCount int
 }
 
 // WatcherFactory creates a watcher for configuration and token changes.

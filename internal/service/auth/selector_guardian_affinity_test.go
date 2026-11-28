@@ -302,10 +302,6 @@ func TestSessionAffinityGuardianSchedulingProvider(t *testing.T) {
 		auth     Auth
 	}{
 		{name: "normalized_provider", provider: "codex", auth: Auth{Provider: " Codex "}},
-		{name: "compatible_attributes", provider: "openai-compatible-review", auth: Auth{
-			Provider: "openai-compatibility", Attributes: map[string]string{"compat_name": "Review", "provider_key": "review"},
-		}},
-		{name: "compatible_label", provider: "openai-compatible-review", auth: Auth{Provider: "openai-compatibility", Label: "Review"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			for _, route := range []struct {

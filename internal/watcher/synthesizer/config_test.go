@@ -400,204 +400,6 @@ func TestConfigSynthesizer_CodexKeys_AllowsEmptyAPIKeyWithBaseURL(t *testing.T) 
 	}
 }
 
-func TestConfigSynthesizer_OpenAICompat(t *testing.T) {
-	tests := []struct {
-		name    string
-		compat  []config.OpenAICompatibility
-		wantLen int
-	}{
-		{
-			name: "with APIKeyEntries",
-			compat: []config.OpenAICompatibility{
-				{
-					Name:           "CustomProvider",
-					BaseURL:        "https://custom.api.com",
-					DisableCooling: boolPointer(true),
-					APIKeyEntries: []config.OpenAICompatibilityAPIKey{
-						{APIKey: "key-1"},
-						{APIKey: "key-2"},
-					},
-				},
-			},
-			wantLen: 2,
-		},
-		{
-			name: "empty APIKeyEntries included (legacy)",
-			compat: []config.OpenAICompatibility{
-				{
-					Name:    "EmptyKeys",
-					BaseURL: "https://empty.api.com",
-					APIKeyEntries: []config.OpenAICompatibilityAPIKey{
-						{APIKey: ""},
-						{APIKey: "   "},
-					},
-				},
-			},
-			wantLen: 2,
-		},
-		{
-			name: "without APIKeyEntries (fallback)",
-			compat: []config.OpenAICompatibility{
-				{
-					Name:    "NoKeyProvider",
-					BaseURL: "https://no-key.api.com",
-				},
-			},
-			wantLen: 1,
-		},
-		{
-			name: "empty name defaults",
-			compat: []config.OpenAICompatibility{
-				{
-					Name:    "",
-					BaseURL: "https://default.api.com",
-				},
-			},
-			wantLen: 1,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			synth := NewConfigSynthesizer()
-			ctx := &SynthesisContext{
-				Config: &config.Config{
-					OpenAICompatibility: tt.compat,
-				},
-				Now:         time.Now(),
-				IDGenerator: NewStableIDGenerator(),
-			}
-
-			auths, err := synth.Synthesize(ctx)
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
-			if len(auths) != tt.wantLen {
-				t.Fatalf("expected %d auths, got %d", tt.wantLen, len(auths))
-			}
-			if tt.name == "with APIKeyEntries" {
-				for i := range auths {
-					if v, ok := auths[i].Metadata["disable_cooling"].(bool); !ok || !v {
-						t.Fatalf("expected auth[%d].disable_cooling=true, got %v", i, auths[i].Metadata["disable_cooling"])
-					}
-				}
-			}
-		})
-	}
-}
-
-func TestConfigSynthesizer_OpenAICompat_UsesNamespacedProviderKey(t *testing.T) {
-	synth := NewConfigSynthesizer()
-	ctx := &SynthesisContext{
-		Config: &config.Config{
-			OpenAICompatibility: []config.OpenAICompatibility{
-				{
-					Name:    "kimi",
-					BaseURL: "https://kimi-compatible.example.com/v1",
-					APIKeyEntries: []config.OpenAICompatibilityAPIKey{
-						{APIKey: "test-key"},
-					},
-				},
-			},
-		},
-		Now:         time.Now(),
-		IDGenerator: NewStableIDGenerator(),
-	}
-
-	auths, err := synth.Synthesize(ctx)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(auths) != 1 {
-		t.Fatalf("expected 1 auth, got %d", len(auths))
-	}
-	auth := auths[0]
-	if auth.Provider != "openai-compatible-kimi" {
-		t.Fatalf("provider = %q, want openai-compatible-kimi", auth.Provider)
-	}
-	if auth.Attributes["provider_key"] != "openai-compatible-kimi" {
-		t.Fatalf("provider_key = %q, want openai-compatible-kimi", auth.Attributes["provider_key"])
-	}
-	if auth.Attributes["compat_name"] != "kimi" {
-		t.Fatalf("compat_name = %q, want kimi", auth.Attributes["compat_name"])
-	}
-	if auth.Attributes["config_index"] != "0" {
-		t.Fatalf("config_index = %q, want 0", auth.Attributes["config_index"])
-	}
-}
-
-func TestConfigSynthesizer_OpenAICompat_WithModelsHash(t *testing.T) {
-	synth := NewConfigSynthesizer()
-	ctx := &SynthesisContext{
-		Config: &config.Config{
-			OpenAICompatibility: []config.OpenAICompatibility{
-				{
-					Name:    "TestProvider",
-					BaseURL: "https://test.api.com",
-					Models: []config.OpenAICompatibilityModel{
-						{Name: "model-a"},
-						{Name: "model-b"},
-					},
-					APIKeyEntries: []config.OpenAICompatibilityAPIKey{
-						{APIKey: "key-with-models"},
-					},
-				},
-			},
-		},
-		Now:         time.Now(),
-		IDGenerator: NewStableIDGenerator(),
-	}
-
-	auths, err := synth.Synthesize(ctx)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(auths) != 1 {
-		t.Fatalf("expected 1 auth, got %d", len(auths))
-	}
-	if _, ok := auths[0].Attributes["models_hash"]; !ok {
-		t.Error("expected models_hash in attributes")
-	}
-	if auths[0].Attributes["api_key"] != "key-with-models" {
-		t.Errorf("expected api_key key-with-models, got %s", auths[0].Attributes["api_key"])
-	}
-}
-
-func TestConfigSynthesizer_OpenAICompat_FallbackWithModels(t *testing.T) {
-	synth := NewConfigSynthesizer()
-	ctx := &SynthesisContext{
-		Config: &config.Config{
-			OpenAICompatibility: []config.OpenAICompatibility{
-				{
-					Name:    "NoKeyWithModels",
-					BaseURL: "https://nokey.api.com",
-					Models: []config.OpenAICompatibilityModel{
-						{Name: "model-x"},
-					},
-					Headers: map[string]string{"X-API": "header-value"},
-					// No APIKeyEntries - should use fallback path
-				},
-			},
-		},
-		Now:         time.Now(),
-		IDGenerator: NewStableIDGenerator(),
-	}
-
-	auths, err := synth.Synthesize(ctx)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(auths) != 1 {
-		t.Fatalf("expected 1 auth, got %d", len(auths))
-	}
-	if _, ok := auths[0].Attributes["models_hash"]; !ok {
-		t.Error("expected models_hash in fallback path")
-	}
-	if auths[0].Attributes["header:X-API"] != "header-value" {
-		t.Errorf("expected header:X-API=header-value, got %s", auths[0].Attributes["header:X-API"])
-	}
-}
-
 func TestConfigSynthesizer_IDStability(t *testing.T) {
 	cfg := &config.Config{
 		ClaudeKey: []config.ClaudeKey{
@@ -640,9 +442,6 @@ func TestConfigSynthesizer_AllProviders(t *testing.T) {
 			XAIKey: []config.XAIKey{
 				{APIKey: "xai-key"},
 			},
-			OpenAICompatibility: []config.OpenAICompatibility{
-				{Name: "compat", BaseURL: "https://compat.api"},
-			},
 		},
 		Now:         time.Now(),
 		IDGenerator: NewStableIDGenerator(),
@@ -652,8 +451,8 @@ func TestConfigSynthesizer_AllProviders(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if len(auths) != 4 {
-		t.Fatalf("expected 4 auths, got %d", len(auths))
+	if len(auths) != 3 {
+		t.Fatalf("expected 3 auths, got %d", len(auths))
 	}
 
 	providers := make(map[string]bool)
@@ -661,7 +460,7 @@ func TestConfigSynthesizer_AllProviders(t *testing.T) {
 		providers[a.Provider] = true
 	}
 
-	expected := []string{"claude", "codex", "xai", "openai-compatible-compat"}
+	expected := []string{"claude", "codex", "xai"}
 	for _, p := range expected {
 		if !providers[p] {
 			t.Errorf("expected provider %s not found", p)
@@ -684,16 +483,6 @@ func TestConfigSynthesizer_RequestRetry(t *testing.T) {
 			XAIKey: []config.XAIKey{
 				{APIKey: "xai-positive", RequestRetry: &positive},
 			},
-			OpenAICompatibility: []config.OpenAICompatibility{
-				{
-					Name:         "compat",
-					BaseURL:      "https://compat.api",
-					RequestRetry: &zero,
-					APIKeyEntries: []config.OpenAICompatibilityAPIKey{
-						{APIKey: "compat-key"},
-					},
-				},
-			},
 		},
 		Now:         time.Now(),
 		IDGenerator: NewStableIDGenerator(),
@@ -708,7 +497,6 @@ func TestConfigSynthesizer_RequestRetry(t *testing.T) {
 		"claude-positive": 2,
 		"codex-zero":      0,
 		"xai-positive":    2,
-		"compat-key":      0,
 	}
 	got := make(map[string]any, len(auths))
 	for _, auth := range auths {
@@ -754,16 +542,6 @@ func TestConfigSynthesizer_RequestScopedErrors(t *testing.T) {
 			},
 			XAIKey: []config.XAIKey{
 				{APIKey: "xai-key", BaseURL: "https://xai.api", RequestScopedErrors: rules},
-			},
-			OpenAICompatibility: []config.OpenAICompatibility{
-				{
-					Name:                "compat",
-					BaseURL:             "https://compat.api",
-					RequestScopedErrors: rules,
-					APIKeyEntries: []config.OpenAICompatibilityAPIKey{
-						{APIKey: "compat-key"},
-					},
-				},
 			},
 		},
 		Now:         time.Now(),
@@ -846,57 +624,6 @@ func TestConfigSynthesizer_ConnectionPoolOverride(t *testing.T) {
 	}
 }
 
-// TestConfigSynthesizer_OpenAICompatConnectionPoolMerge pins field-level inheritance
-// for OpenAI-compatible keys: a per-key block only replaces the fields it sets.
-func TestConfigSynthesizer_OpenAICompatConnectionPoolMerge(t *testing.T) {
-	groupEnabled := true
-	groupMax := 2
-	cfg := &config.Config{
-		OpenAICompatibility: []config.OpenAICompatibility{{
-			Name:    "compat",
-			BaseURL: "https://compat.example.com",
-			ConnectionPool: &config.ProxyConnectionPoolConfig{
-				Enabled:             &groupEnabled,
-				IdleConnTimeout:     "300s",
-				MaxIdleConnsPerHost: &groupMax,
-			},
-			APIKeyEntries: []config.OpenAICompatibilityAPIKey{
-				{APIKey: "inherits"},
-				{APIKey: "partial", ConnectionPool: &config.ProxyConnectionPoolConfig{IdleConnTimeout: "60s"}},
-			},
-		}},
-	}
-	auths, err := NewConfigSynthesizer().Synthesize(&SynthesisContext{
-		Config:      cfg,
-		Now:         time.Now(),
-		IDGenerator: NewStableIDGenerator(),
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	byKey := map[string]*coreauth.ProxyConnectionPoolOverride{}
-	for _, a := range auths {
-		byKey[a.Attributes["api_key"]] = a.ProxyConnectionPool
-	}
-	inherits := byKey["inherits"]
-	if inherits == nil || inherits.Enabled == nil || !*inherits.Enabled || inherits.IdleConnTimeout != "300s" {
-		t.Fatalf("key without an override must inherit the group block: %+v", inherits)
-	}
-	if inherits.MaxIdleConnsPerHost == nil || *inherits.MaxIdleConnsPerHost != 2 {
-		t.Fatalf("inheriting key lost max-idle: %+v", inherits)
-	}
-	partial := byKey["partial"]
-	if partial == nil || partial.Enabled == nil || !*partial.Enabled {
-		t.Fatalf("partial override must keep the group's enabled value: %+v", partial)
-	}
-	if partial.IdleConnTimeout != "60s" {
-		t.Fatalf("partial override idle = %q, want 60s", partial.IdleConnTimeout)
-	}
-	if partial.MaxIdleConnsPerHost == nil || *partial.MaxIdleConnsPerHost != 2 {
-		t.Fatalf("partial override must inherit max-idle-conns-per-host: %+v", partial)
-	}
-}
-
 // TestConfigSynthesizer_EmptyConnectionPoolBlockOptsIn pins that writing the block
 // without fields requests the pool defaults. Dropping it during synthesis disabled
 // pooling for `connection-pool: {}` and for keys inheriting an empty group block.
@@ -925,10 +652,9 @@ func TestConfigSynthesizer_EmptyConnectionPoolBlockOptsIn(t *testing.T) {
 		t.Fatalf("empty block must leave enabled unset (defaults to on), got %v", *enabled)
 	}
 
-	// An OpenAI-compatible provider with no API keys still synthesizes one auth
-	// record (e.g. a local Ollama/vLLM daemon) and must inherit the group pool block.
-	keyless := &config.Config{OpenAICompatibility: []config.OpenAICompatibility{{
-		Name:           "local-ollama",
+	// A keyless claude entry with a base URL still synthesizes one auth record
+	// (e.g. a local daemon) and must inherit the pool block.
+	keyless := &config.Config{ClaudeKey: []config.ClaudeKey{{
 		BaseURL:        "http://127.0.0.1:11434/v1",
 		ConnectionPool: &config.ProxyConnectionPoolConfig{},
 	}}}
@@ -941,6 +667,6 @@ func TestConfigSynthesizer_EmptyConnectionPoolBlockOptsIn(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if len(keylessAuths) != 1 || keylessAuths[0].ProxyConnectionPool == nil {
-		t.Fatalf("keyless OpenAI-compatible entry lost its group connection-pool block: %+v", keylessAuths)
+		t.Fatalf("keyless claude entry lost its connection-pool block: %+v", keylessAuths)
 	}
 }

@@ -670,20 +670,9 @@ func proxyURLFromAPIKeyConfig(cfg *config.Config, auth *coreauth.Auth) string {
 	if cfg == nil || auth == nil {
 		return ""
 	}
-	authKind, authAccount := auth.AccountInfo()
+	authKind, _ := auth.AccountInfo()
 	if !strings.EqualFold(strings.TrimSpace(authKind), "api_key") {
 		return ""
-	}
-
-	attrs := auth.Attributes
-	compatName := ""
-	providerKey := ""
-	if len(attrs) > 0 {
-		compatName = strings.TrimSpace(attrs["compat_name"])
-		providerKey = strings.TrimSpace(attrs["provider_key"])
-	}
-	if compatName != "" || strings.EqualFold(strings.TrimSpace(auth.Provider), "openai-compatibility") {
-		return resolveOpenAICompatAPIKeyProxyURL(cfg, auth, strings.TrimSpace(authAccount), providerKey, compatName)
 	}
 
 	switch strings.ToLower(strings.TrimSpace(auth.Provider)) {
@@ -698,45 +687,6 @@ func proxyURLFromAPIKeyConfig(cfg *config.Config, auth *coreauth.Auth) string {
 	case "xai":
 		if entry := resolveAPIKeyConfig(cfg.XAIKey, auth); entry != nil {
 			return strings.TrimSpace(entry.ProxyURL)
-		}
-	}
-	return ""
-}
-
-func resolveOpenAICompatAPIKeyProxyURL(cfg *config.Config, auth *coreauth.Auth, apiKey, providerKey, compatName string) string {
-	if cfg == nil || auth == nil {
-		return ""
-	}
-	apiKey = strings.TrimSpace(apiKey)
-	if apiKey == "" {
-		return ""
-	}
-	candidates := make([]string, 0, 3)
-	if v := strings.TrimSpace(compatName); v != "" {
-		candidates = append(candidates, v)
-	}
-	if v := strings.TrimSpace(providerKey); v != "" {
-		candidates = append(candidates, v)
-	}
-	if v := strings.TrimSpace(auth.Provider); v != "" {
-		candidates = append(candidates, v)
-	}
-
-	for i := range cfg.OpenAICompatibility {
-		compat := &cfg.OpenAICompatibility[i]
-		if compat.Disabled {
-			continue
-		}
-		for _, candidate := range candidates {
-			if candidate != "" && strings.EqualFold(strings.TrimSpace(candidate), compat.Name) {
-				for j := range compat.APIKeyEntries {
-					entry := &compat.APIKeyEntries[j]
-					if strings.EqualFold(strings.TrimSpace(entry.APIKey), apiKey) {
-						return strings.TrimSpace(entry.ProxyURL)
-					}
-				}
-				return ""
-			}
 		}
 	}
 	return ""

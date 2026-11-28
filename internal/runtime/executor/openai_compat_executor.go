@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
 	"github.com/udit19199/relay/internal/config"
 	"github.com/udit19199/relay/internal/misc"
@@ -93,11 +92,10 @@ func (e *OpenAICompatExecutor) HttpRequest(ctx context.Context, auth *coreauth.A
 func (e *OpenAICompatExecutor) Execute(ctx context.Context, auth *coreauth.Auth, req coreexecutor.Request, opts coreexecutor.Options) (resp coreexecutor.Response, err error) {
 	ctx = helps.EnsureSessionContext(ctx, opts, req.Payload)
 	baseURL, apiKey := e.resolveCredentials(auth)
-	compat := e.resolveCompatConfig(auth, req)
-	return e.executeWithCredentials(ctx, auth, req, opts, baseURL, apiKey, compat)
+	return e.executeWithCredentials(ctx, auth, req, opts, baseURL, apiKey)
 }
 
-func (e *OpenAICompatExecutor) executeWithCredentials(ctx context.Context, auth *coreauth.Auth, req coreexecutor.Request, opts coreexecutor.Options, baseURL, apiKey string, compat *config.OpenAICompatibility) (resp coreexecutor.Response, err error) {
+func (e *OpenAICompatExecutor) executeWithCredentials(ctx context.Context, auth *coreauth.Auth, req coreexecutor.Request, opts coreexecutor.Options, baseURL, apiKey string) (resp coreexecutor.Response, err error) {
 	ctx = helps.EnsureSessionContext(ctx, opts, req.Payload)
 	if opts.SourceFormat == translatorreg.FormatOpenAIResponse {
 		if opts.Alt == "responses/compact" {
@@ -109,7 +107,7 @@ func (e *OpenAICompatExecutor) executeWithCredentials(ctx context.Context, auth 
 				return resp, statusErr{code: http.StatusBadRequest, msg: errExpand.Error()}
 			}
 			if helps.HasResponsesCompactionTriggerRequest(req, opts) {
-				return e.executeOpenAICompatResponsesCompaction(ctx, auth, req, opts, baseURL, apiKey, compat)
+				return e.executeOpenAICompatResponsesCompaction(ctx, auth, req, opts, baseURL, apiKey)
 			}
 		}
 	}
@@ -153,15 +151,8 @@ func (e *OpenAICompatExecutor) executeWithCredentials(ctx context.Context, auth 
 
 	requestedModel := helps.PayloadRequestedModel(opts, req.Model)
 	requestPath := helps.PayloadRequestPath(opts)
-	if helps.ShouldNormalizeOpenAIToolResultsForModel(compat, baseModel, requestedModel) {
-		helps.NormalizeOpenAIToolResultsTextOnlyDoc(doc)
-	}
 	if opts.Alt != "responses/compact" {
-		useMCT := helps.ShouldUseMaxCompletionTokensForModel(compat, baseModel, requestedModel)
-		helps.NormalizeOpenAIMaxTokensDoc(doc, useMCT)
-		if err = e.applyPromptCacheKeyWithCompatDoc(ctx, auth, compat, from, baseModel, req, opts, doc); err != nil {
-			return resp, err
-		}
+		helps.NormalizeOpenAIMaxTokensDoc(doc)
 	}
 	if opts.Alt == "responses/compact" {
 		_ = doc.Delete("stream")
@@ -248,18 +239,17 @@ func (e *OpenAICompatExecutor) executeWithCredentials(ctx context.Context, auth 
 func (e *OpenAICompatExecutor) ExecuteStream(ctx context.Context, auth *coreauth.Auth, req coreexecutor.Request, opts coreexecutor.Options) (_ *coreexecutor.StreamResult, err error) {
 	ctx = helps.EnsureSessionContext(ctx, opts, req.Payload)
 	baseURL, apiKey := e.resolveCredentials(auth)
-	compat := e.resolveCompatConfig(auth, req)
-	return e.executeStreamWithCredentials(ctx, auth, req, opts, baseURL, apiKey, compat)
+	return e.executeStreamWithCredentials(ctx, auth, req, opts, baseURL, apiKey)
 }
 
-func (e *OpenAICompatExecutor) executeStreamWithCredentials(ctx context.Context, auth *coreauth.Auth, req coreexecutor.Request, opts coreexecutor.Options, baseURL, apiKey string, compat *config.OpenAICompatibility) (_ *coreexecutor.StreamResult, err error) {
+func (e *OpenAICompatExecutor) executeStreamWithCredentials(ctx context.Context, auth *coreauth.Auth, req coreexecutor.Request, opts coreexecutor.Options, baseURL, apiKey string) (_ *coreexecutor.StreamResult, err error) {
 	ctx = helps.EnsureSessionContext(ctx, opts, req.Payload)
 	if opts.SourceFormat == translatorreg.FormatOpenAIResponse && opts.Alt != "responses/compact" {
 		if errExpand := helps.ExpandResponsesCompactionCapsules(&req, &opts, e.Identifier()); errExpand != nil {
 			return nil, statusErr{code: http.StatusBadRequest, msg: errExpand.Error()}
 		}
 		if helps.HasResponsesCompactionTriggerRequest(req, opts) {
-			return e.executeOpenAICompatResponsesCompactionStream(ctx, auth, req, opts, baseURL, apiKey, compat)
+			return e.executeOpenAICompatResponsesCompactionStream(ctx, auth, req, opts, baseURL, apiKey)
 		}
 	}
 
@@ -297,15 +287,8 @@ func (e *OpenAICompatExecutor) executeStreamWithCredentials(ctx context.Context,
 
 	requestedModel := helps.PayloadRequestedModel(opts, req.Model)
 	requestPath := helps.PayloadRequestPath(opts)
-	if helps.ShouldNormalizeOpenAIToolResultsForModel(compat, baseModel, requestedModel) {
-		helps.NormalizeOpenAIToolResultsTextOnlyDoc(doc)
-	}
 	if opts.Alt != "responses/compact" {
-		useMCT := helps.ShouldUseMaxCompletionTokensForModel(compat, baseModel, requestedModel)
-		helps.NormalizeOpenAIMaxTokensDoc(doc, useMCT)
-		if err = e.applyPromptCacheKeyWithCompatDoc(ctx, auth, compat, from, baseModel, req, opts, doc); err != nil {
-			return nil, err
-		}
+		helps.NormalizeOpenAIMaxTokensDoc(doc)
 	}
 
 	// Request usage data in the final streaming chunk so that token statistics
@@ -574,7 +557,7 @@ func (e *OpenAICompatExecutor) executeStreamWithCredentials(ctx context.Context,
 	return &coreexecutor.StreamResult{Headers: httpResp.Header.Clone(), Chunks: out}, nil
 }
 
-func (e *OpenAICompatExecutor) executeOpenAICompatResponsesCompaction(ctx context.Context, auth *coreauth.Auth, req coreexecutor.Request, opts coreexecutor.Options, baseURL, apiKey string, compat *config.OpenAICompatibility) (coreexecutor.Response, error) {
+func (e *OpenAICompatExecutor) executeOpenAICompatResponsesCompaction(ctx context.Context, auth *coreauth.Auth, req coreexecutor.Request, opts coreexecutor.Options, baseURL, apiKey string) (coreexecutor.Response, error) {
 	var resp coreexecutor.Response
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 	summaryPayload := helps.PrepareResponsesCompactionSummaryPayload(helps.ResponsesCompactionSourcePayload(req, opts), baseModel)
@@ -587,7 +570,7 @@ func (e *OpenAICompatExecutor) executeOpenAICompatResponsesCompaction(ctx contex
 	summaryOpts.SourceFormat = translatorreg.FormatOpenAIResponse
 	summaryOpts.ResponseFormat = translatorreg.FormatOpenAIResponse
 
-	summaryResp, errSummary := e.executeWithCredentials(ctx, auth, summaryReq, summaryOpts, baseURL, apiKey, compat)
+	summaryResp, errSummary := e.executeWithCredentials(ctx, auth, summaryReq, summaryOpts, baseURL, apiKey)
 	if errSummary != nil {
 		return resp, errSummary
 	}
@@ -601,9 +584,9 @@ func (e *OpenAICompatExecutor) executeOpenAICompatResponsesCompaction(ctx contex
 	}, nil
 }
 
-func (e *OpenAICompatExecutor) executeOpenAICompatResponsesCompactionStream(ctx context.Context, auth *coreauth.Auth, req coreexecutor.Request, opts coreexecutor.Options, baseURL, apiKey string, compat *config.OpenAICompatibility) (*coreexecutor.StreamResult, error) {
+func (e *OpenAICompatExecutor) executeOpenAICompatResponsesCompactionStream(ctx context.Context, auth *coreauth.Auth, req coreexecutor.Request, opts coreexecutor.Options, baseURL, apiKey string) (*coreexecutor.StreamResult, error) {
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
-	summaryResp, errSummary := e.executeOpenAICompatResponsesCompaction(ctx, auth, req, opts, baseURL, apiKey, compat)
+	summaryResp, errSummary := e.executeOpenAICompatResponsesCompaction(ctx, auth, req, opts, baseURL, apiKey)
 	if errSummary != nil {
 		return nil, errSummary
 	}
@@ -702,72 +685,6 @@ func openAICompatAuthHasRefreshToken(auth *coreauth.Auth) bool {
 	return false
 }
 
-func (e *OpenAICompatExecutor) applyPromptCacheKey(ctx context.Context, auth *coreauth.Auth, from translatorreg.Format, baseModel string, req coreexecutor.Request, opts coreexecutor.Options, translated []byte) ([]byte, error) {
-	return e.applyPromptCacheKeyWithCompat(ctx, auth, e.resolveCompatConfig(auth, req), from, baseModel, req, opts, translated)
-}
-
-func (e *OpenAICompatExecutor) applyPromptCacheKeyWithCompat(ctx context.Context, auth *coreauth.Auth, compat *config.OpenAICompatibility, from translatorreg.Format, baseModel string, req coreexecutor.Request, opts coreexecutor.Options, translated []byte) ([]byte, error) {
-	if compat == nil || !compat.SupportPromptCacheKey {
-		return translated, nil
-	}
-	doc := ojson.NewDoc(translated)
-	if errCacheKey := e.applyPromptCacheKeyWithCompatDoc(ctx, auth, compat, from, baseModel, req, opts, doc); errCacheKey != nil {
-		return translated, errCacheKey
-	}
-	return doc.Bytes(), nil
-}
-
-func (e *OpenAICompatExecutor) applyPromptCacheKeyWithCompatDoc(ctx context.Context, auth *coreauth.Auth, compat *config.OpenAICompatibility, from translatorreg.Format, baseModel string, req coreexecutor.Request, opts coreexecutor.Options, doc *ojson.Doc) error {
-	if doc == nil || compat == nil || !compat.SupportPromptCacheKey {
-		return nil
-	}
-
-	for _, payload := range [][]byte{req.Payload, opts.OriginalRequest} {
-		if promptCacheKey := strings.TrimSpace(ojson.GetBytesNoCopy(payload, "prompt_cache_key").String()); promptCacheKey != "" {
-			helps.SetStringIfDifferentDoc(doc, "prompt_cache_key", promptCacheKey)
-			return nil
-		}
-	}
-	if promptCacheKey := strings.TrimSpace(doc.Get("prompt_cache_key").String()); promptCacheKey != "" {
-		helps.SetStringIfDifferentDoc(doc, "prompt_cache_key", promptCacheKey)
-		return nil
-	}
-
-	modelName := strings.TrimSpace(doc.Get("model").String())
-	if modelName == "" {
-		modelName = baseModel
-	}
-	if sourceFormatEqual(from, translatorreg.FormatClaude) {
-		cached, ok, errCache := helps.ClaudeCodePromptCache(ctx, modelName, req.Payload, opts.Headers)
-		if errCache != nil {
-			return errCache
-		}
-		if ok {
-			helps.SetStringIfDifferentDoc(doc, "prompt_cache_key", cached.ID)
-			return nil
-		}
-	}
-
-	sessionID := helps.ProviderSessionUUID(e.provider, opts.Metadata, req.Metadata)
-	if sessionID == "" {
-		return nil
-	}
-	provider := strings.TrimSpace(e.provider)
-	if provider == "" {
-		provider = strings.TrimSpace(compat.Name)
-	}
-	identity := strings.Join([]string{
-		"cli-proxy-api:openai-compat:prompt-cache",
-		strings.ToLower(provider),
-		strings.ToLower(modelName),
-		strings.ToLower(strings.TrimSpace(from.String())),
-		sessionID,
-	}, "\x00")
-	promptCacheKey := uuid.NewSHA1(uuid.NameSpaceOID, []byte(identity)).String()
-	helps.SetStringIfDifferentDoc(doc, "prompt_cache_key", promptCacheKey)
-	return nil
-}
-
 func (e *OpenAICompatExecutor) resolveCredentials(auth *coreauth.Auth) (baseURL, apiKey string) {
 	if auth == nil {
 		return "", ""
@@ -777,47 +694,6 @@ func (e *OpenAICompatExecutor) resolveCredentials(auth *coreauth.Auth) (baseURL,
 		apiKey = strings.TrimSpace(auth.Attributes["api_key"])
 	}
 	return
-}
-
-func (e *OpenAICompatExecutor) resolveCompatConfig(auth *coreauth.Auth, req coreexecutor.Request) *config.OpenAICompatibility {
-	if auth == nil || e.cfg == nil {
-		return nil
-	}
-	if auth.AuthSourceKind() == coreauth.AuthSourceConfig && auth.Attributes != nil {
-		if rawIndex := strings.TrimSpace(auth.Attributes["config_index"]); rawIndex != "" {
-			configIndex, errIndex := strconv.Atoi(rawIndex)
-			if errIndex == nil && configIndex >= 0 && configIndex < len(e.cfg.OpenAICompatibility) {
-				compat := &e.cfg.OpenAICompatibility[configIndex]
-				if !compat.Disabled {
-					return compat
-				}
-			}
-		}
-	}
-	candidates := make([]string, 0, 3)
-	if auth.Attributes != nil {
-		if v := strings.TrimSpace(auth.Attributes["compat_name"]); v != "" {
-			candidates = append(candidates, v)
-		}
-		if v := strings.TrimSpace(auth.Attributes["provider_key"]); v != "" {
-			candidates = append(candidates, v)
-		}
-	}
-	if v := strings.TrimSpace(auth.Provider); v != "" {
-		candidates = append(candidates, v)
-	}
-	for i := range e.cfg.OpenAICompatibility {
-		compat := &e.cfg.OpenAICompatibility[i]
-		if compat.Disabled {
-			continue
-		}
-		for _, candidate := range candidates {
-			if candidate != "" && strings.EqualFold(strings.TrimSpace(candidate), compat.Name) {
-				return compat
-			}
-		}
-	}
-	return nil
 }
 
 func openAICompatErrorEvent(eventName string) bool {

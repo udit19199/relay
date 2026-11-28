@@ -112,25 +112,6 @@ func extractRequestScopedErrorRules(auth *Auth, cfg *internalconfig.Config) []in
 		}
 	}
 
-	providerKey := ""
-	compatName := ""
-	if auth.Attributes != nil {
-		providerKey = auth.Attributes["provider_key"]
-		compatName = auth.Attributes["compat_name"]
-	}
-	if compatName == "" {
-		if strings.HasPrefix(provider, "openai-compatible-") {
-			compatName = strings.TrimPrefix(provider, "openai-compatible-")
-		} else if strings.HasPrefix(provider, "openai-compatibility:") {
-			compatName = strings.TrimPrefix(provider, "openai-compatibility:")
-		}
-	}
-	if compatName != "" || providerKey != "" || provider == "openai-compatibility" || strings.HasPrefix(provider, "openai-compatibility:") || strings.HasPrefix(provider, "openai-compatible") {
-		if entry := resolveOpenAICompatConfigForAuth(cfg, auth, providerKey, compatName); entry != nil {
-			return entry.RequestScopedErrors
-		}
-	}
-
 	switch provider {
 	case "claude":
 		if index >= 0 && index < len(cfg.ClaudeKey) {

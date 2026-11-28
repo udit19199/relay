@@ -413,15 +413,6 @@ func setupAPIKeyForceMappingManager(t *testing.T, provider, upstreamModel, alias
 				ForceMapping: true,
 			}},
 		}}
-	case "openai-compatibility":
-		cfg.OpenAICompatibility = []internalconfig.OpenAICompatibility{{
-			Name: provider,
-			Models: []internalconfig.OpenAICompatibilityModel{{
-				Name:         upstreamModel,
-				Alias:        aliasModel,
-				ForceMapping: true,
-			}},
-		}}
 	default:
 		t.Fatalf("unsupported provider %q", provider)
 	}
@@ -431,10 +422,6 @@ func setupAPIKeyForceMappingManager(t *testing.T, provider, upstreamModel, alias
 		ID:         provider + "-api-key-force-mapping-auth",
 		Provider:   provider,
 		Attributes: map[string]string{"api_key": apiKey},
-	}
-	if provider == "openai-compatibility" {
-		auth.Attributes["compat_name"] = provider
-		auth.Attributes["provider_key"] = provider
 	}
 	if _, errRegister := manager.Register(context.Background(), auth); errRegister != nil {
 		t.Fatalf("register auth: %v", errRegister)
@@ -459,7 +446,6 @@ func TestManagerExecute_APIKeyAliasForceMappingRewritesResponse(t *testing.T) {
 		{provider: "claude", upstreamModel: "glm-5.2", aliasModel: "claude-sonnet-latest"},
 		{provider: "codex", upstreamModel: "gpt-5.5", aliasModel: "claude-sonnet-4-5"},
 		{provider: "xai", upstreamModel: "grok-4.5", aliasModel: "grok-latest"},
-		{provider: "openai-compatibility", upstreamModel: "deepseek-v3.1", aliasModel: "claude-opus-4.66"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.provider, func(t *testing.T) {
@@ -489,7 +475,6 @@ func TestManagerExecuteStream_APIKeyAliasForceMappingRewritesResponse(t *testing
 		{provider: "claude", upstreamModel: "glm-5.2", aliasModel: "claude-sonnet-latest"},
 		{provider: "codex", upstreamModel: "gpt-5.5", aliasModel: "claude-sonnet-4-5"},
 		{provider: "xai", upstreamModel: "grok-4.5", aliasModel: "grok-latest"},
-		{provider: "openai-compatibility", upstreamModel: "deepseek-v3.1", aliasModel: "claude-opus-4.66"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.provider, func(t *testing.T) {

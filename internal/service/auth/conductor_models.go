@@ -12,7 +12,6 @@ import (
 	"github.com/udit19199/relay/internal/registry"
 	coreexecutor "github.com/udit19199/relay/internal/service/executor"
 	"github.com/udit19199/relay/internal/thinking"
-	"github.com/udit19199/relay/internal/util"
 )
 
 func (m *Manager) lookupAPIKeyUpstreamModel(authID, requestedModel string) string {
@@ -48,112 +47,6 @@ func lookupAPIKeyUpstreamModel(routing *apiKeyModelRoutingSnapshot, authID, requ
 	return ""
 }
 
-func isConfiguredOpenAICompatAuth(auth *Auth) bool {
-	if !isConfiguredModelRoutingAuth(auth) {
-		return false
-	}
-	if authProviderIs(auth, "openai-compatibility") {
-		return true
-	}
-	if auth.Attributes == nil {
-		return false
-	}
-	return strings.TrimSpace(auth.Attributes["compat_name"]) != ""
-}
-
-func openAICompatAttrs(auth *Auth) (providerKey, compatName string) {
-	if auth == nil {
-		return "", ""
-	}
-	return strings.TrimSpace(auth.Attributes["provider_key"]), strings.TrimSpace(auth.Attributes["compat_name"])
-}
-
-func openAICompatProviderKey(auth *Auth) string {
-	if auth == nil {
-		return ""
-	}
-	if auth.Attributes != nil {
-		if providerKey := strings.TrimSpace(auth.Attributes["provider_key"]); providerKey != "" {
-			return util.OpenAICompatibleProviderKey(providerKey)
-		}
-		if compatName := strings.TrimSpace(auth.Attributes["compat_name"]); compatName != "" {
-			return util.OpenAICompatibleProviderKey(compatName)
-		}
-	}
-	return util.OpenAICompatibleProviderKey(auth.Provider)
-}
-
-func openAICompatModelPoolKey(auth *Auth, requestedModel string) string {
-	base := strings.TrimSpace(thinking.ParseSuffix(requestedModel).ModelName)
-	if base == "" {
-		base = strings.TrimSpace(requestedModel)
-	}
-	return strings.ToLower(strings.TrimSpace(auth.ID)) + "|" + openAICompatProviderKey(auth) + "|" + strings.ToLower(base)
-}
-
-func (m *Manager) nextModelPoolOffset(key string, size int) int {
-	if m == nil || size <= 1 {
-		return 0
-	}
-	key = strings.TrimSpace(key)
-	if key == "" {
-		return 0
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.modelPoolOffsets == nil {
-		m.modelPoolOffsets = make(map[string]int)
-	}
-	offset := m.modelPoolOffsets[key]
-	if offset >= 2_147_483_640 {
-		offset = 0
-	}
-	m.modelPoolOffsets[key] = offset + 1
-	if size <= 0 {
-		return 0
-	}
-	return offset % size
-}
-
-func rotateStrings(values []string, offset int) []string {
-	if len(values) <= 1 {
-		return values
-	}
-	if offset <= 0 {
-		out := make([]string, len(values))
-		copy(out, values)
-		return out
-	}
-	offset = offset % len(values)
-	out := make([]string, 0, len(values))
-	out = append(out, values[offset:]...)
-	out = append(out, values[:offset]...)
-	return out
-}
-
-func (m *Manager) resolveOpenAICompatUpstreamModelPool(auth *Auth, requestedModel string) []string {
-	return resolveOpenAICompatUpstreamModelPool(m.loadAPIKeyModelRouting().config, auth, requestedModel)
-}
-
-func resolveOpenAICompatUpstreamModelPool(cfg *internalconfig.Config, auth *Auth, requestedModel string) []string {
-	if !isConfiguredOpenAICompatAuth(auth) {
-		return nil
-	}
-	requestedModel = strings.TrimSpace(requestedModel)
-	if requestedModel == "" {
-		return nil
-	}
-	if cfg == nil {
-		cfg = &internalconfig.Config{}
-	}
-	providerKey, compatName := openAICompatAttrs(auth)
-	entry := resolveOpenAICompatConfigForAuth(cfg, auth, providerKey, compatName)
-	if entry == nil {
-		return nil
-	}
-	return resolveModelAliasPoolFromConfigModels(requestedModel, asModelAliasEntries(entry.Models))
-}
-
 func preserveRequestedModelSuffix(requestedModel, resolved string) string {
 	return preserveResolvedModelSuffix(resolved, thinking.ParseSuffix(requestedModel))
 }
@@ -161,13 +54,6 @@ func preserveRequestedModelSuffix(requestedModel, resolved string) string {
 func (m *Manager) executionModelCandidates(auth *Auth, routeModel string) []string {
 	requestedModel := rewriteModelForAuth(routeModel, auth)
 	requestedModel = m.applyOAuthModelAlias(auth, requestedModel)
-	if pool := m.resolveOpenAICompatUpstreamModelPool(auth, requestedModel); len(pool) > 0 {
-		if len(pool) == 1 {
-			return pool
-		}
-		offset := m.nextModelPoolOffset(openAICompatModelPoolKey(auth, requestedModel), len(pool))
-		return rotateStrings(pool, offset)
-	}
 	resolved := m.applyAPIKeyModelAlias(auth, requestedModel)
 	if strings.TrimSpace(resolved) == "" {
 		resolved = requestedModel
@@ -320,14 +206,7 @@ func (m *Manager) executionModelCandidatesWithAlias(auth *Auth, routeModel strin
 
 	var candidates []string
 	if len(candidates) == 0 {
-		if pool := resolveOpenAICompatUpstreamModelPool(routing.config, auth, upstreamModel); len(pool) > 0 {
-			if len(pool) == 1 {
-				candidates = pool
-			} else {
-				offset := m.nextModelPoolOffset(openAICompatModelPoolKey(auth, upstreamModel), len(pool))
-				candidates = rotateStrings(pool, offset)
-			}
-		} else {
+		{
 			resolved := m.applyAPIKeyModelAliasWithRouting(routing, auth, upstreamModel)
 			if strings.TrimSpace(resolved) == "" {
 				resolved = upstreamModel
@@ -404,12 +283,6 @@ func configuredModelAliasEntries(cfg *internalconfig.Config, auth *Auth) []model
 			models = asModelAliasEntries(entry.Models)
 		}
 	default:
-		providerKey, compatName := openAICompatAttrs(auth)
-		if compatName != "" || authProviderIs(auth, "openai-compatibility") {
-			if entry := resolveOpenAICompatConfigForAuth(cfg, auth, providerKey, compatName); entry != nil {
-				models = asModelAliasEntries(entry.Models)
-			}
-		}
 	}
 	return models
 }
@@ -538,12 +411,6 @@ func (m *Manager) rebuildAPIKeyModelAliasLocked(cfg *internalconfig.Config) {
 				compileAPIKeyModelAliasForModels(byAlias, entry.Models)
 			}
 		default:
-			providerKey, compatName := openAICompatAttrs(auth)
-			if compatName != "" || authProviderIs(auth, "openai-compatibility") {
-				if entry := resolveOpenAICompatConfigForAuth(cfg, auth, providerKey, compatName); entry != nil {
-					compileAPIKeyModelAliasForModels(byAlias, entry.Models)
-				}
-			}
 		}
 
 		if len(byAlias) > 0 {
@@ -645,8 +512,6 @@ func (m *Manager) applyAPIKeyModelAliasWithRouting(routing *apiKeyModelRoutingSn
 		upstreamModel = resolveUpstreamModelForCodexAPIKey(cfg, auth, requestedModel)
 	case "xai":
 		upstreamModel = resolveUpstreamModelForXAIAPIKey(cfg, auth, requestedModel)
-	default:
-		upstreamModel = resolveUpstreamModelForOpenAICompatAPIKey(cfg, auth, requestedModel)
 	}
 
 	// Return upstream model if found, otherwise return requested model.
@@ -754,63 +619,7 @@ func resolveUpstreamModelForXAIAPIKey(cfg *internalconfig.Config, auth *Auth, re
 	return resolveModelAliasFromConfigModels(requestedModel, asModelAliasEntries(entry.Models))
 }
 
-func resolveUpstreamModelForOpenAICompatAPIKey(cfg *internalconfig.Config, auth *Auth, requestedModel string) string {
-	providerKey, compatName := openAICompatAttrs(auth)
-	if compatName == "" && !authProviderIs(auth, "openai-compatibility") {
-		return ""
-	}
-	entry := resolveOpenAICompatConfigForAuth(cfg, auth, providerKey, compatName)
-	if entry == nil {
-		return ""
-	}
-	return resolveModelAliasFromConfigModels(requestedModel, asModelAliasEntries(entry.Models))
-}
-
 type apiKeyModelAliasTable map[string]map[string]string
-
-func resolveOpenAICompatConfigForAuth(cfg *internalconfig.Config, auth *Auth, providerKey, compatName string) *internalconfig.OpenAICompatibility {
-	if cfg == nil {
-		return nil
-	}
-	if auth != nil && auth.AuthSourceKind() == AuthSourceConfig && auth.Attributes != nil {
-		if index, errIndex := strconv.Atoi(strings.TrimSpace(auth.Attributes[AttributeConfigIndex])); errIndex == nil && index >= 0 && index < len(cfg.OpenAICompatibility) && !cfg.OpenAICompatibility[index].Disabled {
-			return &cfg.OpenAICompatibility[index]
-		}
-	}
-	authProvider := ""
-	if auth != nil {
-		authProvider = auth.Provider
-	}
-	return resolveOpenAICompatConfig(cfg, providerKey, compatName, authProvider)
-}
-
-func resolveOpenAICompatConfig(cfg *internalconfig.Config, providerKey, compatName, authProvider string) *internalconfig.OpenAICompatibility {
-	if cfg == nil {
-		return nil
-	}
-	candidates := make([]string, 0, 3)
-	if v := strings.TrimSpace(compatName); v != "" {
-		candidates = append(candidates, v)
-	}
-	if v := strings.TrimSpace(providerKey); v != "" {
-		candidates = append(candidates, v)
-	}
-	if v := strings.TrimSpace(authProvider); v != "" {
-		candidates = append(candidates, v)
-	}
-	for i := range cfg.OpenAICompatibility {
-		compat := &cfg.OpenAICompatibility[i]
-		if compat.Disabled {
-			continue
-		}
-		for _, candidate := range candidates {
-			if candidate != "" && strings.EqualFold(strings.TrimSpace(candidate), compat.Name) {
-				return compat
-			}
-		}
-	}
-	return nil
-}
 
 func asModelAliasEntries[T interface {
 	GetName() string

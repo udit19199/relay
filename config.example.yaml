@@ -665,58 +665,6 @@ upstream:
 #       keys:
 #         - api-key: "xai-..."
 ##           websockets: true # optional: use the xAI upstream websocket transport for downstream websocket requests
-#
-#   # OpenAI compatibility providers
-#
-#   openai-compatibility:
-#     - name: "openrouter" # The name of the provider; it will be used in the user agent and other places.
-#       disabled: false # optional: set to true to disable this provider without removing it
-#       base-url: "https://openrouter.ai/api/v1" # The base URL of the provider.
-#       support-prompt-cache-key: false # optional: derive prompt_cache_key for requests from all input protocols
-#       disable-cooling: false # optional provider override: true disables cooling, false enables it; omit to inherit global
-#       request-retry: 3 # optional per-provider override; 0 disables additional rounds; omit or set < 0 to inherit global
-#       request-scoped-errors: # optional: custom rules to classify upstream errors by status and body patterns
-#         - status: 400
-#           match:
-#             - "maximum_context_length"
-#             - "context_length_exceeded"
-#           match-regexr:
-#             - "maximum_context_length$"
-#             - "^context_length_exceeded"
-#           action: "stop" # "stop", "stop-and-cooldown", "continue", "continue-and-cooldown"
-#       headers:
-#         X-Custom-Header: "custom-value"
-#         # Values starting with "$" dynamically copy the header value from downstream client requests.
-#         # If the client did not send the specified header, the header is omitted.
-#         # X-Claude-Code-Session-Id: "$ABC" # copies client's "ABC" header
-#       keys:
-#         - api-key: "sk-or-v1-...b780"
-##           proxy-url: "socks5://proxy.example.com:1080" # optional: per-key proxy override
-#           # proxy-url: "direct" # optional: explicit direct connect for this credential
-#           # connection-pool: # optional: per-key override of the group pool block
-#           #   enabled: true
-#         - api-key: "sk-or-v1-...b781" # without proxy-url
-#       models: # The models supported by the provider.
-#         - name: "openai/gpt-5"            # The actual model name.
-#           alias: "gpt-5"                 # The alias used in the API.
-#           display-name: "GPT-5"          # optional catalog display name
-#           max-context-length: 1048576    # optional: override Codex client context window metadata
-#           input-modalities: [text, image] # optional: declare /v1/chat/completions and /v1/responses multimodal input for Codex clients. Use [text] for upstreams that reject multimodal tool result content.
-#           output-modalities: [text]       # optional: declare output modalities when known
-#           is-compat: false                # optional: preserve Claude thinking blocks for compatible upstreams
-#           use-max-completion-tokens: false # optional: default false (uses max_tokens); set true to use max_completion_tokens
-#           thinking:                      # optional: omit to default to levels ["low","medium","high"]. Exceeding levels (e.g. "max", "xhigh") are clamped to "high"; explicitly declare levels here if the upstream supports them
-#             levels: ["low", "medium", "high"]
-#         # You may repeat the same alias to build an internal model pool.
-#         # The client still sees only one alias in the model list.
-#         # Requests to that alias will round-robin across the upstream names below,
-#         # and if the chosen upstream fails before producing output, the request will
-#         # continue with the next upstream model in the same alias pool.
-#         - name: "deepseek-v3.1"
-#           alias: "claude-opus-4.66"
-#         - name: "glm-5"
-#           alias: "claude-opus-4.66"
-
 # END API KEY EXAMPLES
 
 # OAuth/file-backed credentials. Token material stays in the credential store.

@@ -44,16 +44,6 @@ func TestBuildConfigModelsPropagatesMaxContextLength(t *testing.T) {
 				})[0]
 			},
 		},
-		{
-			name: "openai compatibility",
-			got: func() *ModelInfo {
-				return buildOpenAICompatibilityConfigModels(&config.OpenAICompatibility{
-					Models: []config.OpenAICompatibilityModel{{
-						Name: "compat-upstream", Alias: "compat-alias", MaxContextLength: want,
-					}},
-				})[0]
-			},
-		},
 	}
 
 	for _, testCase := range tests {

@@ -67,7 +67,6 @@ var v8SharedStructPaths = []configPath{
 var v8KeyFamilies = []configPath{
 	{"codex-api-key", "codex"},
 	{"claude-api-key", "claude"}, {"xai-api-key", "xai"},
-	{"openai-compatibility", "openai-compatibility"},
 }
 
 func buildV8Paths() []configPath {
@@ -391,20 +390,6 @@ func expandV8Groups(groups *yaml.Node, provider string) (*yaml.Node, error) {
 		if keys == nil || keys.Kind != yaml.SequenceNode {
 			return nil, fmt.Errorf("api-keys.%s[%d].keys must be a list", provider, index)
 		}
-		if provider == "openai-compatibility" {
-			item := deepCopyNode(group)
-			deleteYAMLPath(item, "keys")
-			deleteYAMLPath(item, "auth_index")
-			deleteYAMLPath(item, "auth-index")
-			cleanKeys := deepCopyNode(keys)
-			for _, k := range cleanKeys.Content {
-				deleteYAMLPath(k, "auth_index")
-				deleteYAMLPath(k, "auth-index")
-			}
-			setYAMLPath(item, "api-key-entries", cleanKeys)
-			out.Content = append(out.Content, item)
-			continue
-		}
 		for i := 0; i < len(group.Content); i += 2 {
 			field := group.Content[i].Value
 			if field != "name" && field != "base-url" && field != "keys" && !sharedKeyFields[field] {
@@ -470,27 +455,17 @@ func mergeConnectionPoolNode(base, override *yaml.Node) *yaml.Node {
 func groupLegacyKeys(keys *yaml.Node, provider string) *yaml.Node {
 	out := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
 	for index, entry := range keys.Content {
-		group := deepCopyNode(entry)
-		if provider == "openai-compatibility" {
-			entries := yamlPath(group, "api-key-entries")
-			if entries == nil {
-				entries = &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+		group := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		setYAMLPath(group, "name", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: fmt.Sprintf("%s-%d", provider, index+1)})
+		key := deepCopyNode(entry)
+		for i := 0; i < len(entry.Content); i += 2 {
+			field := entry.Content[i].Value
+			if field == "base-url" || sharedKeyFields[field] {
+				setYAMLPath(group, field, entry.Content[i+1])
+				deleteYAMLPath(key, field)
 			}
-			setYAMLPath(group, "keys", entries)
-			deleteYAMLPath(group, "api-key-entries")
-		} else {
-			group = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
-			setYAMLPath(group, "name", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: fmt.Sprintf("%s-%d", provider, index+1)})
-			key := deepCopyNode(entry)
-			for i := 0; i < len(entry.Content); i += 2 {
-				field := entry.Content[i].Value
-				if field == "base-url" || sharedKeyFields[field] {
-					setYAMLPath(group, field, entry.Content[i+1])
-					deleteYAMLPath(key, field)
-				}
-			}
-			setYAMLPath(group, "keys", &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: []*yaml.Node{key}})
 		}
+		setYAMLPath(group, "keys", &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Content: []*yaml.Node{key}})
 		out.Content = append(out.Content, group)
 	}
 	return out

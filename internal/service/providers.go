@@ -29,7 +29,7 @@ func NewAPIKeyClientProvider() APIKeyClientProvider {
 type apiKeyClientProvider struct{}
 
 func (p *apiKeyClientProvider) Load(ctx context.Context, cfg *config.Config) (*APIKeyClientResult, error) {
-	claudeCount, codexCount, xaiCount, openAICompat := watcher.BuildAPIKeyClients(cfg)
+	claudeCount, codexCount, xaiCount := watcher.BuildAPIKeyClients(cfg)
 	if ctx != nil {
 		select {
 		case <-ctx.Done():
@@ -38,9 +38,8 @@ func (p *apiKeyClientProvider) Load(ctx context.Context, cfg *config.Config) (*A
 		}
 	}
 	return &APIKeyClientResult{
-		ClaudeKeyCount:    claudeCount,
-		CodexKeyCount:     codexCount,
-		XAIKeyCount:       xaiCount,
-		OpenAICompatCount: openAICompat,
+		ClaudeKeyCount: claudeCount,
+		CodexKeyCount:  codexCount,
+		XAIKeyCount:    xaiCount,
 	}, nil
 }

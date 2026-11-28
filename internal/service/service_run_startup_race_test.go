@@ -47,14 +47,11 @@ func TestServiceRun_WatcherReloadConcurrentWithStartupModelRegistration_Issue658
 		Host:      "127.0.0.1",
 		Port:      port,
 		AuthDir:   authDir,
-		OpenAICompatibility: []config.OpenAICompatibility{
+		ClaudeKey: []config.ClaudeKey{
 			{
-				Name:    "compat-startup",
-				BaseURL: "https://compat.example.com/v1",
-				APIKeyEntries: []config.OpenAICompatibilityAPIKey{
-					{APIKey: "sk-startup"},
-				},
-				Models: []config.OpenAICompatibilityModel{
+				APIKey:  "sk-startup",
+				BaseURL: "https://claude.example.com/v1",
+				Models: []config.ClaudeModel{
 					{Name: "model-initial", Alias: "alias-initial"},
 				},
 			},
@@ -66,14 +63,11 @@ func TestServiceRun_WatcherReloadConcurrentWithStartupModelRegistration_Issue658
 		Host:      "127.0.0.1",
 		Port:      port,
 		AuthDir:   authDir,
-		OpenAICompatibility: []config.OpenAICompatibility{
+		ClaudeKey: []config.ClaudeKey{
 			{
-				Name:    "compat-startup",
-				BaseURL: "https://compat.example.com/v1",
-				APIKeyEntries: []config.OpenAICompatibilityAPIKey{
-					{APIKey: "sk-startup"},
-				},
-				Models: []config.OpenAICompatibilityModel{
+				APIKey:  "sk-startup",
+				BaseURL: "https://claude.example.com/v1",
+				Models: []config.ClaudeModel{
 					{Name: "model-updated", Alias: "alias-updated"},
 				},
 			},
@@ -265,11 +259,11 @@ func TestServiceRun_WatcherReloadConcurrentWithStartupModelRegistration_Issue658
 			foundUpdatedCompat = true
 		}
 		if a != nil && reg.ClientSupportsModel(a.ID, "alias-initial") {
-			t.Fatalf("expected stale startup compat model alias-initial to not overwrite updatedCfg on %q", a.ID)
+			t.Fatalf("expected stale startup model alias-initial to not overwrite updatedCfg on %q", a.ID)
 		}
 	}
 	if !foundUpdatedCompat {
-		t.Fatal("expected registered openai-compatibility auth to support alias-updated from updatedCfg")
+		t.Fatal("expected registered api-key auth to support alias-updated from updatedCfg")
 	}
 
 	stopRun()
@@ -280,7 +274,7 @@ func TestRegisterModelsForAuthBatch_ConcurrentCommitConfigUpdateRace_Issue6583(t
 	manager := coreauth.NewManager(nil, &coreauth.RoundRobinSelector{}, nil)
 	manager.RegisterExecutor(mockBatchTestExecutor{provider: "codex"})
 	manager.RegisterExecutor(mockBatchTestExecutor{provider: "claude"})
-	manager.RegisterExecutor(mockBatchTestExecutor{provider: "compat-race"})
+	manager.RegisterExecutor(mockBatchTestExecutor{provider: "xai"})
 
 	makeCfg := func(aliasSuffix int) *config.Config {
 		return &config.Config{
@@ -306,15 +300,11 @@ func TestRegisterModelsForAuthBatch_ConcurrentCommitConfigUpdateRace_Issue6583(t
 					},
 				},
 			},
-			OpenAICompatibility: []config.OpenAICompatibility{
+			XAIKey: []config.XAIKey{
 				{
-					Name:    "compat-race",
-					BaseURL: "https://compat.example.com/v1",
-					APIKeyEntries: []config.OpenAICompatibilityAPIKey{
-						{APIKey: "sk-compat-race"},
-					},
-					Models: []config.OpenAICompatibilityModel{
-						{Name: "compat-model", Alias: fmt.Sprintf("compat-alias-%d", aliasSuffix)},
+					APIKey: "sk-xai-race",
+					Models: []config.XAIModel{
+						{Name: "xai-model", Alias: fmt.Sprintf("xai-alias-%d", aliasSuffix)},
 					},
 				},
 			},
@@ -328,7 +318,7 @@ func TestRegisterModelsForAuthBatch_ConcurrentCommitConfigUpdateRace_Issue6583(t
 
 	codexFirstID := "codex-first-pass-6583"
 	claudeID := "claude-apikey-6583"
-	compatID := "compat-apikey-6583"
+	xaiID := "xai-apikey-6583"
 	codexSecondID := "codex-second-pass-6583"
 
 	initialAuths := []*coreauth.Auth{
@@ -355,15 +345,14 @@ func TestRegisterModelsForAuthBatch_ConcurrentCommitConfigUpdateRace_Issue6583(t
 			},
 		},
 		{
-			ID:       compatID,
-			Provider: "compat-race",
+			ID:       xaiID,
+			Provider: "xai",
 			Prefix:   "cp",
 			Status:   coreauth.StatusActive,
 			Attributes: map[string]string{
 				"auth_kind":                   "apikey",
-				"compat_name":                 "compat-race",
-				"provider_key":                "compat-race",
-				coreauth.AttributeSource:      "config:compat-race[token-1]",
+				"api_key":                     "sk-xai-race",
+				coreauth.AttributeSource:      "config:xai[token-1]",
 				coreauth.AttributeConfigIndex: "0",
 			},
 		},

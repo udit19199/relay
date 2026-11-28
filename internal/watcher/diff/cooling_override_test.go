@@ -34,16 +34,6 @@ func TestBuildConfigChangeDetailsIncludesAllCoolingOverrides(t *testing.T) {
 			newCfg: &config.Config{XAIKey: []config.XAIKey{{APIKey: "xai-key", DisableCooling: &disabled}}},
 			want:   "xai[0].disable-cooling: inherit -> true",
 		},
-		{
-			name: "openai compatibility false to inherit",
-			oldCfg: &config.Config{OpenAICompatibility: []config.OpenAICompatibility{{
-				Name: "compat", BaseURL: "https://compat.example.com", DisableCooling: &enabled,
-			}}},
-			newCfg: &config.Config{OpenAICompatibility: []config.OpenAICompatibility{{
-				Name: "compat", BaseURL: "https://compat.example.com",
-			}}},
-			want: "disable-cooling false -> inherit",
-		},
 	}
 
 	for _, tc := range tests {

@@ -2,76 +2,11 @@ package service
 
 import (
 	"context"
-	"strings"
 	"testing"
 
-	"github.com/udit19199/relay/internal/config"
 	internalregistry "github.com/udit19199/relay/internal/registry"
 	coreauth "github.com/udit19199/relay/internal/service/auth"
 )
-
-func TestRegisterModelsForAuth_OpenAICompatibilityInputModalities(t *testing.T) {
-	service := &Service{
-		cfg: &config.Config{
-			OpenAICompatibility: []config.OpenAICompatibility{
-				{
-					Name:    "mimo",
-					BaseURL: "https://example.com/v1",
-					Models: []config.OpenAICompatibilityModel{
-						{
-							Name:             "mimo-v2.5-pro",
-							Alias:            "mimo-v2.5-pro",
-							InputModalities:  []string{"text", "image"},
-							OutputModalities: []string{"text"},
-						},
-					},
-				},
-			},
-		},
-	}
-	auth := &coreauth.Auth{
-		ID:       "auth-openai-compat-modalities",
-		Provider: "openai-compatibility",
-		Status:   coreauth.StatusActive,
-		Attributes: map[string]string{
-			"auth_kind":    "api_key",
-			"compat_name":  "mimo",
-			"provider_key": "mimo",
-		},
-	}
-
-	modelRegistry := internalregistry.GetGlobalRegistry()
-	modelRegistry.UnregisterClient(auth.ID)
-	t.Cleanup(func() {
-		modelRegistry.UnregisterClient(auth.ID)
-	})
-
-	service.registerModelsForAuth(context.Background(), auth)
-
-	models := modelRegistry.GetModelsForClient(auth.ID)
-	var visionModel *internalregistry.ModelInfo
-	for _, model := range models {
-		if model == nil {
-			continue
-		}
-		switch strings.TrimSpace(model.ID) {
-		case "mimo-v2.5-pro":
-			visionModel = model
-		}
-	}
-	if visionModel == nil {
-		t.Fatal("expected mimo-v2.5-pro to be registered")
-	}
-	if visionModel.Type != "openai-compatibility" {
-		t.Fatalf("vision model type = %q, want openai-compatibility", visionModel.Type)
-	}
-	if got := strings.Join(visionModel.SupportedInputModalities, ","); got != "text,image" {
-		t.Fatalf("SupportedInputModalities = %q, want text,image", got)
-	}
-	if got := strings.Join(visionModel.SupportedOutputModalities, ","); got != "text" {
-		t.Fatalf("SupportedOutputModalities = %q, want text", got)
-	}
-}
 
 func TestRegisterModelsForAuth_DevinSWE16SlowIncluded(t *testing.T) {
 	service := &Service{}

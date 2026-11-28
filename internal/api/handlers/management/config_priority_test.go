@@ -44,18 +44,6 @@ func TestPatchPriorityForEveryProvider(t *testing.T) {
 			endpoint: "/v0/management/codex-api-key",
 			get:      func(cfg *config.Config) int { return cfg.CodexKey[0].Priority },
 		},
-		{
-			name: "openai compatibility",
-			setup: func(cfg *config.Config) {
-				cfg.OpenAICompatibility = []config.OpenAICompatibility{{
-					Name:    "compat",
-					BaseURL: "https://compat.example.com",
-				}}
-			},
-			patch:    (*Handler).PatchOpenAICompat,
-			endpoint: "/v0/management/openai-compatibility",
-			get:      func(cfg *config.Config) int { return cfg.OpenAICompatibility[0].Priority },
-		},
 	}
 
 	for _, test := range tests {

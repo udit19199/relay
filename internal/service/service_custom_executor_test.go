@@ -8,13 +8,7 @@ import (
 )
 
 func TestHasNativeOpenAICompatExecutorConfig(t *testing.T) {
-	service := &Service{
-		cfg: &config.Config{
-			OpenAICompatibility: []config.OpenAICompatibility{
-				{Name: "native-provider", BaseURL: "https://native.example.com/v1"},
-			},
-		},
-	}
+	service := &Service{cfg: &config.Config{}}
 
 	tests := []struct {
 		name        string
@@ -22,12 +16,6 @@ func TestHasNativeOpenAICompatExecutorConfig(t *testing.T) {
 		providerKey string
 		want        bool
 	}{
-		{
-			name:        "config provider",
-			auth:        &coreauth.Auth{Provider: "native-provider"},
-			providerKey: "native-provider",
-			want:        true,
-		},
 		{
 			name:        "inline base url",
 			auth:        &coreauth.Auth{Provider: "custom-provider", Attributes: map[string]string{"base_url": "https://compat.example.com/v1"}},

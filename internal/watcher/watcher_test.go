@@ -26,14 +26,11 @@ func TestBuildAPIKeyClientsCounts(t *testing.T) {
 		ClaudeKey: []config.ClaudeKey{{APIKey: "c1"}},
 		CodexKey:  []config.CodexKey{{APIKey: "c1"}, {APIKey: "c2"}},
 		XAIKey:    []config.XAIKey{{APIKey: "x1"}},
-		OpenAICompatibility: []config.OpenAICompatibility{
-			{APIKeyEntries: []config.OpenAICompatibilityAPIKey{{APIKey: "o1"}, {APIKey: "o2"}}},
-		},
 	}
 
-	claude, codex, xai, compat := BuildAPIKeyClients(cfg)
-	if claude != 1 || codex != 2 || xai != 1 || compat != 2 {
-		t.Fatalf("unexpected counts: %d %d %d %d", claude, codex, xai, compat)
+	claude, codex, xai := BuildAPIKeyClients(cfg)
+	if claude != 1 || codex != 2 || xai != 1 {
+		t.Fatalf("unexpected counts: %d %d %d", claude, codex, xai)
 	}
 }
 func TestNormalizeAuthStripsTemporalFields(t *testing.T) {

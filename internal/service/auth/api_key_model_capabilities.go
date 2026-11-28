@@ -262,10 +262,6 @@ func compileAPIKeyModelCapabilitiesForAuth(cfg *internalconfig.Config, auth *Aut
 			compileConfiguredModelCapabilities(out, entry.Models, "xai")
 		}
 	default:
-		providerKey, compatName := openAICompatAttrs(auth)
-		if entry := resolveOpenAICompatConfigForAuth(cfg, auth, providerKey, compatName); entry != nil {
-			compileOpenAICompatibleModelCapabilities(out, entry.Models)
-		}
 	}
 	if len(out) == 0 {
 		return nil
@@ -284,16 +280,6 @@ func compileConfiguredModelCapabilities[T interface {
 			isCompat = compatModel.GetIsCompat()
 		}
 		addConfiguredModelCapability(out, models[i].GetName(), models[i].GetAlias(), modelType, models[i].GetThinking(), isCompat)
-	}
-}
-
-func compileOpenAICompatibleModelCapabilities(out map[string][]apiKeyModelCapabilityRoute, models []internalconfig.OpenAICompatibilityModel) {
-	for i := range models {
-		support := models[i].Thinking
-		if support == nil {
-			support = &registry.ThinkingSupport{Levels: []string{"low", "medium", "high"}}
-		}
-		addConfiguredModelCapability(out, models[i].Name, models[i].Alias, "openai-compatibility", support, models[i].IsCompat)
 	}
 }
 

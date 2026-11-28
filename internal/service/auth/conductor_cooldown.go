@@ -53,41 +53,11 @@ func quotaCooldownDisabledForAuthWithConfig(auth *Auth, cfg *internalconfig.Conf
 		if override, ok := auth.DisableCoolingOverride(); ok {
 			return override
 		}
-		if override, ok := providerCoolingOverrideForAuth(auth, cfg); ok {
-			return override
-		}
 	}
 	if cfg != nil && cfg.DisableCooling {
 		return true
 	}
 	return quotaCooldownDisabled.Load()
-}
-
-func providerCoolingOverrideForAuth(auth *Auth, cfg *internalconfig.Config) (bool, bool) {
-	if auth == nil || cfg == nil {
-		return false, false
-	}
-	provider := strings.ToLower(strings.TrimSpace(auth.Provider))
-	if provider == "" {
-		return false, false
-	}
-	providerKey := ""
-	compatName := ""
-	if auth.Attributes != nil {
-		providerKey = strings.TrimSpace(auth.Attributes["provider_key"])
-		compatName = strings.TrimSpace(auth.Attributes["compat_name"])
-	}
-	if providerKey == "" && compatName == "" && provider != "openai-compatibility" {
-		return false, false
-	}
-	if providerKey == "" {
-		providerKey = provider
-	}
-	entry := resolveOpenAICompatConfig(cfg, providerKey, compatName, provider)
-	if entry == nil || entry.DisableCooling == nil {
-		return false, false
-	}
-	return *entry.DisableCooling, true
 }
 
 func recoverableFailureRetryAfter(now time.Time, disableCooling bool) time.Time {

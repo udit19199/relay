@@ -28,19 +28,6 @@ func TestPatchDisableCoolingOverrideForEveryFamily(t *testing.T) {
 			get:   func(cfg *config.Config) *bool { return cfg.ClaudeKey[0].DisableCooling },
 		},
 		{
-			name: "openai compatibility",
-			setup: func(cfg *config.Config) {
-				cfg.OpenAICompatibility = []config.OpenAICompatibility{{
-					Name:           "compat",
-					BaseURL:        "https://compat.example.com",
-					APIKeyEntries:  []config.OpenAICompatibilityAPIKey{{APIKey: "key"}},
-					DisableCooling: &initial,
-				}}
-			},
-			patch: (*Handler).PatchOpenAICompat,
-			get:   func(cfg *config.Config) *bool { return cfg.OpenAICompatibility[0].DisableCooling },
-		},
-		{
 			name: "codex",
 			setup: func(cfg *config.Config) {
 				cfg.CodexKey = []config.CodexKey{{

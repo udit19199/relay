@@ -31,21 +31,6 @@ claude-api-key:
         match:
           - "prompt is too long"
         action: stop
-
-openai-compatibility:
-  - name: test-openai-compat
-    base-url: https://api.openai.compat/v1
-    api-key-entries:
-      - api-key: compat-key-1
-    request-scoped-errors:
-      - status: 400
-        match:
-          - maximum_context_length
-          - context_length_exceeded
-        match-regexr:
-          - "maximum_context_length$"
-          - "^context_length_exceeded"
-        action: stop
 `
 
 	cfg, errParse := ParseConfigBytes([]byte(yamlConfig))
@@ -77,11 +62,4 @@ openai-compatibility:
 		t.Fatalf("unexpected claude rule: %+v", claudeRule)
 	}
 
-	if len(cfg.OpenAICompatibility) != 1 || len(cfg.OpenAICompatibility[0].RequestScopedErrors) != 1 {
-		t.Fatalf("openai-compatibility[0].request-scoped-errors len = %d, want 1", len(cfg.OpenAICompatibility[0].RequestScopedErrors))
-	}
-	compatRule := cfg.OpenAICompatibility[0].RequestScopedErrors[0]
-	if compatRule.Status != 400 || len(compatRule.Match) != 2 || len(compatRule.MatchRegexr) != 2 || compatRule.Action != "stop" {
-		t.Fatalf("unexpected openai-compatibility rule: %+v", compatRule)
-	}
 }

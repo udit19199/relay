@@ -23,14 +23,8 @@ xai-api-key:
   - models:
       - name: xai-upstream
         alias: xai-alias
-        max-context-length: 1048576
-openai-compatibility:
-  - models:
-      - name: compat-upstream
-        alias: compat-alias
-        max-context-length: 1048576
-`
-	const jsonConfig = `{"codex-api-key":[{"models":[{"name":"codex-upstream","alias":"codex-alias","max-context-length":1048576}]}],"claude-api-key":[{"models":[{"name":"claude-upstream","alias":"claude-alias","max-context-length":1048576}]}],"xai-api-key":[{"models":[{"name":"xai-upstream","alias":"xai-alias","max-context-length":1048576}]}],"openai-compatibility":[{"models":[{"name":"compat-upstream","alias":"compat-alias","max-context-length":1048576}]}]}`
+        max-context-length: 1048576`
+	const jsonConfig = `{"codex-api-key":[{"models":[{"name":"codex-upstream","alias":"codex-alias","max-context-length":1048576}]}],"claude-api-key":[{"models":[{"name":"claude-upstream","alias":"claude-alias","max-context-length":1048576}]}],"xai-api-key":[{"models":[{"name":"xai-upstream","alias":"xai-alias","max-context-length":1048576}]}]}`
 
 	for _, testCase := range []struct {
 		name   string
@@ -62,7 +56,6 @@ openai-compatibility:
 				{name: "codex", got: cfg.CodexKey[0].Models[0].MaxContextLength},
 				{name: "claude", got: cfg.ClaudeKey[0].Models[0].MaxContextLength},
 				{name: "xai", got: cfg.XAIKey[0].Models[0].MaxContextLength},
-				{name: "openai compatibility", got: cfg.OpenAICompatibility[0].Models[0].MaxContextLength},
 			}
 			for _, model := range models {
 				if model.got != want {

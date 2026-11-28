@@ -147,52 +147,6 @@ func TestAPIKeyModelRoutingKeepsOneExecutionSnapshotAcrossReload(t *testing.T) {
 	assertResolvedThinkingLevels(t, newReq, "max")
 }
 
-func TestAttachResolvedAPIKeyModelInfoSupportsKeylessOpenAICompatibility(t *testing.T) {
-	manager := NewManager(nil, nil, nil)
-	manager.SetConfig(&internalconfig.Config{OpenAICompatibility: []internalconfig.OpenAICompatibility{{
-		Name:    "keyless",
-		BaseURL: "https://example.com/v1",
-		Models: []internalconfig.OpenAICompatibilityModel{
-			{
-				Name: "shared-upstream", Alias: "public-model", ForceMapping: true, IsCompat: true,
-				Thinking: &registry.ThinkingSupport{Levels: []string{"high"}},
-			},
-			{
-				Name: "fallback-upstream", Alias: "public-model",
-				Thinking: &registry.ThinkingSupport{Levels: []string{"high"}},
-			},
-		},
-	}}})
-	auth := &Auth{
-		ID:       "auth-keyless",
-		Provider: "openai-compatibility:keyless",
-		Prefix:   "tenant",
-		Attributes: map[string]string{
-			AttributeSource: "config:keyless[0]",
-			"compat_name":   "keyless",
-			"provider_key":  "openai-compatibility:keyless",
-		},
-	}
-	registerCapabilityTestAuth(t, manager, auth)
-	models, _, aliasResult, routing := manager.executionModelCandidatesWithAlias(auth, "tenant/public-model")
-	if len(models) != 2 || models[0] != "shared-upstream" || models[1] != "fallback-upstream" {
-		t.Fatalf("keyless execution models = %v, want [shared-upstream fallback-upstream]", models)
-	}
-	if !aliasResult.ForceMapping || aliasResult.UpstreamModel != "shared-upstream" {
-		t.Fatalf("keyless force mapping result = %+v, want shared-upstream force mapping", aliasResult)
-	}
-	fallbackAliasResult := resolveAttemptAliasResult(routing, auth, "tenant/public-model", "fallback-upstream", aliasResult)
-	if fallbackAliasResult.ForceMapping {
-		t.Fatalf("fallback alias result = %+v, want force mapping disabled", fallbackAliasResult)
-	}
-	req := attachResolvedAPIKeyModelInfo(routing, coreexecutor.Request{}, auth, "tenant/public-model", models[0])
-	assertResolvedThinkingLevels(t, req, "high")
-	info, ok := ResolvedAPIKeyModelInfo(req)
-	if !ok || info == nil || !info.IsCompat {
-		t.Fatal("OpenAI compatibility model IsCompat = false, want true")
-	}
-}
-
 func TestAttachResolvedAPIKeyModelInfoBindsUnknownConfiguredCapability(t *testing.T) {
 	manager := NewManager(nil, nil, nil)
 	auth := configuredCapabilityTestAuth("auth-fallback", "key-fallback")

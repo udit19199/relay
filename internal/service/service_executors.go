@@ -2,89 +2,18 @@ package service
 
 import (
 	"context"
-	"strconv"
 	"strings"
 
 	log "github.com/sirupsen/logrus"
 	"github.com/udit19199/relay/internal/config"
 	"github.com/udit19199/relay/internal/runtime/executor"
 	coreauth "github.com/udit19199/relay/internal/service/auth"
-	"github.com/udit19199/relay/internal/util"
 )
-
-type openAICompatibilityRegistrationCache struct {
-	cfg     *config.Config
-	byName  map[string]*openAICompatibilityRegistrationEntry
-	byIndex map[int]*openAICompatibilityRegistrationEntry
-}
-
-type openAICompatibilityRegistrationEntry struct {
-	providerKey string
-	models      []*ModelInfo
-}
-
-func (s *Service) newOpenAICompatibilityRegistrationCache() *openAICompatibilityRegistrationCache {
-	if s == nil {
-		return nil
-	}
-	return newOpenAICompatibilityRegistrationCacheForConfig(s.currentConfig())
-}
-
-func newOpenAICompatibilityRegistrationCacheForConfig(cfg *config.Config) *openAICompatibilityRegistrationCache {
-	if cfg == nil || len(cfg.OpenAICompatibility) == 0 {
-		return nil
-	}
-
-	cache := &openAICompatibilityRegistrationCache{
-		cfg:     cfg,
-		byName:  make(map[string]*openAICompatibilityRegistrationEntry, len(cfg.OpenAICompatibility)),
-		byIndex: make(map[int]*openAICompatibilityRegistrationEntry, len(cfg.OpenAICompatibility)),
-	}
-	for i := range cfg.OpenAICompatibility {
-		compat := &cfg.OpenAICompatibility[i]
-		if compat.Disabled {
-			continue
-		}
-		compatName := strings.TrimSpace(compat.Name)
-		key := strings.ToLower(compatName)
-		providerName := strings.ToLower(compatName)
-		if providerName == "" {
-			providerName = "openai-compatibility"
-		}
-		entry := &openAICompatibilityRegistrationEntry{
-			providerKey: util.OpenAICompatibleProviderKey(providerName),
-			models:      buildOpenAICompatibilityConfigModels(compat),
-		}
-		cache.byIndex[i] = entry
-		if _, exists := cache.byName[key]; !exists {
-			cache.byName[key] = entry
-		}
-	}
-	if len(cache.byName) == 0 {
-		return nil
-	}
-	return cache
-}
-
-func (c *openAICompatibilityRegistrationCache) lookup(auth *coreauth.Auth, compatName string) (*openAICompatibilityRegistrationEntry, bool) {
-	if c == nil {
-		return nil, false
-	}
-	if auth != nil && auth.AuthSourceKind() == coreauth.AuthSourceConfig && auth.Attributes != nil {
-		if index, errIndex := strconv.Atoi(strings.TrimSpace(auth.Attributes[coreauth.AttributeConfigIndex])); errIndex == nil {
-			entry, ok := c.byIndex[index]
-			return entry, ok
-		}
-	}
-	entry, ok := c.byName[strings.ToLower(strings.TrimSpace(compatName))]
-	return entry, ok
-}
 
 func (s *Service) hasNativeOpenAICompatExecutorConfig(a *coreauth.Auth, providerKey string, cfg *config.Config) bool {
 	if a == nil {
 		return false
 	}
-	providerKey = strings.ToLower(strings.TrimSpace(providerKey))
 	if a.Attributes != nil {
 		if strings.TrimSpace(a.Attributes["base_url"]) != "" {
 			return true
@@ -95,38 +24,6 @@ func (s *Service) hasNativeOpenAICompatExecutorConfig(a *coreauth.Auth, provider
 	}
 	if strings.EqualFold(strings.TrimSpace(a.Provider), "openai-compatibility") {
 		return true
-	}
-	if s == nil || cfg == nil {
-		return false
-	}
-
-	candidates := make([]string, 0, 3)
-	if providerKey != "" {
-		candidates = append(candidates, providerKey)
-	}
-	if a.Attributes != nil {
-		if v := strings.TrimSpace(a.Attributes["provider_key"]); v != "" {
-			candidates = append(candidates, strings.ToLower(v))
-		}
-	}
-	if provider := strings.TrimSpace(a.Provider); provider != "" {
-		candidates = append(candidates, strings.ToLower(provider))
-	}
-
-	for i := range cfg.OpenAICompatibility {
-		compat := &cfg.OpenAICompatibility[i]
-		if compat.Disabled {
-			continue
-		}
-		name := strings.ToLower(strings.TrimSpace(compat.Name))
-		if name == "" {
-			continue
-		}
-		for _, candidate := range candidates {
-			if candidate != "" && candidate == name {
-				return true
-			}
-		}
 	}
 	return false
 }
@@ -237,16 +134,6 @@ func (s *Service) registerExecutorForAuth(a *coreauth.Auth, forceReplace bool) {
 	// Disabled auths can linger during config reloads (e.g., removed OpenAI-compat entries)
 	// and must not override active provider executors.
 	if a.Disabled {
-		return
-	}
-	if compatProviderKey, _, isCompat := openAICompatInfoFromAuth(a); isCompat {
-		if compatProviderKey == "" {
-			compatProviderKey = strings.ToLower(strings.TrimSpace(a.Provider))
-		}
-		if compatProviderKey == "" {
-			compatProviderKey = "openai-compatibility"
-		}
-		s.registerOpenAICompatProviderExecutor(compatProviderKey, a, cfg, forceReplace, false)
 		return
 	}
 	switch strings.ToLower(a.Provider) {

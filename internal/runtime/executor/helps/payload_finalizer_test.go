@@ -166,20 +166,14 @@ func TestExecutorHelpersDocCrossMethodPipelines(t *testing.T) {
 	})
 
 	t.Run("openai compat doc pipeline", func(t *testing.T) {
-		raw := []byte(`{"model":"gpt-4o","max_tokens":512,"messages":[{"role":"tool","tool_call_id":"call_1","content":[{"type":"text","text":"ok"},{"type":"image_url","image_url":{"url":"https://example.com/a.png"}}]}]}`)
+		raw := []byte(`{"model":"gpt-4o","max_completion_tokens":512,"messages":[{"role":"tool","tool_call_id":"call_1","content":[{"type":"text","text":"ok"}]}]}`)
 		doc := ojson.NewDoc(raw)
-		if !NormalizeOpenAIMaxTokensDoc(doc, true) {
+		if !NormalizeOpenAIMaxTokensDoc(doc) {
 			t.Fatal("expected NormalizeOpenAIMaxTokensDoc to mutate doc")
 		}
-		if !NormalizeOpenAIToolResultsTextOnlyDoc(doc) {
-			t.Fatal("expected NormalizeOpenAIToolResultsTextOnlyDoc to mutate doc")
-		}
 		out := doc.Bytes()
-		if ojson.GetBytesNoCopy(out, "max_tokens").Exists() || ojson.GetBytesNoCopy(out, "max_completion_tokens").Int() != 512 {
-			t.Fatalf("unexpected max_completion_tokens normalization: %s", out)
-		}
-		if ojson.GetBytesNoCopy(out, "messages.0.content").Type != ojson.String {
-			t.Fatalf("expected tool content to be flattened to string: %s", out)
+		if ojson.GetBytesNoCopy(out, "max_completion_tokens").Exists() || ojson.GetBytesNoCopy(out, "max_tokens").Int() != 512 {
+			t.Fatalf("unexpected max_tokens normalization: %s", out)
 		}
 	})
 

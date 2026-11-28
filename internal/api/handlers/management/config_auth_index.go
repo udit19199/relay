@@ -1,7 +1,6 @@
 package management
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -25,26 +24,6 @@ type codexKeyWithAuthIndex struct {
 type xaiKeyWithAuthIndex struct {
 	config.XAIKey
 	AuthIndex string `json:"auth-index,omitempty"`
-}
-
-type openAICompatibilityAPIKeyWithAuthIndex struct {
-	config.OpenAICompatibilityAPIKey
-	AuthIndex string `json:"auth-index,omitempty"`
-}
-
-type openAICompatibilityWithAuthIndex struct {
-	Name                  string                                   `json:"name"`
-	Priority              int                                      `json:"priority,omitempty"`
-	Disabled              bool                                     `json:"disabled"`
-	BaseURL               string                                   `json:"base-url"`
-	APIKeyEntries         []openAICompatibilityAPIKeyWithAuthIndex `json:"api-key-entries,omitempty"`
-	Models                []config.OpenAICompatibilityModel        `json:"models,omitempty"`
-	Headers               map[string]string                        `json:"headers,omitempty"`
-	SupportPromptCacheKey bool                                     `json:"support-prompt-cache-key,omitempty"`
-	DisableCooling        *bool                                    `json:"disable-cooling,omitempty"`
-	RequestRetry          *int                                     `json:"request-retry,omitempty"`
-	RequestScopedErrors   []config.RequestScopedErrorRule          `json:"request-scoped-errors,omitempty"`
-	AuthIndex             string                                   `json:"auth-index,omitempty"`
 }
 
 func liveAuthIndexFromManager(manager *coreauth.Manager) map[string]string {
@@ -257,63 +236,6 @@ func (h *Handler) injectV8APIKeyAuthIndexesLocked(root *yaml.Node, data []byte) 
 			continue
 		}
 
-		if providerName == "openai-compatibility" {
-			validGroupIdx := 0
-			for _, group := range groupsNode.Content {
-				if group == nil || group.Kind != yaml.MappingNode {
-					continue
-				}
-				groupBase := strings.TrimSpace(yamlMapScalar(group, "base-url"))
-				if groupBase == "" {
-					continue
-				}
-				targetGroupIdxStr := strconv.Itoa(validGroupIdx)
-				validGroupIdx++
-
-				isOpenAICompatAuth := func(a *coreauth.Auth) bool {
-					if a == nil || a.Attributes == nil {
-						return false
-					}
-					if a.Attributes["config_index"] != targetGroupIdxStr {
-						return false
-					}
-					return a.Provider == "openai-compatibility" || strings.HasPrefix(a.Provider, "openai-compatible-")
-				}
-
-				keysNode := configV8Node(group, []string{"keys"})
-				if keysNode == nil || keysNode.Kind != yaml.SequenceNode || len(keysNode.Content) == 0 {
-					for _, a := range auths {
-						if isOpenAICompatAuth(a) && a.Attributes["api_key"] == "" {
-							if idx := resolveAuthIndex(a); idx != "" {
-								setMapScalar(group, "auth_index", idx)
-							}
-							break
-						}
-					}
-					continue
-				}
-
-				var groupAuths []*coreauth.Auth
-				for _, a := range auths {
-					if isOpenAICompatAuth(a) {
-						groupAuths = append(groupAuths, a)
-					}
-				}
-
-				for kIdx, keyNode := range keysNode.Content {
-					if keyNode == nil || keyNode.Kind != yaml.MappingNode {
-						continue
-					}
-					if kIdx < len(groupAuths) {
-						if idx := resolveAuthIndex(groupAuths[kIdx]); idx != "" {
-							setMapScalar(keyNode, "auth_index", idx)
-						}
-					}
-				}
-			}
-			continue
-		}
-
 		if providerName == "claude" {
 			rawIdx := 0
 			for _, group := range groupsNode.Content {
@@ -482,69 +404,6 @@ func (h *Handler) xaiKeysWithAuthIndex() []xaiKeyWithAuthIndex {
 			XAIKey:    entry,
 			AuthIndex: authIndex,
 		}
-	}
-	return out
-}
-
-func (h *Handler) openAICompatibilityWithAuthIndex() []openAICompatibilityWithAuthIndex {
-	if h == nil {
-		return nil
-	}
-	liveIndexByID := h.liveAuthIndexByID()
-
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.cfg == nil {
-		return nil
-	}
-
-	normalized := normalizedOpenAICompatibilityEntries(h.cfg.OpenAICompatibility)
-	out := make([]openAICompatibilityWithAuthIndex, len(normalized))
-	idGen := synthesizer.NewStableIDGenerator()
-	for i := range normalized {
-		entry := normalized[i]
-		providerName := strings.ToLower(strings.TrimSpace(entry.Name))
-		if providerName == "" {
-			providerName = "openai-compatibility"
-		}
-		idKind := fmt.Sprintf("openai-compatibility:%s", providerName)
-
-		response := openAICompatibilityWithAuthIndex{
-			Name:                  entry.Name,
-			Priority:              entry.Priority,
-			Disabled:              entry.Disabled,
-			BaseURL:               entry.BaseURL,
-			Models:                entry.Models,
-			Headers:               entry.Headers,
-			SupportPromptCacheKey: entry.SupportPromptCacheKey,
-			DisableCooling:        entry.DisableCooling,
-			RequestRetry:          entry.RequestRetry,
-			RequestScopedErrors:   entry.RequestScopedErrors,
-			AuthIndex:             "",
-		}
-		if len(entry.APIKeyEntries) == 0 {
-			idParts := []string{entry.BaseURL}
-			if poolID := config.FormatConnectionPoolDedupID(synthesizer.OpenAICompatConnectionPool(&entry, nil)); poolID != "" {
-				idParts = append(idParts, poolID)
-			}
-			id, _ := idGen.Next(idKind, idParts...)
-			response.AuthIndex = liveIndexByID[id]
-		} else {
-			response.APIKeyEntries = make([]openAICompatibilityAPIKeyWithAuthIndex, len(entry.APIKeyEntries))
-			for j := range entry.APIKeyEntries {
-				apiKeyEntry := entry.APIKeyEntries[j]
-				idParts := []string{apiKeyEntry.APIKey, entry.BaseURL, apiKeyEntry.ProxyURL}
-				if poolID := config.FormatConnectionPoolDedupID(synthesizer.OpenAICompatConnectionPool(&entry, &apiKeyEntry)); poolID != "" {
-					idParts = append(idParts, poolID)
-				}
-				id, _ := idGen.Next(idKind, idParts...)
-				response.APIKeyEntries[j] = openAICompatibilityAPIKeyWithAuthIndex{
-					OpenAICompatibilityAPIKey: apiKeyEntry,
-					AuthIndex:                 liveIndexByID[id],
-				}
-			}
-		}
-		out[i] = response
 	}
 	return out
 }

@@ -40,15 +40,6 @@ func TestConfigSynthesizerPreservesExplicitFalseCoolingOverrides(t *testing.T) {
 				DisableCooling: &disableCooling,
 			}}},
 		},
-		{
-			name: "openai compatibility",
-			cfg: &config.Config{OpenAICompatibility: []config.OpenAICompatibility{{
-				Name:           "compat",
-				BaseURL:        "https://compat.example.com",
-				DisableCooling: &disableCooling,
-				APIKeyEntries:  []config.OpenAICompatibilityAPIKey{{APIKey: "compat-key"}},
-			}}},
-		},
 	}
 
 	for _, tc := range tests {

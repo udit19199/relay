@@ -159,11 +159,11 @@ func (s *Service) handleAuthUpdates(ctx context.Context, updates []watcher.AuthU
 			tasks = append(tasks, modelRegistrationTask{
 				phase:    modelRegistrationPhase(authForRegistration),
 				category: modelRegistrationCategory(authForRegistration),
-				run: func(compatCache *openAICompatibilityRegistrationCache) {
+				run: func() {
 					if s.shouldSkipModelRegistration(authID, expectedGeneration, expectedDisabled) {
 						return
 					}
-					s.completeModelRegistrationForAuthWithCache(registrationCtx, authForRegistration, compatCache)
+					s.completeModelRegistrationForAuth(registrationCtx, authForRegistration)
 				},
 				done: func() {
 					if wait.ch != nil {
@@ -471,11 +471,7 @@ func isStaleCoreAuth(existing, incoming *coreauth.Auth) bool {
 	return false
 }
 
-func (s *Service) completeModelRegistrationForAuth(ctx context.Context, auth *coreauth.Auth) {
-	s.completeModelRegistrationForAuthWithCache(ctx, auth, nil)
-}
-
-func (s *Service) completeModelRegistrationForAuthWithCache(ctx context.Context, auth *coreauth.Auth, compatCache *openAICompatibilityRegistrationCache) uint64 {
+func (s *Service) completeModelRegistrationForAuth(ctx context.Context, auth *coreauth.Auth) uint64 {
 	if s == nil || s.coreManager == nil || auth == nil || auth.ID == "" {
 		return 0
 	}
@@ -486,7 +482,7 @@ func (s *Service) completeModelRegistrationForAuthWithCache(ctx context.Context,
 	if latest, ok := s.latestAuthForModelRegistration(auth.ID); ok && latest != nil {
 		targetAuth = latest
 	}
-	published := s.registerModelsForAuthWithCache(ctx, targetAuth, compatCache)
+	published := s.registerModelsForAuth(ctx, targetAuth)
 	if ctx != nil && ctx.Err() != nil {
 		return 0
 	}
@@ -506,7 +502,7 @@ func (s *Service) completeModelRegistrationForAuthWithCache(ctx context.Context,
 				accepted := s.unregisterModelsForAuthFenced(latest, newModelRegistrationFence(latest, s.currentConfig()))
 				log.WithFields(log.Fields{"auth_id": latest.ID, "provider": latest.Provider, "superseded": !accepted}).Debugf("model registration reconciliation attempted for disabled auth %s", latest.ID)
 			} else {
-				accepted := s.registerModelsForAuthWithCache(ctx, targetAuth, compatCache)
+				accepted := s.registerModelsForAuth(ctx, targetAuth)
 				if ctx != nil && ctx.Err() != nil {
 					return 0
 				}
@@ -603,29 +599,4 @@ func resolveCooldownStateAuthDir(cfg *config.Config) (string, error) {
 		return "", errAuthDir
 	}
 	return authDir, nil
-}
-
-func openAICompatInfoFromAuth(a *coreauth.Auth) (providerKey string, compatName string, ok bool) {
-	if a == nil {
-		return "", "", false
-	}
-	if len(a.Attributes) > 0 {
-		providerKey = strings.TrimSpace(a.Attributes["provider_key"])
-		compatName = strings.TrimSpace(a.Attributes["compat_name"])
-		if compatName != "" {
-			if providerKey == "" {
-				providerKey = compatName
-			}
-			return util.OpenAICompatibleProviderKey(providerKey), compatName, true
-		}
-	}
-	if strings.EqualFold(strings.TrimSpace(a.Provider), "openai-compatibility") {
-		compatName = strings.TrimSpace(a.Label)
-		providerKey = compatName
-		if providerKey == "" {
-			providerKey = "openai-compatibility"
-		}
-		return util.OpenAICompatibleProviderKey(providerKey), compatName, true
-	}
-	return "", "", false
 }

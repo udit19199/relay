@@ -120,7 +120,7 @@ func TestModelRegistrationFenceRetainsGlobalExclusionsAfterAuthUpdate(t *testing
 				t.Fatalf("obsolete config advanced epoch from %d to %d", epoch, got)
 			}
 			// A caller supplying an old config explicitly must not capture a fresh identity.
-			service.registerModelsForAuthWithConfigAndCache(t.Context(), oldCfg, auth, nil)
+			service.registerModelsForAuthWithConfig(t.Context(), oldCfg, auth)
 			if got := reg.ClientRegistrationEpoch(auth.ID); got != epoch {
 				t.Fatalf("explicit stale config advanced epoch from %d to %d", epoch, got)
 			}

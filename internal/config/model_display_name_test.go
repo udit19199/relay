@@ -22,14 +22,8 @@ claude-api-key:
   - models:
       - name: claude-upstream
         alias: claude-alias
-        display-name: Claude Name
-openai-compatibility:
-  - models:
-      - name: compat-upstream
-        alias: compat-alias
-        display-name: Compatibility Name
-`
-	const jsonConfig = `{"codex-api-key":[{"models":[{"name":"codex-upstream","alias":"codex-alias","display-name":"Codex Name"}]}],"xai-api-key":[{"models":[{"name":"xai-upstream","alias":"xai-alias","display-name":"xAI Name"}]}],"claude-api-key":[{"models":[{"name":"claude-upstream","alias":"claude-alias","display-name":"Claude Name"}]}],"openai-compatibility":[{"models":[{"name":"compat-upstream","alias":"compat-alias","display-name":"Compatibility Name"}]}]}`
+        display-name: Claude Name`
+	const jsonConfig = `{"codex-api-key":[{"models":[{"name":"codex-upstream","alias":"codex-alias","display-name":"Codex Name"}]}],"xai-api-key":[{"models":[{"name":"xai-upstream","alias":"xai-alias","display-name":"xAI Name"}]}],"claude-api-key":[{"models":[{"name":"claude-upstream","alias":"claude-alias","display-name":"Claude Name"}]}]}`
 
 	for _, tt := range []struct {
 		name   string
@@ -61,9 +55,6 @@ openai-compatibility:
 			}
 			if got := cfg.ClaudeKey[0].Models[0].DisplayName; got != "Claude Name" {
 				t.Fatalf("Claude display name = %q", got)
-			}
-			if got := cfg.OpenAICompatibility[0].Models[0].DisplayName; got != "Compatibility Name" {
-				t.Fatalf("OpenAI compatibility display name = %q", got)
 			}
 		})
 	}

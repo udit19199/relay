@@ -105,21 +105,18 @@ func TestOpenAICompatExecutorRebindsWhenConfigGenerationAdvances(t *testing.T) {
 
 	compatAuth := &coreauth.Auth{
 		ID:       "compat-pool-key",
-		Provider: "openai-compatibility",
-		Label:    "ollama",
+		Provider: "ollama",
 		Attributes: map[string]string{
-			"compat_name":  "ollama",
-			"provider_key": "ollama",
-			"base_url":     "https://ollama.com/v1",
+			"base_url": "https://ollama.com/v1",
 		},
 		ProxyConnectionPool: &coreauth.ProxyConnectionPoolOverride{},
 	}
 
 	// Register initial executor bound to generation 1 config.
 	service.ensureExecutorsForAuthWithContext(context.Background(), compatAuth, false)
-	exec1, ok := service.coreManager.Executor("openai-compatible-ollama")
+	exec1, ok := service.coreManager.Executor("ollama")
 	if !ok || exec1 == nil {
-		t.Fatal("expected initial openai-compatible-ollama executor")
+		t.Fatal("expected initial ollama executor")
 	}
 
 	// Advance service config generation (simulating a config reload before watcher delivers the new auth).
@@ -130,9 +127,9 @@ func TestOpenAICompatExecutorRebindsWhenConfigGenerationAdvances(t *testing.T) {
 	// Non-forced ensureExecutorsForAuth (used by watcher auth updates) must replace the executor
 	// because its bound config snapshot is from the retired generation.
 	service.ensureExecutorsForAuthWithContext(context.Background(), compatAuth, false)
-	exec2, ok := service.coreManager.Executor("openai-compatible-ollama")
+	exec2, ok := service.coreManager.Executor("ollama")
 	if !ok || exec2 == nil {
-		t.Fatal("expected rebound openai-compatible-ollama executor")
+		t.Fatal("expected rebound ollama executor")
 	}
 	if exec2 == exec1 {
 		t.Fatal("ensureExecutorsForAuth kept stale OpenAICompatExecutor holding retired config generation")

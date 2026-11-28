@@ -3,8 +3,6 @@ package config
 import (
 	"reflect"
 	"testing"
-
-	"github.com/udit19199/relay/internal/registry"
 )
 
 func TestCloneForRuntimeNil(t *testing.T) {
@@ -37,9 +35,6 @@ func TestCloneForRuntimeDeepCopiesConfig(t *testing.T) {
 		t.Fatalf("clone.OAuthModelAlias[codex][0].Alias = %q, want client-model", clone.OAuthModelAlias["codex"][0].Alias)
 	}
 
-	if clone.OpenAICompatibility[0].Models[0].Thinking.Levels[0] != "low" {
-		t.Fatalf("clone thinking level = %q, want low", clone.OpenAICompatibility[0].Models[0].Thinking.Levels[0])
-	}
 	if got := clone.Payload.Default[0].Params["object"].(map[string]any)["key"]; got != "value" {
 		t.Fatalf("clone payload object key = %#v, want value", got)
 	}
@@ -47,7 +42,6 @@ func TestCloneForRuntimeDeepCopiesConfig(t *testing.T) {
 	clone.APIKeys[0] = "clone-client-key"
 	clone.OAuthExcludedModels["codex"][0] = "clone-hidden-model"
 	clone.OAuthModelAlias["codex"][0].Alias = "clone-client-model"
-	clone.OpenAICompatibility[0].Models[0].Thinking.Levels[0] = "clone-low"
 	clone.Payload.Default[0].Params["object"].(map[string]any)["key"] = "clone-value"
 
 	if cfg.APIKeys[0] != "mutated-client-key" {
@@ -60,9 +54,6 @@ func TestCloneForRuntimeDeepCopiesConfig(t *testing.T) {
 		t.Fatalf("cfg.OAuthModelAlias[codex][0].Alias = %q, want mutated-client-model", cfg.OAuthModelAlias["codex"][0].Alias)
 	}
 
-	if cfg.OpenAICompatibility[0].Models[0].Thinking.Levels[0] != "mutated-low" {
-		t.Fatalf("cfg thinking level = %q, want mutated-low", cfg.OpenAICompatibility[0].Models[0].Thinking.Levels[0])
-	}
 	if got := cfg.Payload.Default[0].Params["object"].(map[string]any)["key"]; got != "mutated-value" {
 		t.Fatalf("cfg payload object key = %#v, want mutated-value", got)
 	}
@@ -103,16 +94,6 @@ func sampleCloneRuntimeConfig() *Config {
 				CacheUserID:    &cacheUserID,
 			},
 		}},
-		OpenAICompatibility: []OpenAICompatibility{{
-			Name:          "compat",
-			APIKeyEntries: []OpenAICompatibilityAPIKey{{APIKey: "compat-key", ProxyURL: "http://proxy.local"}},
-			Models: []OpenAICompatibilityModel{{
-				Name:     "compat-upstream",
-				Alias:    "compat-client",
-				Thinking: &registry.ThinkingSupport{Levels: []string{"low", "high"}},
-			}},
-			Headers: map[string]string{"X-Compat": "one"},
-		}},
 		OAuthExcludedModels: map[string][]string{
 			"codex": {"hidden-model"},
 		},
@@ -144,7 +125,6 @@ func mutateOriginalConfig(cfg *Config) {
 	cfg.APIKeys[0] = "mutated-client-key"
 	cfg.OAuthExcludedModels["codex"][0] = "mutated-hidden-model"
 	cfg.OAuthModelAlias["codex"][0].Alias = "mutated-client-model"
-	cfg.OpenAICompatibility[0].Models[0].Thinking.Levels[0] = "mutated-low"
 	cfg.Payload.Default[0].Params["object"].(map[string]any)["key"] = "mutated-value"
 }
 

@@ -177,14 +177,6 @@ func TestAPICallTransportAPIKeyAuthFallsBackToConfigProxyURL(t *testing.T) {
 				APIKey:   "xai-key",
 				ProxyURL: "http://xai-proxy.example.com:8080",
 			}},
-			OpenAICompatibility: []config.OpenAICompatibility{{
-				Name:    "bohe",
-				BaseURL: "https://bohe.example.com",
-				APIKeyEntries: []config.OpenAICompatibilityAPIKey{{
-					APIKey:   "compat-key",
-					ProxyURL: "http://compat-proxy.example.com:8080",
-				}},
-			}},
 		},
 	}
 
@@ -216,18 +208,6 @@ func TestAPICallTransportAPIKeyAuthFallsBackToConfigProxyURL(t *testing.T) {
 				Attributes: map[string]string{"api_key": "xai-key"},
 			},
 			wantProxy: "http://xai-proxy.example.com:8080",
-		},
-		{
-			name: "openai-compatibility",
-			auth: &coreauth.Auth{
-				Provider: "bohe",
-				Attributes: map[string]string{
-					"api_key":      "compat-key",
-					"compat_name":  "bohe",
-					"provider_key": "bohe",
-				},
-			},
-			wantProxy: "http://compat-proxy.example.com:8080",
 		},
 	}
 
@@ -269,27 +249,24 @@ func TestAuthByIndexDistinguishesSharedAPIKeysAcrossProviders(t *testing.T) {
 			"api_key": "shared-key",
 		},
 	}
-	compatAuth := &coreauth.Auth{
-		ID:       "openai-compatibility:bohe:456",
-		Provider: "bohe",
-		Label:    "bohe",
+	xaiAuth := &coreauth.Auth{
+		ID:       "xai:apikey:456",
+		Provider: "xai",
 		Attributes: map[string]string{
-			"api_key":      "shared-key",
-			"compat_name":  "bohe",
-			"provider_key": "bohe",
+			"api_key": "shared-key",
 		},
 	}
 
 	if _, errRegister := manager.Register(context.Background(), geminiAuth); errRegister != nil {
 		t.Fatalf("register gemini auth: %v", errRegister)
 	}
-	if _, errRegister := manager.Register(context.Background(), compatAuth); errRegister != nil {
-		t.Fatalf("register compat auth: %v", errRegister)
+	if _, errRegister := manager.Register(context.Background(), xaiAuth); errRegister != nil {
+		t.Fatalf("register xai auth: %v", errRegister)
 	}
 
 	geminiIndex := geminiAuth.EnsureIndex()
-	compatIndex := compatAuth.EnsureIndex()
-	if geminiIndex == compatIndex {
+	xaiIndex := xaiAuth.EnsureIndex()
+	if geminiIndex == xaiIndex {
 		t.Fatalf("shared api key produced duplicate auth_index %q", geminiIndex)
 	}
 
@@ -303,12 +280,12 @@ func TestAuthByIndexDistinguishesSharedAPIKeysAcrossProviders(t *testing.T) {
 		t.Fatalf("authByIndex(gemini) returned %q, want %q", gotGemini.ID, geminiAuth.ID)
 	}
 
-	gotCompat := h.authByIndex(compatIndex)
-	if gotCompat == nil {
-		t.Fatal("expected compat auth by index")
+	gotXAI := h.authByIndex(xaiIndex)
+	if gotXAI == nil {
+		t.Fatal("expected xai auth by index")
 	}
-	if gotCompat.ID != compatAuth.ID {
-		t.Fatalf("authByIndex(compat) returned %q, want %q", gotCompat.ID, compatAuth.ID)
+	if gotXAI.ID != xaiAuth.ID {
+		t.Fatalf("authByIndex(xai) returned %q, want %q", gotXAI.ID, xaiAuth.ID)
 	}
 }
 

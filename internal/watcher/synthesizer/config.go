@@ -7,12 +7,11 @@ import (
 
 	"github.com/udit19199/relay/internal/config"
 	coreauth "github.com/udit19199/relay/internal/service/auth"
-	"github.com/udit19199/relay/internal/util"
 	"github.com/udit19199/relay/internal/watcher/diff"
 )
 
 // ConfigSynthesizer generates Auth entries from configuration API keys.
-// It handles Claude, Codex, xAI, Meta, and OpenAI-compatible providers.
+// It handles Claude, Codex, and xAI providers.
 type ConfigSynthesizer struct{}
 
 // NewConfigSynthesizer creates a new ConfigSynthesizer instance.
@@ -42,38 +41,6 @@ func authProxyConnectionPool(pool *config.ProxyConnectionPoolConfig) *coreauth.P
 	return out
 }
 
-// openAICompatConnectionPool resolves the pool override for one OpenAI-compatible
-// key: the per-key block wins field by field, so a key that overrides only one value
-// keeps inheriting the provider-group default for the rest.
-// OpenAICompatConnectionPool resolves the effective connection-pool config for an OpenAI-compatible entry.
-func OpenAICompatConnectionPool(compat *config.OpenAICompatibility, entry *config.OpenAICompatibilityAPIKey) *config.ProxyConnectionPoolConfig {
-	return openAICompatConnectionPool(compat, entry)
-}
-
-func openAICompatConnectionPool(compat *config.OpenAICompatibility, entry *config.OpenAICompatibilityAPIKey) *config.ProxyConnectionPoolConfig {
-	var group *config.ProxyConnectionPoolConfig
-	if compat != nil {
-		group = compat.ConnectionPool
-	}
-	if entry == nil || entry.ConnectionPool == nil {
-		return group
-	}
-	merged := *entry.ConnectionPool
-	if group != nil {
-		if merged.Enabled == nil {
-			merged.Enabled = group.Enabled
-		}
-		if strings.TrimSpace(merged.IdleConnTimeout) == "" {
-			merged.IdleConnTimeout = group.IdleConnTimeout
-		}
-		if merged.MaxIdleConnsPerHost == nil {
-			merged.MaxIdleConnsPerHost = group.MaxIdleConnsPerHost
-		}
-	}
-	return &merged
-}
-
-// Synthesize generates Auth entries from config API keys.
 func (s *ConfigSynthesizer) Synthesize(ctx *SynthesisContext) ([]*coreauth.Auth, error) {
 	out := make([]*coreauth.Auth, 0, 32)
 	if ctx == nil || ctx.Config == nil {
@@ -87,7 +54,6 @@ func (s *ConfigSynthesizer) Synthesize(ctx *SynthesisContext) ([]*coreauth.Auth,
 	// xAI API Keys
 	out = append(out, s.synthesizeXAIKeys(ctx)...)
 	// OpenAI-compat
-	out = append(out, s.synthesizeOpenAICompat(ctx)...)
 
 	return out, nil
 }
@@ -243,129 +209,6 @@ func (s *ConfigSynthesizer) synthesizeCodexStyleKeys(ctx *SynthesisContext, entr
 			a.Metadata = nil
 		}
 		out = append(out, a)
-	}
-	return out
-}
-
-// synthesizeOpenAICompat creates Auth entries for OpenAI-compatible providers.
-func (s *ConfigSynthesizer) synthesizeOpenAICompat(ctx *SynthesisContext) []*coreauth.Auth {
-	cfg := ctx.Config
-	now := ctx.Now
-	idGen := ctx.IDGenerator
-
-	out := make([]*coreauth.Auth, 0)
-	for i := range cfg.OpenAICompatibility {
-		compat := &cfg.OpenAICompatibility[i]
-		if compat.Disabled {
-			continue
-		}
-		providerName := strings.ToLower(strings.TrimSpace(compat.Name))
-		if providerName == "" {
-			providerName = "openai-compatibility"
-		}
-		internalProviderKey := util.OpenAICompatibleProviderKey(providerName)
-		base := strings.TrimSpace(compat.BaseURL)
-		disableCooling := compat.DisableCooling
-
-		// Handle new APIKeyEntries format (preferred)
-		createdEntries := 0
-		for j := range compat.APIKeyEntries {
-			entry := &compat.APIKeyEntries[j]
-			key := strings.TrimSpace(entry.APIKey)
-			proxyURL := strings.TrimSpace(entry.ProxyURL)
-			effectivePool := openAICompatConnectionPool(compat, entry)
-			idKind := fmt.Sprintf("openai-compatibility:%s", providerName)
-			idParts := []string{key, base, proxyURL}
-			if poolID := config.FormatConnectionPoolDedupID(effectivePool); poolID != "" {
-				idParts = append(idParts, poolID)
-			}
-			id, token := idGen.Next(idKind, idParts...)
-			attrs := map[string]string{
-				"source":       fmt.Sprintf("config:%s[%s]", providerName, token),
-				"base_url":     base,
-				"compat_name":  compat.Name,
-				"provider_key": internalProviderKey,
-				"config_index": strconv.Itoa(i),
-			}
-			metadata := map[string]any{}
-			if disableCooling != nil {
-				metadata["disable_cooling"] = *disableCooling
-			}
-			addRequestRetryToMetadata(compat.RequestRetry, metadata)
-			addRequestScopedErrorsToMetadata(compat.RequestScopedErrors, metadata)
-			if compat.Priority != 0 {
-				attrs["priority"] = strconv.Itoa(compat.Priority)
-			}
-			if key != "" {
-				attrs["api_key"] = key
-			}
-			if hash := diff.ComputeOpenAICompatModelsHash(compat.Models); hash != "" {
-				attrs["models_hash"] = hash
-			}
-			addConfigHeadersToAttrs(compat.Headers, attrs)
-			a := &coreauth.Auth{
-				ID:                  id,
-				Provider:            internalProviderKey,
-				Label:               compat.Name,
-				Status:              coreauth.StatusActive,
-				ProxyURL:            proxyURL,
-				Attributes:          attrs,
-				Metadata:            metadata,
-				CreatedAt:           now,
-				UpdatedAt:           now,
-				ProxyConnectionPool: authProxyConnectionPool(openAICompatConnectionPool(compat, entry)),
-			}
-			if len(a.Metadata) == 0 {
-				a.Metadata = nil
-			}
-			out = append(out, a)
-			createdEntries++
-		}
-		// Fallback: create entry without API key if no APIKeyEntries
-		if createdEntries == 0 {
-			effectivePool := openAICompatConnectionPool(compat, nil)
-			idKind := fmt.Sprintf("openai-compatibility:%s", providerName)
-			idParts := []string{base}
-			if poolID := config.FormatConnectionPoolDedupID(effectivePool); poolID != "" {
-				idParts = append(idParts, poolID)
-			}
-			id, token := idGen.Next(idKind, idParts...)
-			attrs := map[string]string{
-				"source":       fmt.Sprintf("config:%s[%s]", providerName, token),
-				"base_url":     base,
-				"compat_name":  compat.Name,
-				"provider_key": internalProviderKey,
-				"config_index": strconv.Itoa(i),
-			}
-			metadata := map[string]any{}
-			if disableCooling != nil {
-				metadata["disable_cooling"] = *disableCooling
-			}
-			addRequestRetryToMetadata(compat.RequestRetry, metadata)
-			addRequestScopedErrorsToMetadata(compat.RequestScopedErrors, metadata)
-			if compat.Priority != 0 {
-				attrs["priority"] = strconv.Itoa(compat.Priority)
-			}
-			if hash := diff.ComputeOpenAICompatModelsHash(compat.Models); hash != "" {
-				attrs["models_hash"] = hash
-			}
-			addConfigHeadersToAttrs(compat.Headers, attrs)
-			a := &coreauth.Auth{
-				ID:                  id,
-				Provider:            internalProviderKey,
-				Label:               compat.Name,
-				Status:              coreauth.StatusActive,
-				Attributes:          attrs,
-				Metadata:            metadata,
-				CreatedAt:           now,
-				UpdatedAt:           now,
-				ProxyConnectionPool: authProxyConnectionPool(openAICompatConnectionPool(compat, nil)),
-			}
-			if len(a.Metadata) == 0 {
-				a.Metadata = nil
-			}
-			out = append(out, a)
-		}
 	}
 	return out
 }

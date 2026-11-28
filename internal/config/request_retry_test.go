@@ -15,12 +15,7 @@ xai-api-key:
 claude-api-key:
   - api-key: "claude-three"
     request-retry: 3
-openai-compatibility:
-  - name: "compat"
-    base-url: "https://compat.example.com/v1"
-    request-retry: 0
-    api-key-entries:
-      - api-key: "compat-key"
+
 `))
 	if errParse != nil {
 		t.Fatalf("ParseConfigBytes() error = %v", errParse)
@@ -34,9 +29,6 @@ openai-compatibility:
 	}
 	if len(cfg.ClaudeKey) != 1 || cfg.ClaudeKey[0].RequestRetry == nil || *cfg.ClaudeKey[0].RequestRetry != 3 {
 		t.Fatalf("claude[0].request-retry = %v, want 3", valueOrNil(cfg.ClaudeKey))
-	}
-	if len(cfg.OpenAICompatibility) != 1 || cfg.OpenAICompatibility[0].RequestRetry == nil || *cfg.OpenAICompatibility[0].RequestRetry != 0 {
-		t.Fatalf("openai-compatibility[0].request-retry = %v, want 0", cfg.OpenAICompatibility[0].RequestRetry)
 	}
 }
 

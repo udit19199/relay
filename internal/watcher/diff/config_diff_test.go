@@ -84,15 +84,6 @@ func TestBuildConfigChangeDetails(t *testing.T) {
 		OAuthExcludedModels: map[string][]string{
 			"providerA": {"m1"},
 		},
-		OpenAICompatibility: []config.OpenAICompatibility{
-			{
-				Name: "compat-a",
-				APIKeyEntries: []config.OpenAICompatibilityAPIKey{
-					{APIKey: "k1"},
-				},
-				Models: []config.OpenAICompatibilityModel{{Name: "m1"}},
-			},
-		},
 	}
 
 	newCfg := &config.Config{
@@ -107,21 +98,6 @@ func TestBuildConfigChangeDetails(t *testing.T) {
 			"providerA": {"m1", "m2"},
 			"providerB": {"x"},
 		},
-		OpenAICompatibility: []config.OpenAICompatibility{
-			{
-				Name: "compat-a",
-				APIKeyEntries: []config.OpenAICompatibilityAPIKey{
-					{APIKey: "k1"},
-				},
-				Models: []config.OpenAICompatibilityModel{{Name: "m1"}, {Name: "m2"}},
-			},
-			{
-				Name: "compat-b",
-				APIKeyEntries: []config.OpenAICompatibilityAPIKey{
-					{APIKey: "k2"},
-				},
-			},
-		},
 	}
 
 	details := BuildConfigChangeDetails(oldCfg, newCfg)
@@ -133,9 +109,6 @@ func TestBuildConfigChangeDetails(t *testing.T) {
 	expectContains(t, details, "codex.disable-codex-cloaking: false -> true")
 	expectContains(t, details, "oauth-excluded-models[providera]: updated (1 -> 2 entries)")
 	expectContains(t, details, "oauth-excluded-models[providerb]: added (1 entries)")
-	expectContains(t, details, "openai-compatibility:")
-	expectContains(t, details, "  provider added: compat-b (api-keys=1, models=0)")
-	expectContains(t, details, "  provider updated: compat-a (models 1 -> 2)")
 }
 
 func TestBuildConfigChangeDetails_NoChanges(t *testing.T) {
@@ -264,16 +237,8 @@ func TestBuildConfigChangeDetails_SecretsAndCounts(t *testing.T) {
 }
 
 func TestBuildConfigChangeDetails_RedactsEndpointURLs(t *testing.T) {
-	oldCfg := &config.Config{
-		OpenAICompatibility: []config.OpenAICompatibility{{
-			BaseURL: "https://old-user:old-pass@old-compat.example/v1?token=old-token",
-		}},
-	}
-	newCfg := &config.Config{
-		OpenAICompatibility: []config.OpenAICompatibility{{
-			BaseURL: "https://new-user:new-pass@new-compat.example/v1?token=new-token",
-		}},
-	}
+	oldCfg := &config.Config{}
+	newCfg := &config.Config{}
 
 	details := BuildConfigChangeDetails(oldCfg, newCfg)
 	joined := strings.Join(details, "\n")
@@ -390,15 +355,6 @@ func TestBuildConfigChangeDetails_AllBranches(t *testing.T) {
 			APIKeys:    []string{" keyA "},
 		},
 		OAuthExcludedModels: map[string][]string{"p1": {"a"}},
-		OpenAICompatibility: []config.OpenAICompatibility{
-			{
-				Name: "prov-old",
-				APIKeyEntries: []config.OpenAICompatibilityAPIKey{
-					{APIKey: "k1"},
-				},
-				Models: []config.OpenAICompatibilityModel{{Name: "m1"}},
-			},
-		},
 	}
 	newCfg := &config.Config{
 		Port:                          2,
@@ -427,20 +383,6 @@ func TestBuildConfigChangeDetails_AllBranches(t *testing.T) {
 			APIKeys:    []string{"keyB"},
 		},
 		OAuthExcludedModels: map[string][]string{"p1": {"b", "c"}, "p2": {"d"}},
-		OpenAICompatibility: []config.OpenAICompatibility{
-			{
-				Name: "prov-old",
-				APIKeyEntries: []config.OpenAICompatibilityAPIKey{
-					{APIKey: "k1"},
-					{APIKey: "k2"},
-				},
-				Models: []config.OpenAICompatibilityModel{{Name: "m1"}, {Name: "m2"}},
-			},
-			{
-				Name:          "prov-new",
-				APIKeyEntries: []config.OpenAICompatibilityAPIKey{{APIKey: "k3"}},
-			},
-		},
 	}
 
 	changes := BuildConfigChangeDetails(oldCfg, newCfg)
@@ -470,7 +412,6 @@ func TestBuildConfigChangeDetails_AllBranches(t *testing.T) {
 	expectContains(t, changes, "oauth-excluded-models[p2]: added (1 entries)")
 	expectContains(t, changes, "remote-management.allow-remote: false -> true")
 	expectContains(t, changes, "remote-management.secret-key: deleted")
-	expectContains(t, changes, "openai-compatibility:")
 }
 
 func TestFormatProxyURL(t *testing.T) {
@@ -545,11 +486,6 @@ func TestBuildConfigChangeDetails_APIKeyConnectionPool(t *testing.T) {
 	maxIdle := 4
 	oldCfg := &config.Config{
 		CodexKey: []config.CodexKey{{APIKey: "k", BaseURL: "https://ollama.com/v1"}},
-		OpenAICompatibility: []config.OpenAICompatibility{{
-			Name:          "compat",
-			BaseURL:       "https://compat.example.com",
-			APIKeyEntries: []config.OpenAICompatibilityAPIKey{{APIKey: "k"}},
-		}},
 	}
 	newCfg := &config.Config{
 		CodexKey: []config.CodexKey{{
@@ -561,18 +497,11 @@ func TestBuildConfigChangeDetails_APIKeyConnectionPool(t *testing.T) {
 				MaxIdleConnsPerHost: &maxIdle,
 			},
 		}},
-		OpenAICompatibility: []config.OpenAICompatibility{{
-			Name:           "compat",
-			BaseURL:        "https://compat.example.com",
-			ConnectionPool: &config.ProxyConnectionPoolConfig{Enabled: &enabled},
-			APIKeyEntries:  []config.OpenAICompatibilityAPIKey{{APIKey: "k"}},
-		}},
 	}
 	changes := BuildConfigChangeDetails(oldCfg, newCfg)
 	expectContains(t, changes, "codex[0].connection-pool.enabled: <unset> -> true")
 	expectContains(t, changes, `codex[0].connection-pool.idle-conn-timeout: "" -> "300s"`)
 	expectContains(t, changes, "codex[0].connection-pool.max-idle-conns-per-host: <unset> -> 4")
-	expectContains(t, changes, "  provider updated: compat (connection-pool updated)")
 }
 
 func TestBuildConfigChangeDetails_KVStore(t *testing.T) {

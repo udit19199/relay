@@ -64,7 +64,6 @@ func SaveConfigPreserveComments(configFile string, cfg *Config, migrateV8 ...boo
 		removeRemovedIntegrationKeys(original.Content[0])
 		removeLegacyGenerativeLanguageKeys(original.Content[0])
 	}
-	removeLegacyOpenAICompatAPIKeys(original.Content[0])
 
 	pruneMappingToGeneratedKeys(original.Content[0], generated.Content[0], "oauth-excluded-models")
 	pruneMappingToGeneratedKeys(original.Content[0], generated.Content[0], "oauth-model-alias")
@@ -850,7 +849,7 @@ func shouldPruneNestedMappingKeys(path []string) bool {
 	switch parent {
 	case "claude-api-key":
 		return last == "cloak" || last == "headers"
-	case "codex-api-key", "xai-api-key", "openai-compatibility":
+	case "codex-api-key", "xai-api-key":
 		return last == "headers"
 	default:
 		return false
@@ -893,25 +892,6 @@ func NormalizeCollectionNodeStyles(node *yaml.Node) {
 		}
 	default:
 		// Scalars keep their existing style to preserve quoting
-	}
-}
-
-func removeLegacyOpenAICompatAPIKeys(root *yaml.Node) {
-	if root == nil || root.Kind != yaml.MappingNode {
-		return
-	}
-	idx := findMapKeyIndex(root, "openai-compatibility")
-	if idx < 0 || idx+1 >= len(root.Content) {
-		return
-	}
-	seq := root.Content[idx+1]
-	if seq == nil || seq.Kind != yaml.SequenceNode {
-		return
-	}
-	for i := range seq.Content {
-		if seq.Content[i] != nil && seq.Content[i].Kind == yaml.MappingNode {
-			removeMapKey(seq.Content[i], "api-keys")
-		}
 	}
 }
 

@@ -18,7 +18,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-func TestPutOpenAICompatConcurrentWithAuthFieldsPatch_Issue6559(t *testing.T) {
+func TestPutClaudeKeysConcurrentWithAuthFieldsPatch_Issue6559(t *testing.T) {
 	authDir := t.TempDir()
 	fileName := "codex-race-6559.json"
 	filePath := filepath.Join(authDir, fileName)
@@ -54,14 +54,11 @@ func TestPutOpenAICompatConcurrentWithAuthFieldsPatch_Issue6559(t *testing.T) {
 			SecretKey:   string(hashedSecret),
 			AllowRemote: true,
 		},
-		OpenAICompatibility: []config.OpenAICompatibility{
+		ClaudeKey: []config.ClaudeKey{
 			{
-				Name:    "compat-initial",
-				BaseURL: "https://compat.example.com/v1",
-				APIKeyEntries: []config.OpenAICompatibilityAPIKey{
-					{APIKey: "sk-initial"},
-				},
-				Models: []config.OpenAICompatibilityModel{
+				APIKey:  "sk-initial",
+				BaseURL: "https://claude.example.com/v1",
+				Models: []config.ClaudeModel{
 					{Name: "model-initial", Alias: "alias-initial"},
 				},
 			},
@@ -138,14 +135,14 @@ func TestPutOpenAICompatConcurrentWithAuthFieldsPatch_Issue6559(t *testing.T) {
 		defer wg.Done()
 		<-start
 		for i := 0; i < iterations; i++ {
-			putBody := fmt.Sprintf(`[{"name":"compat-%d","base-url":"https://compat.example.com/v1","api-key-entries":[{"api-key":"sk-%d"}],"models":[{"name":"model-%d","alias":"alias-%d"}]}]`, i, i, i, i)
+			putBody := fmt.Sprintf(`[{"api-key":"sk-%d","base-url":"https://claude.example.com/v1","models":[{"name":"model-%d","alias":"alias-%d"}]}]`, i, i, i)
 			rec := httptest.NewRecorder()
-			req := httptest.NewRequest(http.MethodPut, "/v0/management/openai-compatibility", strings.NewReader(putBody))
+			req := httptest.NewRequest(http.MethodPut, "/v0/management/claude-api-key", strings.NewReader(putBody))
 			req.Header.Set("Authorization", "Bearer "+secretKey)
 			req.Header.Set("Content-Type", "application/json")
 			handler.ServeHTTP(rec, req)
 			if rec.Code != http.StatusOK {
-				t.Errorf("PUT openai-compatibility failed: status=%d body=%s", rec.Code, rec.Body.String())
+				t.Errorf("PUT claude-api-key failed: status=%d body=%s", rec.Code, rec.Body.String())
 				return
 			}
 		}
@@ -172,7 +169,7 @@ func TestPutOpenAICompatConcurrentWithAuthFieldsPatch_Issue6559(t *testing.T) {
 	wg.Wait()
 
 	// Ensure the final persisted configuration is reloaded through the watcher pipeline
-	// and verify both the patched auth prefix and final openai-compatibility model are registered.
+	// and verify both the patched auth prefix and final claude key model are registered.
 	service.reloadConfigFromWatcher()
 	service.registerConfigAPIKeyAuths(ctx, service.currentConfig())
 
@@ -190,11 +187,11 @@ func TestPutOpenAICompatConcurrentWithAuthFieldsPatch_Issue6559(t *testing.T) {
 		}
 	}
 	if !foundCompatModel {
-		t.Fatalf("expected registered openai-compatibility auth to support final model %q", finalCompatAlias)
+		t.Fatalf("expected registered claude api-key auth to support final model %q", finalCompatAlias)
 	}
 }
 
-func TestPutOpenAICompatConcurrentWithConfigReloadAndAuthUpdate_Issue6559(t *testing.T) {
+func TestPutClaudeKeysConcurrentWithConfigReloadAndAuthUpdate_Issue6559(t *testing.T) {
 	authDir := t.TempDir()
 	fileName := "codex-reload-race-6559.json"
 	filePath := filepath.Join(authDir, fileName)
@@ -230,14 +227,11 @@ func TestPutOpenAICompatConcurrentWithConfigReloadAndAuthUpdate_Issue6559(t *tes
 				SecretKey:   string(hashedSecret),
 				AllowRemote: true,
 			},
-			OpenAICompatibility: []config.OpenAICompatibility{
+			ClaudeKey: []config.ClaudeKey{
 				{
-					Name:    fmt.Sprintf("compat-reload-%d", iter),
-					BaseURL: "https://compat.example.com/v1",
-					APIKeyEntries: []config.OpenAICompatibilityAPIKey{
-						{APIKey: fmt.Sprintf("sk-reload-%d", iter)},
-					},
-					Models: []config.OpenAICompatibilityModel{
+					APIKey:  fmt.Sprintf("sk-reload-%d", iter),
+					BaseURL: "https://claude.example.com/v1",
+					Models: []config.ClaudeModel{
 						{Name: fmt.Sprintf("model-reload-%d", iter), Alias: fmt.Sprintf("alias-reload-%d", iter)},
 					},
 				},
@@ -297,14 +291,14 @@ func TestPutOpenAICompatConcurrentWithConfigReloadAndAuthUpdate_Issue6559(t *tes
 		defer wg.Done()
 		<-start
 		for i := 0; i < iterations; i++ {
-			putBody := fmt.Sprintf(`[{"name":"compat-%d","base-url":"https://compat.example.com/v1","api-key-entries":[{"api-key":"sk-%d"}],"models":[{"name":"model-%d","alias":"alias-%d"}]}]`, i, i, i, i)
+			putBody := fmt.Sprintf(`[{"api-key":"sk-%d","base-url":"https://claude.example.com/v1","models":[{"name":"model-%d","alias":"alias-%d"}]}]`, i, i, i)
 			rec := httptest.NewRecorder()
-			req := httptest.NewRequest(http.MethodPut, "/v0/management/openai-compatibility", strings.NewReader(putBody))
+			req := httptest.NewRequest(http.MethodPut, "/v0/management/claude-api-key", strings.NewReader(putBody))
 			req.Header.Set("Authorization", "Bearer "+secretKey)
 			req.Header.Set("Content-Type", "application/json")
 			handler.ServeHTTP(rec, req)
 			if rec.Code != http.StatusOK {
-				t.Errorf("PUT openai-compatibility failed: status=%d body=%s", rec.Code, rec.Body.String())
+				t.Errorf("PUT claude-api-key failed: status=%d body=%s", rec.Code, rec.Body.String())
 				return
 			}
 		}
@@ -347,6 +341,6 @@ func TestPutOpenAICompatConcurrentWithConfigReloadAndAuthUpdate_Issue6559(t *tes
 		}
 	}
 	if !foundReloadModel {
-		t.Fatalf("expected registered openai-compatibility auth to support final reloaded model %q", finalReloadAlias)
+		t.Fatalf("expected registered claude api-key auth to support final reloaded model %q", finalReloadAlias)
 	}
 }

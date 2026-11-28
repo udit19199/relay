@@ -12,12 +12,6 @@ import (
 	"github.com/udit19199/relay/internal/registry"
 )
 
-// ComputeOpenAICompatModelsHash returns a stable hash for OpenAI-compat models.
-// Used to detect model list changes during hot reload.
-func ComputeOpenAICompatModelsHash(models []config.OpenAICompatibilityModel) string {
-	return modelconfig.ComputeOpenAICompatModelsHash(models)
-}
-
 // ComputeClaudeModelsHash returns a stable hash for Claude model aliases.
 func ComputeClaudeModelsHash(models []config.ClaudeModel) string {
 	return modelconfig.ComputeClaudeModelsHash(models)

@@ -1228,23 +1228,6 @@ func executorKeyFromAuth(auth *Auth) string {
 	if auth == nil {
 		return ""
 	}
-	if auth.Attributes != nil {
-		providerKey := strings.TrimSpace(auth.Attributes["provider_key"])
-		compatName := strings.TrimSpace(auth.Attributes["compat_name"])
-		if compatName != "" {
-			if providerKey == "" {
-				providerKey = compatName
-			}
-			return util.OpenAICompatibleProviderKey(providerKey)
-		}
-	}
-	if authProviderIs(auth, "openai-compatibility") {
-		providerKey := strings.TrimSpace(auth.Label)
-		if providerKey == "" {
-			providerKey = "openai-compatibility"
-		}
-		return util.OpenAICompatibleProviderKey(providerKey)
-	}
 	return strings.ToLower(strings.TrimSpace(auth.Provider))
 }
 

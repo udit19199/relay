@@ -16,22 +16,15 @@ xai-api-key:
   - api-key: xai-key
     base-url: https://api.x.ai/v1
     disable-cooling: false
-openai-compatibility:
-  - name: compat
-    base-url: https://compat.example.com
-    disable-cooling: false
-    api-key-entries:
-      - api-key: compat-key
 `))
 	if errParse != nil {
 		t.Fatalf("ParseConfigBytes() error = %v", errParse)
 	}
 
 	overrides := map[string]*bool{
-		"claude":               cfg.ClaudeKey[0].DisableCooling,
-		"codex":                cfg.CodexKey[0].DisableCooling,
-		"xai":                  cfg.XAIKey[0].DisableCooling,
-		"openai compatibility": cfg.OpenAICompatibility[0].DisableCooling,
+		"claude": cfg.ClaudeKey[0].DisableCooling,
+		"codex":  cfg.CodexKey[0].DisableCooling,
+		"xai":    cfg.XAIKey[0].DisableCooling,
 	}
 	for name, override := range overrides {
 		if override == nil || *override {

@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/udit19199/relay/internal/config"
-	runtimeexecutor "github.com/udit19199/relay/internal/runtime/executor"
 	coreauth "github.com/udit19199/relay/internal/service/auth"
 	coreexecutor "github.com/udit19199/relay/internal/service/executor"
 )
@@ -71,66 +70,5 @@ func TestRegisterAvailableExecutors(t *testing.T) {
 		if _, ok := service.coreManager.Executor(provider); ok {
 			t.Fatalf("fork: executor for stripped provider %s must not be registered", provider)
 		}
-	}
-}
-
-func TestRegisterExecutorForAuth_OpenAICompatUsesNamespacedProviderKey(t *testing.T) {
-	testCases := []struct {
-		name  string
-		auths []*coreauth.Auth
-	}{
-		{
-			name: "native first",
-			auths: []*coreauth.Auth{
-				{ID: "native-xai", Provider: "xai"},
-				openAICompatXAIAuth(),
-			},
-		},
-		{
-			name: "compat first",
-			auths: []*coreauth.Auth{
-				openAICompatXAIAuth(),
-				{ID: "native-xai", Provider: "xai"},
-			},
-		},
-	}
-
-	for _, tt := range testCases {
-		t.Run(tt.name, func(t *testing.T) {
-			service := &Service{
-				cfg:         &config.Config{},
-				coreManager: coreauth.NewManager(nil, nil, nil),
-			}
-
-			service.registerExecutorsForAuths(tt.auths, true)
-
-			nativeExecutor, okNative := service.coreManager.Executor("xai")
-			if !okNative {
-				t.Fatal("expected native xai executor")
-			}
-			if _, okKimi := nativeExecutor.(*runtimeexecutor.XAIAutoExecutor); !okKimi {
-				t.Fatalf("native executor type = %T, want *executor.XAIAutoExecutor", nativeExecutor)
-			}
-
-			compatExecutor, okCompat := service.coreManager.Executor("openai-compatible-xai")
-			if !okCompat {
-				t.Fatal("expected namespaced OpenAI-compatible executor")
-			}
-			if _, okOpenAICompat := compatExecutor.(*runtimeexecutor.OpenAICompatExecutor); !okOpenAICompat {
-				t.Fatalf("compat executor type = %T, want *executor.OpenAICompatExecutor", compatExecutor)
-			}
-		})
-	}
-}
-
-func openAICompatXAIAuth() *coreauth.Auth {
-	return &coreauth.Auth{
-		ID:       "compat-xai",
-		Provider: "openai-compatibility",
-		Label:    "xai",
-		Attributes: map[string]string{
-			"compat_name":  "xai",
-			"provider_key": "xai",
-		},
 	}
 }

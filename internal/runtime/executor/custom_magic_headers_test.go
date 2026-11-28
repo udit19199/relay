@@ -23,11 +23,7 @@ func TestCustomMagicHeaders_OpenAICompat(t *testing.T) {
 	}))
 	defer server.Close()
 
-	executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{
-		OpenAICompatibility: []config.OpenAICompatibility{{
-			Name: "compat",
-		}},
-	})
+	executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{})
 	auth := &coreauth.Auth{
 		Provider: "openai-compatibility",
 		Attributes: map[string]string{
@@ -85,9 +81,7 @@ func TestOpenAICompatExecutor_UserAgentPassthroughAndDefault(t *testing.T) {
 	}))
 	defer server.Close()
 
-	executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{
-		OpenAICompatibility: []config.OpenAICompatibility{{Name: "compat"}},
-	})
+	executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{})
 	baseAuth := &coreauth.Auth{
 		Provider: "openai-compatibility",
 		Attributes: map[string]string{
@@ -264,11 +258,7 @@ func TestCustomMagicHeaders_OpenAICompat_Stream(t *testing.T) {
 	}))
 	defer server.Close()
 
-	executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{
-		OpenAICompatibility: []config.OpenAICompatibility{{
-			Name: "compat",
-		}},
-	})
+	executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{})
 	auth := &coreauth.Auth{
 		Provider: "openai-compatibility",
 		Attributes: map[string]string{
@@ -373,11 +363,7 @@ func TestCustomMagicHeaders_CPASessionID_OpenAICompat(t *testing.T) {
 	}))
 	defer server.Close()
 
-	executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{
-		OpenAICompatibility: []config.OpenAICompatibility{{
-			Name: "compat",
-		}},
-	})
+	executor := NewOpenAICompatExecutor("openai-compatibility", &config.Config{})
 	auth := &coreauth.Auth{
 		Provider: "openai-compatibility",
 		Attributes: map[string]string{
@@ -561,12 +547,6 @@ func TestCustomMagicHeaders_CPASessionID_SessionAffinityOnAndOff(t *testing.T) {
 				Routing: config.RoutingConfig{
 					SessionAffinity: sessionAffinity,
 				},
-				OpenAICompatibility: []config.OpenAICompatibility{{
-					Name: "compat",
-					Headers: map[string]string{
-						"X-CPA-Session": "$CPA-SESSION-ID",
-					},
-				}},
 			}
 
 			executor := NewOpenAICompatExecutor("openai-compatibility", cfg)

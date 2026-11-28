@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	internalconfig "github.com/udit19199/relay/internal/config"
 	"github.com/udit19199/relay/internal/registry"
 	coreexecutor "github.com/udit19199/relay/internal/service/executor"
 )
@@ -398,62 +397,5 @@ func TestManager_ShouldRetryAfterError_429EnforcesCooldownWaitEvenWithLargeMaxWa
 	}
 	if wait < minQuotaCooldownFloor {
 		t.Fatalf("wait = %v, want >= %v (must enforce positive cooldown wait, not zero-wait loop)", wait, minQuotaCooldownFloor)
-	}
-}
-
-func TestClosestCooldownWaitWithAttempted_RespectsManagerAndProviderCoolingOverrides(t *testing.T) {
-	withQuotaCooldownEnabled(t)
-
-	manager := NewManager(nil, nil, nil)
-	now := time.Now()
-	expired := now.Add(-5 * time.Second)
-
-	model := "compat-model-override"
-	auth := &Auth{
-		ID:       "auth-compat-override",
-		Provider: "openai-compatibility",
-		Attributes: map[string]string{
-			"provider_key": "custom-llm",
-		},
-		ModelStates: map[string]*ModelState{
-			model: {
-				Status:         StatusError,
-				Unavailable:    true,
-				NextRetryAfter: expired,
-				Quota:          QuotaState{Exceeded: true, Reason: "quota", NextRecoverAt: expired},
-			},
-		},
-	}
-
-	reg := registry.GetGlobalRegistry()
-	reg.RegisterClient(auth.ID, "openai-compatibility", []*registry.ModelInfo{{ID: model}})
-	t.Cleanup(func() { reg.UnregisterClient(auth.ID) })
-
-	if _, errRegister := manager.Register(WithSkipPersist(context.Background()), auth); errRegister != nil {
-		t.Fatalf("Register returned error: %v", errRegister)
-	}
-
-	attempted := map[string]struct{}{auth.ID: {}}
-	eligibility := authSelectionEligibilityForRequest(context.Background(), coreexecutor.Options{})
-
-	// 1. Without provider override (cooling enabled): attempted auth after 429 enforces wait >= 10s.
-	wait, found := manager.closestCooldownWaitWithAttempted([]string{"openai-compatibility"}, model, 0, eligibility, "", 5, http.StatusTooManyRequests, attempted)
-	if !found || wait < minQuotaCooldownFloor {
-		t.Fatalf("cooling enabled: wait = %v, want >= %v", wait, minQuotaCooldownFloor)
-	}
-
-	// 2. With provider override setting disable_cooling = true:
-	disableCooling := true
-	manager.SetConfig(&internalconfig.Config{
-		OpenAICompatibility: []internalconfig.OpenAICompatibility{{
-			Name:           "custom-llm",
-			DisableCooling: &disableCooling,
-		}},
-	})
-
-	// Now cooling is disabled via provider override: attempted auth should allow immediate retry (wait = 0, found = true).
-	waitDisabled, foundDisabled := manager.closestCooldownWaitWithAttempted([]string{"openai-compatibility"}, model, 0, eligibility, "", 5, http.StatusTooManyRequests, attempted)
-	if !foundDisabled || waitDisabled != 0 {
-		t.Fatalf("provider cooling disabled: wait = %v, found = %t; want (0, true)", waitDisabled, foundDisabled)
 	}
 }

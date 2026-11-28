@@ -14,7 +14,7 @@ import (
 
 // registerModelsForAuth (re)binds provider models in the global registry using the core auth ID as client identifier.
 func (s *Service) registerModelsForAuth(ctx context.Context, a *coreauth.Auth) bool {
-	return s.registerModelsForAuthWithCache(ctx, a, nil)
+	return s.registerModelsForAuthWithConfig(ctx, s.currentConfig(), a)
 }
 
 // registerModelsForAuthWithCache reports only whether the publication
@@ -23,11 +23,7 @@ func (s *Service) registerModelsForAuth(ctx context.Context, a *coreauth.Auth) b
 // latest auth. True also covers paths that attempt no publication
 // (cancellation, resolution errors, invalid input), so it never by itself
 // proves that models were published.
-func (s *Service) registerModelsForAuthWithCache(ctx context.Context, a *coreauth.Auth, compatCache *openAICompatibilityRegistrationCache) bool {
-	return s.registerModelsForAuthWithConfigAndCache(ctx, s.currentConfig(), a, compatCache)
-}
-
-func (s *Service) registerModelsForAuthWithConfigAndCache(ctx context.Context, cfg *config.Config, a *coreauth.Auth, compatCache *openAICompatibilityRegistrationCache) bool {
+func (s *Service) registerModelsForAuthWithConfig(ctx context.Context, cfg *config.Config, a *coreauth.Auth) bool {
 	if a == nil || a.ID == "" {
 		return true
 	}
@@ -64,10 +60,6 @@ func (s *Service) registerModelsForAuthWithConfigAndCache(ctx context.Context, c
 		}
 	}
 	provider := strings.ToLower(strings.TrimSpace(a.Provider))
-	compatProviderKey, compatDisplayName, compatDetected := openAICompatInfoFromAuth(a)
-	if compatDetected {
-		provider = "openai-compatibility"
-	}
 	excluded := oauthExcludedModelsForConfig(cfg, provider, authKind)
 	// The "excluded_models" attribute holds only the credential's own exclusions.
 	// When present it takes priority over the global oauth-excluded-models config;
@@ -138,107 +130,6 @@ func (s *Service) registerModelsForAuthWithConfigAndCache(ctx context.Context, c
 	case openCodeGoProvider:
 		models = s.openCodeGoModels(a)
 		models = applyExcludedModels(models, excluded)
-		models = applyExcludedModels(models, excluded)
-	default:
-		// Handle OpenAI-compatibility providers by name using config
-		if cfg != nil {
-			providerKey := provider
-			compatName := strings.TrimSpace(a.Provider)
-			isCompatAuth := false
-			if compatDetected {
-				if compatProviderKey != "" {
-					providerKey = compatProviderKey
-				}
-				if compatDisplayName != "" {
-					compatName = compatDisplayName
-				}
-				isCompatAuth = true
-			}
-			if strings.EqualFold(providerKey, "openai-compatibility") {
-				isCompatAuth = true
-				if a.Attributes != nil {
-					if v := strings.TrimSpace(a.Attributes["compat_name"]); v != "" {
-						compatName = v
-					}
-					if v := strings.TrimSpace(a.Attributes["provider_key"]); v != "" {
-						providerKey = strings.ToLower(v)
-						isCompatAuth = true
-					}
-				}
-				if providerKey == "openai-compatibility" && compatName != "" {
-					providerKey = strings.ToLower(compatName)
-				}
-			} else if a.Attributes != nil {
-				if v := strings.TrimSpace(a.Attributes["compat_name"]); v != "" {
-					compatName = v
-					isCompatAuth = true
-				}
-				if v := strings.TrimSpace(a.Attributes["provider_key"]); v != "" {
-					providerKey = strings.ToLower(v)
-					isCompatAuth = true
-				}
-			}
-			registerCompat := func(compat *config.OpenAICompatibility) bool {
-				if compat == nil || compat.Disabled {
-					return false
-				}
-				isCompatAuth = true
-				ms := buildOpenAICompatibilityConfigModels(compat)
-				if providerKey == "" {
-					providerKey = "openai-compatibility"
-				}
-				if len(ms) > 0 {
-					published = s.registerResolvedModelsForAuthFenced(a, fence, providerKey, applyModelPrefixes(ms, a.Prefix, false))
-				} else {
-					if len(ms) > 0 {
-						published = s.registerResolvedModelsForAuthFenced(a, fence, providerKey, applyModelPrefixes(ms, a.Prefix, false))
-					} else {
-						published = s.unregisterModelsForAuthFenced(a, fence)
-					}
-				}
-				return true
-			}
-			if compatCache != nil && compatCache.cfg == cfg {
-				if cached, ok := compatCache.lookup(a, compatName); ok {
-					isCompatAuth = true
-					if providerKey == "" {
-						providerKey = cached.providerKey
-					}
-					if providerKey == "" {
-						providerKey = "openai-compatibility"
-					}
-					ms := cached.models
-					if len(ms) > 0 {
-						published = s.registerResolvedModelsForAuthFenced(a, fence, providerKey, applyModelPrefixes(ms, a.Prefix, false))
-					} else {
-						if len(ms) > 0 {
-							published = s.registerResolvedModelsForAuthFenced(a, fence, providerKey, applyModelPrefixes(ms, a.Prefix, false))
-						} else {
-							published = s.unregisterModelsForAuthFenced(a, fence)
-						}
-					}
-					return published
-				}
-			}
-			if indexed := configEntryForAuthIndex(a, cfg.OpenAICompatibility); indexed != nil && registerCompat(indexed) {
-				return published
-			}
-			for i := range cfg.OpenAICompatibility {
-				compat := &cfg.OpenAICompatibility[i]
-				if strings.EqualFold(compat.Name, compatName) && registerCompat(compat) {
-					return published
-				}
-			}
-			if isCompatAuth {
-				if len(models) > 0 {
-					published = s.registerResolvedModelsForAuthFenced(a, fence, providerKey, applyModelPrefixes(models, a.Prefix, false))
-				} else {
-					// No matching provider found or models removed entirely; drop any prior registration.
-					published = s.unregisterModelsForAuthFenced(a, fence)
-				}
-				return published
-			}
-		}
 	}
 	if ctx.Err() != nil {
 		return true
@@ -281,14 +172,10 @@ func (s *Service) reconcileRegisteredModelStates(ctx context.Context, auth *core
 //
 // Re-registration is deliberate: most providers start a fresh registry snapshot.
 func (s *Service) refreshModelRegistrationForAuth(current *coreauth.Auth) bool {
-	return s.refreshModelRegistrationForAuthWithContext(context.Background(), current, nil)
+	return s.refreshModelRegistrationForAuthWithContext(context.Background(), current)
 }
 
-func (s *Service) refreshModelRegistrationForAuthWithCache(current *coreauth.Auth, compatCache *openAICompatibilityRegistrationCache) bool {
-	return s.refreshModelRegistrationForAuthWithContext(context.Background(), current, compatCache)
-}
-
-func (s *Service) refreshModelRegistrationForAuthWithContext(ctx context.Context, current *coreauth.Auth, compatCache *openAICompatibilityRegistrationCache) bool {
+func (s *Service) refreshModelRegistrationForAuthWithContext(ctx context.Context, current *coreauth.Auth) bool {
 	if s == nil || s.coreManager == nil || current == nil || current.ID == "" {
 		return false
 	}
@@ -301,7 +188,7 @@ func (s *Service) refreshModelRegistrationForAuthWithContext(ctx context.Context
 	if !current.Disabled {
 		s.ensureExecutorsForAuthWithContext(ctx, current, false)
 	}
-	s.registerModelsForAuthWithCache(ctx, current, compatCache)
+	s.registerModelsForAuth(ctx, current)
 	s.reconcileRegisteredModelStates(ctx, current)
 	if ctx.Err() != nil {
 		return false
@@ -326,7 +213,7 @@ func (s *Service) refreshModelRegistrationForAuthWithContext(ctx context.Context
 	// stale model registrations behind. This may duplicate registration work when
 	// no auth fields changed, but keeps the refresh path simple and correct.
 	s.ensureExecutorsForAuthWithContext(ctx, latest, false)
-	s.registerModelsForAuthWithCache(ctx, latest, compatCache)
+	s.registerModelsForAuth(ctx, latest)
 	if ctx.Err() != nil {
 		return false
 	}
@@ -660,37 +547,6 @@ func buildConfiguredModelInfo(model modelEntry, ownedBy, modelType string, creat
 		info.IsCompat = compatModel.GetIsCompat()
 	}
 	return info
-}
-
-func buildOpenAICompatibilityConfigModels(compat *config.OpenAICompatibility) []*ModelInfo {
-	if compat == nil || len(compat.Models) == 0 {
-		return nil
-	}
-	now := time.Now().Unix()
-	models := make([]*ModelInfo, 0, len(compat.Models))
-	for i := range compat.Models {
-		model := compat.Models[i]
-		modelType := "openai-compatibility"
-		info := buildConfiguredModelInfo(model, compat.Name, modelType, now, strings.TrimSpace(model.Alias), false)
-		if info == nil {
-			continue
-		}
-		thinkingSupport := model.Thinking
-		if thinkingSupport == nil {
-			thinkingSupport = &registry.ThinkingSupport{Levels: []string{"low", "medium", "high"}}
-		}
-		if model.Thinking != nil {
-			info.ExplicitThinking = true
-		}
-		if len(model.InputModalities) > 0 {
-			info.ExplicitInputModalities = true
-		}
-		info.Thinking = modelconfig.NormalizeThinkingSupport(thinkingSupport)
-		info.SupportedInputModalities = normalizeCompatConfigModalities(model.InputModalities)
-		info.SupportedOutputModalities = normalizeCompatConfigModalities(model.OutputModalities)
-		models = append(models, info)
-	}
-	return models
 }
 
 func normalizeCompatConfigModalities(raw []string) []string {
