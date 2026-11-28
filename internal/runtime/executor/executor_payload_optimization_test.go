@@ -39,7 +39,7 @@ func TestExecutorPayloadSingleDocPipelinesByteConsistency(t *testing.T) {
 		raw := []byte(`{"model":"claude-sonnet-4-5","betas":["custom-beta-1"],"prompt_cache_options":{"ttl":"5m"},"tool_choice":{"type":"any"},"thinking":{"type":"enabled","budget_tokens":2048},"messages":[{"role":"user","content":[{"type":"text","text":"hello"}]}]}`)
 
 		byteOut := bytes.Clone(raw)
-		byteOut = checkSystemInstructionsWithMode(byteOut, false)
+		byteOut = checkSystemInstructionsWithMode(byteOut)
 		byteOut = ensureModelMaxTokens(byteOut, "claude-sonnet-4-5")
 		byteOut = disableThinkingIfToolChoiceForced(byteOut)
 		byteOut = ensureCacheControl(byteOut)
@@ -48,7 +48,7 @@ func TestExecutorPayloadSingleDocPipelinesByteConsistency(t *testing.T) {
 		betasByte, byteOut := extractAndRemoveBetas(byteOut)
 
 		doc := ojson.NewDoc(bytes.Clone(raw))
-		checkSystemInstructionsWithModeDoc(doc, false)
+		checkSystemInstructionsWithModeDoc(doc)
 		ensureModelMaxTokensDoc(doc, "claude-sonnet-4-5")
 		disableThinkingIfToolChoiceForcedDoc(doc)
 		ensureCacheControlDoc(doc)

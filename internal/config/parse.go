@@ -40,8 +40,6 @@ func ParseConfigBytes(data []byte) (*Config, error) {
 
 	cfg.KVStore.Path = strings.TrimSpace(cfg.KVStore.Path)
 
-	cfg.NormalizeClaudeConfig()
-
 	// Apply the same sanitization pipeline.
 	cfg.SanitizeCodexKeys()
 	cfg.SanitizeXAIKeys()

@@ -15,7 +15,7 @@ oauth:
   providers:
     codex: {disable-codex-cloaking: true, model-level-cooling: true}
     claude:
-      disable-claude-cloak-mode: true
+      model-level-cooling: true
       header-defaults: {user-agent: oauth-agent}
     xai: {inject-x-search: true}
 api-keys:
@@ -39,7 +39,7 @@ api-keys:
 	for name, value := range map[string]*Config{"parsed": cfg, "cloned": cfg.CloneForRuntime(), "snapshot": decoded} {
 		t.Run(name, func(t *testing.T) {
 			api := value.ForAPIKey()
-			if !api.Codex.DisableCodexCloaking || !api.Codex.ModelLevelCooling || !api.DisableClaudeCloakMode || api.ClaudeHeaderDefaults.UserAgent != "oauth-agent" || !api.XAI.InjectXSearch {
+			if !api.Codex.DisableCodexCloaking || !api.Codex.ModelLevelCooling || !api.Claude.ModelLevelCooling || api.ClaudeHeaderDefaults.UserAgent != "oauth-agent" || !api.XAI.InjectXSearch {
 				t.Fatal("API-key view lost shared upstream settings")
 			}
 			if !api.Codex.StreamBootstrapBuffering || api.CodexKey[0].DisableCodexCloaking == nil || !*api.CodexKey[0].DisableCodexCloaking {
@@ -68,11 +68,11 @@ api-keys:
 }
 
 func TestV8ScopeKeepsLegacyGlobals(t *testing.T) {
-	cfg, err := ParseConfigBytes([]byte("codex: {disable-codex-cloaking: true}\ndisable-claude-cloak-mode: true\n"))
+	cfg, err := ParseConfigBytes([]byte("codex: {disable-codex-cloaking: true}\nclaude: {model-level-cooling: true}\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.ForAPIKey() != cfg || !cfg.ForAPIKey().Codex.DisableCodexCloaking || !cfg.ForAPIKey().DisableClaudeCloakMode {
+	if cfg.ForAPIKey() != cfg || !cfg.ForAPIKey().Codex.DisableCodexCloaking || !cfg.ForAPIKey().Claude.ModelLevelCooling {
 		t.Fatal("legacy-only globals must keep their API-key fallback behavior")
 	}
 }

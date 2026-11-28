@@ -313,24 +313,6 @@ upstream:
     # Default false keeps the translation and catalog behavior that predate tool_search support.
     tool-search: false
 
-    # Days to retain the cloaked currentDate pin per session while no KV store is
-    # active, so an idle gap or a credential
-    # switch cannot re-anchor the date and invalidate earlier thinking signatures and the
-    # prompt cache. Default 7; an explicit 0 keeps the continuity-scoped pin (1h lifetime).
-    # When a KV store (local bbolt or Home KV) is active, session date pins are persisted
-    # permanently and session-date-pin-days is ignored.
-    session-date-pin-days: 7
-
-    # When true, disable Claude request cloaking on OAuth and API-key CLI profiles (the Claude Code CLI disguise and
-    # system prompt replacement), so the original system prompt is passed through to Claude as-is.
-    # Credential attributes and explicit per-key cloak modes override this shared default.
-    # Default false keeps the per-client "auto" behavior (cloak only non-Claude-Code clients).
-    # API-key overrides use api-keys.claude[].keys[].cloak.mode.
-    disable-claude-cloak-mode: false
-
-    # When true, return original model IDs in Anthropic model list responses instead of cloaked IDs.
-    disable-cloaking-model-list: false
-
     # Anthropic-Beta is assembled per request rather than sent as a fixed list, matching
     # Claude Code: context-1m sits right after claude-code, mid-conversation-system
     # is added only for models that accept a role=system turn, advanced-tool-use only when
@@ -370,13 +352,6 @@ upstream:
     #   # did: Anthropic-Beta on custom gateways and x-client-request-id everywhere.
     #   anthropic-beta-strip: []   # remove these names from the derived or caller-supplied set, keeping order
     #   anthropic-beta-append: []  # append these names at the end unless already present
-    #   # Cloaked requests to api.anthropic.com get a "diagnostics" body field like Claude Code, which in
-    #   # turn adds cache-diagnosis-2026-04-07. Set false to stop injecting it (default true).
-    #   inject-diagnostics: true
-    #   # x-client-request-id on first-party CLI-profile requests: "on" (default) synthesizes a fresh
-    #   # UUID per request (a confirmed Claude Code client keeps its own), "passthrough" forwards only
-    #   # the caller's value and never synthesizes one, "off" never sends the header.
-    #   client-request-id: "on"
 
   xai:
     # When true, inject the native x_search tool when the request does not declare it.
@@ -500,14 +475,7 @@ upstream:
 #                                          # "never" / "uncloak": never apply cloaking; on non-CLI API keys, also strip incoming Claude Code identity/billing attribution
 #             # This "cloak" block applies to this api-keys.claude key entry only. For Claude OAuth
 #             # credentials, set the same options in the auth/token JSON file via "cloak_mode" /
-#             # "cloak_strict_mode" / "cloak_sensitive_words" / "cloak_cache_user_id".
-#             # upstream.claude.disable-claude-cloak-mode is the shared default; this key can override it.
-#             strict-mode: false           # false (default): legacy-model whitelist uses a user system-reminder;
-#                                          # all other and future models use messages[].role=system
-#                                          # true: strip caller prompts and keep only Claude Code billing and identity blocks
-#             sensitive-words:             # optional: words to obfuscate with zero-width characters
-#               - "API"
-#               - "proxy"
+#             # "cloak_cache_user_id".
 #             cache-user-id: true          # optional: default is false; set true to reuse cached user_id per API key instead of generating a random one each request
 #             # Every custom tool on a cloaked OAuth request automatically uses a caller-stable opaque mcp__<server>__<tool> alias.
 #

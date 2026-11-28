@@ -283,15 +283,11 @@ func TestBuildConfigChangeDetails_FlagsAndKeys(t *testing.T) {
 			RequestLog: true,
 			ProxyURL:   "http://new-proxy",
 			APIKeys:    []string{" key-1 ", "key-2"},
-			ClaudeCode: config.ClaudeCodeConfig{
-				DisableCloakingModelList: true,
-			},
 		},
 	}
 
 	details := BuildConfigChangeDetails(oldCfg, newCfg)
 	expectContains(t, details, "debug: false -> true")
-	expectContains(t, details, "claude-code.disable-cloaking-model-list: false -> true")
 	expectContains(t, details, "request-log: false -> true")
 	expectContains(t, details, "request-retry: 1 -> 2")
 	expectContains(t, details, "max-retry-interval: 1 -> 3")

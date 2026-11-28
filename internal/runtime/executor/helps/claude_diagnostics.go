@@ -14,10 +14,17 @@ import (
 
 	"github.com/MoeForge/moego/ojson"
 	"github.com/google/uuid"
+	"github.com/udit19199/relay/internal/config"
 	kvstore "github.com/udit19199/relay/internal/kvstore"
 )
 
 const (
+	// claudeSessionDatePinRetention is the fixed sliding retention of the
+	// in-memory session date pin, independent of continuity expiry and
+	// credential switches, so an idle gap or a credential switch cannot
+	// re-anchor the date and invalidate earlier thinking signatures and the
+	// prompt cache. KV-backed pins are permanent instead.
+	claudeSessionDatePinRetention   = config.DefaultClaudeSessionDatePinDays * 24 * time.Hour
 	claudeDiagnosticsTTL            = time.Hour
 	claudeDiagnosticsCleanupPeriod  = 15 * time.Minute
 	claudeDiagnosticsMaxEntries     = 4096
@@ -222,8 +229,8 @@ func IsClaudeSessionDatePinKVActive() bool {
 
 // LookupClaudeSessionDatePin returns the retained pinned date for a session
 // without creating or refreshing it. When a KV store is active, pins are stored
-// permanently and retention is ignored; otherwise non-positive retention returns "".
-func LookupClaudeSessionDatePin(sessionID string, retention time.Duration) string {
+// permanently and never expire.
+func LookupClaudeSessionDatePin(sessionID string) string {
 	pinKey := ClaudeSessionDatePinKey(sessionID)
 	if pinKey == "" {
 		return ""
@@ -247,9 +254,6 @@ func LookupClaudeSessionDatePin(sessionID string, retention time.Duration) strin
 		claudeDiagnosticsState.Lock()
 		defer claudeDiagnosticsState.Unlock()
 		return lookupClaudeSessionDatePinLocked(pinKey, now)
-	}
-	if retention <= 0 {
-		return ""
 	}
 	now := time.Now()
 	claudeDiagnosticsState.Lock()
@@ -330,12 +334,12 @@ func BeginClaudeContinuity(credentialIdentity, sessionID string, isNewPromptTurn
 // PinClaudeSessionDate returns the calendar date pinned for a session,
 // recording date on the first call and returning the pinned value on later
 // calls. When a KV store is active, the pin is persisted permanently under a
-// session-only KV key and retention is ignored. Otherwise, a non-positive
-// retention keeps the legacy continuity-scoped pin (whose lifetime follows
-// claudeDiagnosticsTTL) and a positive retention stores the pin in memory
-// under a session-only key for retention. An unknown continuity key returns
-// date unchanged, matching per-request dates.
-func PinClaudeSessionDate(key, sessionID, date string, retention time.Duration) string {
+// session-only KV key. Otherwise the pin is stored in memory under a
+// session-only key for the fixed sliding retention; a request without a
+// session ID keeps the continuity-scoped pin (whose lifetime follows
+// claudeDiagnosticsTTL). An unknown continuity key returns date unchanged,
+// matching per-request dates.
+func PinClaudeSessionDate(key, sessionID, date string) string {
 	key = strings.TrimSpace(key)
 	sessionID = strings.TrimSpace(sessionID)
 	date = strings.TrimSpace(date)
@@ -426,7 +430,7 @@ func PinClaudeSessionDate(key, sessionID, date string, retention time.Duration) 
 	defer claudeDiagnosticsState.Unlock()
 
 	now := time.Now()
-	if retention <= 0 || sessionID == "" {
+	if sessionID == "" {
 		if entry.pinnedDate == "" {
 			entry.pinnedDate = date
 			claudeDiagnosticsState.entries[key] = entry
@@ -443,7 +447,7 @@ func PinClaudeSessionDate(key, sessionID, date string, retention time.Duration) 
 	if !okPin || (!pin.expiresAt.IsZero() && now.After(pin.expiresAt)) {
 		pin.date = date
 	}
-	pin.expiresAt = now.Add(retention)
+	pin.expiresAt = now.Add(claudeSessionDatePinRetention)
 	claudeDiagnosticsState.datePins[pinKey] = pin
 	return pin.date
 }

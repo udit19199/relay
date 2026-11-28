@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"os"
-	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -384,23 +383,9 @@ func isKnownDefaultValue(path []string, node *yaml.Node) bool {
 		return false
 	}
 
-	// session-date-pin-days is pointer-backed: only an explicit zero is
-	// preserved; the default value must not pollute saves.
-	if len(path) > 0 && path[len(path)-1] == "session-date-pin-days" && node != nil && node.Kind == yaml.ScalarNode && node.Tag == "!!int" && node.Value == "0" {
-		return false
-	}
-
 	// Pointer-backed booleans (such as cache-user-id): explicit false is meaningful and must be preserved.
 	if len(path) > 0 && path[len(path)-1] == "cache-user-id" && node != nil && node.Kind == yaml.ScalarNode && node.Tag == "!!bool" {
 		return false
-	}
-
-	// A parent mapping carrying an explicit session-date-pin-days value must
-	// survive the zero-value check below, or the new key is never written.
-	if node != nil && node.Kind == yaml.MappingNode {
-		if pinIdx := findMapKeyIndex(node, "session-date-pin-days"); pinIdx >= 0 {
-			return false
-		}
 	}
 
 	// First check if it's a zero value
@@ -420,14 +405,6 @@ func isKnownDefaultValue(path []string, node *yaml.Node) bool {
 		switch fullPath {
 		case "pprof.addr":
 			return node.Value == DefaultPprofAddr
-		}
-	}
-
-	// Check integer defaults
-	if node.Kind == yaml.ScalarNode && node.Tag == "!!int" {
-		switch fullPath {
-		case "claude.session-date-pin-days":
-			return node.Value == strconv.Itoa(DefaultClaudeSessionDatePinDays)
 		}
 	}
 

@@ -54,11 +54,11 @@ func getWorkloadFromContext(ctx context.Context) string {
 
 // getCloakConfigFromAuth extracts cloak configuration from the auth's attributes,
 // falling back to its stored metadata (the raw OAuth/token JSON). Returns
-// (cloakMode, strictMode, sensitiveWords, cacheUserID); an empty cloakMode means
+// (cloakMode, cacheUserID); an empty cloakMode means
 // the credential did not explicitly configure a mode.
-func getCloakConfigFromAuth(auth *coreauth.Auth) (cloakMode string, strictMode bool, sensitiveWords []string, cacheUserID bool) {
+func getCloakConfigFromAuth(auth *coreauth.Auth) (cloakMode string, cacheUserID bool) {
 	if auth == nil {
-		return "", false, nil, false
+		return "", false
 	}
 
 	// lookupCloakAttr prefers the executor-facing Attributes, then falls back to the
@@ -80,18 +80,9 @@ func getCloakConfigFromAuth(auth *coreauth.Auth) (cloakMode string, strictMode b
 	// allowing the caller to fall back to the global/default behavior.
 	cloakMode = lookupCloakAttr("cloak_mode")
 
-	strictMode = strings.EqualFold(lookupCloakAttr("cloak_strict_mode"), "true")
-
-	if wordsStr := lookupCloakAttr("cloak_sensitive_words"); wordsStr != "" {
-		sensitiveWords = strings.Split(wordsStr, ",")
-		for i := range sensitiveWords {
-			sensitiveWords[i] = strings.TrimSpace(sensitiveWords[i])
-		}
-	}
-
 	cacheUserID = strings.EqualFold(lookupCloakAttr("cloak_cache_user_id"), "true")
 
-	return cloakMode, strictMode, sensitiveWords, cacheUserID
+	return cloakMode, cacheUserID
 }
 
 func injectFakeUserIDDoc(ctx context.Context, doc *ojson.Doc, apiKey string, useCache bool) (bool, error) {
@@ -654,14 +645,14 @@ const claudeCodeFableReportingOutcomes = `# Reporting outcomes
 
 Report what actually happened, not what you intended. When you say something is done, sent, saved, fixed, or verified, that claim must rest on a result you observed in this session — tool output, the file as it now reads, the page as it now loads — not on what the step should have produced. If you did not check, say you did not check. If any step failed, was skipped, or came back different from what you expected, say so in the first sentence of your report, before anything else, even when the rest of the work succeeded. Never quietly work around a failure in a way that makes it look resolved; a problem the user can see is recoverable, one your summary hides is not. When you stop before the task is complete, your first line says so plainly and names what is left. Do not describe partial work as done, and do not let a summary read as more certain than the evidence behind it.`
 
-func checkSystemInstructionsWithMode(payload []byte, strictMode bool, keepCallerSystemTopLevel ...bool) []byte {
+func checkSystemInstructionsWithMode(payload []byte, keepCallerSystemTopLevel ...bool) []byte {
 	keepAtTopLevel := len(keepCallerSystemTopLevel) > 0 && keepCallerSystemTopLevel[0]
-	return checkSystemInstructionsWithSigningMode(payload, strictMode, false, "2.1.321", "cli", "", keepAtTopLevel)
+	return checkSystemInstructionsWithSigningMode(payload, false, "2.1.321", "cli", "", keepAtTopLevel)
 }
 
-func checkSystemInstructionsWithModeDoc(doc *ojson.Doc, strictMode bool, keepCallerSystemTopLevel ...bool) bool {
+func checkSystemInstructionsWithModeDoc(doc *ojson.Doc, keepCallerSystemTopLevel ...bool) bool {
 	keepAtTopLevel := len(keepCallerSystemTopLevel) > 0 && keepCallerSystemTopLevel[0]
-	return checkSystemInstructionsWithSigningModeDoc(doc, strictMode, false, "2.1.321", "cli", "", keepAtTopLevel)
+	return checkSystemInstructionsWithSigningModeDoc(doc, false, "2.1.321", "cli", "", keepAtTopLevel)
 }
 
 // checkSystemInstructionsWithSigningMode keeps the top-level system in Claude
@@ -669,14 +660,14 @@ func checkSystemInstructionsWithModeDoc(doc *ojson.Doc, strictMode bool, keepCal
 // mid-conversation system message after the first user turn, where supported
 // Claude models give it operator-level authority without changing the cached
 // top-level prefix.
-func checkSystemInstructionsWithSigningMode(payload []byte, strictMode bool, cchSigning bool, version, entrypoint, workload string, keepCallerSystemTopLevel ...bool) []byte {
+func checkSystemInstructionsWithSigningMode(payload []byte, cchSigning bool, version, entrypoint, workload string, keepCallerSystemTopLevel ...bool) []byte {
 	keepAtTopLevel := len(keepCallerSystemTopLevel) > 0 && keepCallerSystemTopLevel[0]
-	return checkSystemInstructionsWithSigningModeAt(payload, strictMode, cchSigning, version, entrypoint, workload, claudeCodeLocalDate(time.Now()), false, "", "", keepAtTopLevel, "")
+	return checkSystemInstructionsWithSigningModeAt(payload, cchSigning, version, entrypoint, workload, claudeCodeLocalDate(time.Now()), false, "", "", keepAtTopLevel, "")
 }
 
-func checkSystemInstructionsWithSigningModeDoc(doc *ojson.Doc, strictMode bool, cchSigning bool, version, entrypoint, workload string, keepCallerSystemTopLevel ...bool) bool {
+func checkSystemInstructionsWithSigningModeDoc(doc *ojson.Doc, cchSigning bool, version, entrypoint, workload string, keepCallerSystemTopLevel ...bool) bool {
 	keepAtTopLevel := len(keepCallerSystemTopLevel) > 0 && keepCallerSystemTopLevel[0]
-	return checkSystemInstructionsWithSigningModeAtDoc(doc, strictMode, cchSigning, version, entrypoint, workload, claudeCodeLocalDate(time.Now()), false, "", "", keepAtTopLevel, "")
+	return checkSystemInstructionsWithSigningModeAtDoc(doc, cchSigning, version, entrypoint, workload, claudeCodeLocalDate(time.Now()), false, "", "", keepAtTopLevel, "")
 }
 
 // isClaudeFable51Model reports whether the model is specifically Fable 5.1 / Mythos 5.1,
@@ -756,7 +747,6 @@ func collectForwardedClaudeSystemPromptBlocksWithCache(system ojson.Result) []fo
 
 func checkSystemInstructionsWithSigningModeAt(
 	payload []byte,
-	strictMode bool,
 	cchSigning bool,
 	version, entrypoint, workload string,
 	currentDate string,
@@ -766,7 +756,7 @@ func checkSystemInstructionsWithSigningModeAt(
 	turnOrigin ...string,
 ) []byte {
 	doc := ojson.NewDoc(payload)
-	if !checkSystemInstructionsWithSigningModeAtDoc(doc, strictMode, cchSigning, version, entrypoint, workload, currentDate, isSubagent, prevReq, promptID, keepCallerSystemTopLevel, turnOrigin...) {
+	if !checkSystemInstructionsWithSigningModeAtDoc(doc, cchSigning, version, entrypoint, workload, currentDate, isSubagent, prevReq, promptID, keepCallerSystemTopLevel, turnOrigin...) {
 		return payload
 	}
 	return doc.Bytes()
@@ -774,7 +764,6 @@ func checkSystemInstructionsWithSigningModeAt(
 
 func checkSystemInstructionsWithSigningModeAtDoc(
 	doc *ojson.Doc,
-	strictMode bool,
 	cchSigning bool,
 	version, entrypoint, workload string,
 	currentDate string,
@@ -805,10 +794,6 @@ func checkSystemInstructionsWithSigningModeAtDoc(
 		systemBlocks = append(systemBlocks, buildTextBlock(claudeCodeFableReportingOutcomes, nil))
 	}
 	_ = doc.SetRawBytes("system", []byte("["+strings.Join(systemBlocks, ",")+"]"))
-	if strictMode {
-		injectClaudeCodeCurrentDateInternalDoc(doc, currentDate, isExplicit)
-		return true
-	}
 
 	forwardedSystemBlocks := collectForwardedClaudeSystemPromptBlocksWithCache(system)
 	if len(forwardedSystemBlocks) == 0 {
@@ -844,20 +829,20 @@ func checkSystemInstructionsWithSigningModeAtDoc(
 // using the same positional mapping as the Messages path. That keeps the counted
 // tokens aligned with the request the caller is about to send while preventing a
 // third-party system prompt from reaching Anthropic in the system slot.
-func relocateClaudeSystemPromptForCountTokens(payload []byte, strictMode bool, explicitCacheMode ...bool) []byte {
+func relocateClaudeSystemPromptForCountTokens(payload []byte, explicitCacheMode ...bool) []byte {
 	isExplicit := (len(explicitCacheMode) > 0 && explicitCacheMode[0]) || isExplicitPromptCacheMode(payload)
-	return relocateClaudeSystemPromptForCountTokensWithPolicy(payload, strictMode, isExplicit, false)
+	return relocateClaudeSystemPromptForCountTokensWithPolicy(payload, isExplicit, false)
 }
 
-func relocateClaudeSystemPromptForCountTokensWithPolicy(payload []byte, strictMode, explicitCacheMode, keepCallerSystemTopLevel bool) []byte {
+func relocateClaudeSystemPromptForCountTokensWithPolicy(payload []byte, explicitCacheMode, keepCallerSystemTopLevel bool) []byte {
 	doc := ojson.NewDoc(payload)
-	if !relocateClaudeSystemPromptForCountTokensWithPolicyDoc(doc, strictMode, explicitCacheMode, keepCallerSystemTopLevel) {
+	if !relocateClaudeSystemPromptForCountTokensWithPolicyDoc(doc, explicitCacheMode, keepCallerSystemTopLevel) {
 		return payload
 	}
 	return doc.Bytes()
 }
 
-func relocateClaudeSystemPromptForCountTokensWithPolicyDoc(doc *ojson.Doc, strictMode, explicitCacheMode, keepCallerSystemTopLevel bool) bool {
+func relocateClaudeSystemPromptForCountTokensWithPolicyDoc(doc *ojson.Doc, explicitCacheMode, keepCallerSystemTopLevel bool) bool {
 	if doc == nil {
 		return false
 	}
@@ -866,12 +851,7 @@ func relocateClaudeSystemPromptForCountTokensWithPolicyDoc(doc *ojson.Doc, stric
 		return false
 	}
 	isExplicit := explicitCacheMode
-	// Strict mode drops caller prompts on the Messages path, so it must not
-	// reintroduce them here either.
-	var forwardedSystemBlocks []forwardedClaudeSystemPromptBlock
-	if !strictMode {
-		forwardedSystemBlocks = collectForwardedClaudeSystemPromptBlocksWithCache(system)
-	}
+	forwardedSystemBlocks := collectForwardedClaudeSystemPromptBlocksWithCache(system)
 	if len(forwardedSystemBlocks) == 0 {
 		return doc.Delete("system") == nil
 	}
@@ -1745,20 +1725,6 @@ func claudeCodeCurrentDateReminderDate(text string) string {
 	return date
 }
 
-func claudeSessionDatePinRetention(cfg *config.Config) time.Duration {
-	if cfg == nil {
-		return 0
-	}
-	return cfg.Claude.SessionDatePinRetention()
-}
-
-func claudeSessionDatePinEnabled(cfg *config.Config) bool {
-	if helps.IsClaudeSessionDatePinKVActive() {
-		return true
-	}
-	return claudeSessionDatePinRetention(cfg) > 0
-}
-
 // claudeCallerCurrentDateReminderDate returns the date of the first valid
 // caller-supplied currentDate reminder in the first user message.
 func claudeCallerCurrentDateReminderDate(payload []byte) string {
@@ -1843,10 +1809,10 @@ func stripFirstUserClaudeCodeCurrentDateReminderDoc(doc *ojson.Doc) bool {
 	return doc.Set(contentPath, stripped) == nil
 }
 
-// resolveClaudeSessionPinnedDate resolves the session date pin. With a
-// configured retention, an existing pin always wins; a caller-supplied
-// currentDate reminder only seeds the first anchor, so a later caller date
-// cannot rewrite the established conversation prefix.
+// resolveClaudeSessionPinnedDate resolves the session date pin. An existing
+// pin always wins; a caller-supplied currentDate reminder only seeds the first
+// anchor, so a later caller date cannot rewrite the established conversation
+// prefix.
 func resolveClaudeSessionPinnedDate(
 	cfg *config.Config,
 	auth *coreauth.Auth,
@@ -1854,23 +1820,19 @@ func resolveClaudeSessionPinnedDate(
 	continuityKey string,
 	sessionID string,
 ) string {
-	retention := claudeSessionDatePinRetention(cfg)
 	candidate := claudeCodeLocalDate(claudeCodeCurrentTime(cfg, auth))
-	if !claudeSessionDatePinEnabled(cfg) {
-		return helps.PinClaudeSessionDate(continuityKey, sessionID, candidate, retention)
-	}
-	if existing := helps.LookupClaudeSessionDatePin(sessionID, retention); existing != "" {
+	if existing := helps.LookupClaudeSessionDatePin(sessionID); existing != "" {
 		if helps.IsClaudeSessionDatePinKVActive() {
 			return existing
 		}
 		// Re-pin the anchored date so the sliding retention refreshes
 		// without ever changing the established prefix.
-		return helps.PinClaudeSessionDate(continuityKey, sessionID, existing, retention)
+		return helps.PinClaudeSessionDate(continuityKey, sessionID, existing)
 	}
 	if callerDate := claudeCallerCurrentDateReminderDate(payload); callerDate != "" {
 		candidate = callerDate
 	}
-	return helps.PinClaudeSessionDate(continuityKey, sessionID, candidate, retention)
+	return helps.PinClaudeSessionDate(continuityKey, sessionID, candidate)
 }
 
 func resolveClaudeSessionPinnedDateDoc(
@@ -1880,21 +1842,17 @@ func resolveClaudeSessionPinnedDateDoc(
 	continuityKey string,
 	sessionID string,
 ) string {
-	retention := claudeSessionDatePinRetention(cfg)
 	candidate := claudeCodeLocalDate(claudeCodeCurrentTime(cfg, auth))
-	if !claudeSessionDatePinEnabled(cfg) {
-		return helps.PinClaudeSessionDate(continuityKey, sessionID, candidate, retention)
-	}
-	if existing := helps.LookupClaudeSessionDatePin(sessionID, retention); existing != "" {
+	if existing := helps.LookupClaudeSessionDatePin(sessionID); existing != "" {
 		if helps.IsClaudeSessionDatePinKVActive() {
 			return existing
 		}
-		return helps.PinClaudeSessionDate(continuityKey, sessionID, existing, retention)
+		return helps.PinClaudeSessionDate(continuityKey, sessionID, existing)
 	}
 	if callerDate := claudeCallerCurrentDateReminderDateDoc(doc); callerDate != "" {
 		candidate = callerDate
 	}
-	return helps.PinClaudeSessionDate(continuityKey, sessionID, candidate, retention)
+	return helps.PinClaudeSessionDate(continuityKey, sessionID, candidate)
 }
 
 // injectClaudeCodeCurrentDate stamps the currentDate reminder into the first
@@ -2075,9 +2033,7 @@ type claudeWirePolicy struct {
 }
 
 type claudeCloakSettings struct {
-	strictMode     bool
-	sensitiveWords []string
-	cacheUserID    bool
+	cacheUserID bool
 }
 
 func isClaudeCodeIdentitySystemText(text string) bool {
@@ -2173,16 +2129,11 @@ func resolveClaudeWirePolicy(cfg *config.Config, auth *coreauth.Auth, apiKey str
 		cfg = cfg.ForAPIKey()
 	}
 	cloakCfg := resolveClaudeKeyCloakConfig(cfg, auth)
-	attrMode, attrStrict, attrWords, attrCache := getCloakConfigFromAuth(auth)
+	attrMode, attrCache := getCloakConfigFromAuth(auth)
 
 	cloakMode := "auto"
-	if cfg != nil && cfg.DisableClaudeCloakMode {
-		cloakMode = "never"
-	}
 	settings := claudeCloakSettings{
-		strictMode:     attrStrict,
-		sensitiveWords: attrWords,
-		cacheUserID:    attrCache,
+		cacheUserID: attrCache,
 	}
 	explicitMode := strings.ToLower(strings.TrimSpace(attrMode))
 	if attrMode != "" {
@@ -2193,19 +2144,13 @@ func resolveClaudeWirePolicy(cfg *config.Config, auth *coreauth.Auth, apiKey str
 			cloakMode = mode
 			explicitMode = strings.ToLower(mode)
 		}
-		if cloakCfg.StrictMode {
-			settings.strictMode = true
-		}
-		if len(cloakCfg.SensitiveWords) > 0 {
-			settings.sensitiveWords = cloakCfg.SensitiveWords
-		}
 		if cloakCfg.CacheUserID != nil {
 			settings.cacheUserID = *cloakCfg.CacheUserID
 		}
 	}
 
 	fp := resolveClaudeFingerprintPolicy(cfg, auth, apiKey)
-	cloakConfigured := cloakCfg != nil || attrMode != "" || attrStrict || len(attrWords) > 0 || attrCache
+	cloakConfigured := cloakCfg != nil || attrMode != "" || attrCache
 	trimmedMode := strings.ToLower(strings.TrimSpace(cloakMode))
 	uncloak := !fp.ProfileClaudeCodeCLI && (explicitMode == "never" || explicitMode == "uncloak")
 	explicitNever := trimmedMode == "never" && !uncloak
@@ -2247,7 +2192,7 @@ func applyCloaking(
 	confirmedClaudeCode bool,
 	cchSigning bool,
 ) ([]byte, bool, error) {
-	return applyCloakingInternal(ctx, cfg, auth, payload, apiKey, confirmedClaudeCode, cchSigning, true)
+	return applyCloakingInternal(ctx, cfg, auth, payload, apiKey, confirmedClaudeCode, cchSigning)
 }
 
 func applyCloakingInternal(
@@ -2258,11 +2203,10 @@ func applyCloakingInternal(
 	apiKey string,
 	confirmedClaudeCode bool,
 	cchSigning bool,
-	obfuscateSensitiveWords bool,
 	explicitCacheMode ...bool,
 ) ([]byte, bool, error) {
 	doc := ojson.NewDoc(payload)
-	cloaked, changed, errCloak := applyCloakingInternalDoc(ctx, cfg, auth, doc, apiKey, confirmedClaudeCode, cchSigning, obfuscateSensitiveWords, explicitCacheMode...)
+	cloaked, changed, errCloak := applyCloakingInternalDoc(ctx, cfg, auth, doc, apiKey, confirmedClaudeCode, cchSigning, explicitCacheMode...)
 	if errCloak != nil {
 		return nil, false, errCloak
 	}
@@ -2280,7 +2224,6 @@ func applyCloakingInternalDoc(
 	apiKey string,
 	confirmedClaudeCode bool,
 	cchSigning bool,
-	obfuscateSensitiveWords bool,
 	explicitCacheMode ...bool,
 ) (bool, bool, error) {
 	if doc == nil {
@@ -2295,12 +2238,8 @@ func applyCloakingInternalDoc(
 		return false, changed, nil
 	}
 	isExplicit := (len(explicitCacheMode) > 0 && explicitCacheMode[0]) || isExplicitPromptCacheModeContext(ctx)
-	// Strict mode drops caller system prompts entirely, so nothing needs a
-	// destination and an unusable block cannot lose information.
-	if !settings.strictMode {
-		if errSystem := validateClaudeCallerSystemBlocks(doc.Get("system")); errSystem != nil {
-			return false, false, errSystem
-		}
+	if errSystem := validateClaudeCallerSystemBlocks(doc.Get("system")); errSystem != nil {
+		return false, false, errSystem
 	}
 
 	billingVersion := helps.DefaultClaudeVersion(cfg)
@@ -2332,7 +2271,7 @@ func applyCloakingInternalDoc(
 	if pinnedDate == "" {
 		pinnedDate = claudeCodeLocalDate(claudeCodeCurrentTime(cfg, auth))
 	}
-	if !isProbeOrHelper && claudeSessionDatePinEnabled(cfg) {
+	if !isProbeOrHelper {
 		// Strip a string-form caller reminder before the pipeline turns the
 		// content into blocks, so user text is never dropped with it.
 		stripFirstUserClaudeCodeCurrentDateReminderDoc(doc)
@@ -2348,7 +2287,6 @@ func applyCloakingInternalDoc(
 	}
 	checkSystemInstructionsWithSigningModeAtDoc(
 		doc,
-		settings.strictMode,
 		cchSigning,
 		billingVersion,
 		"cli",
@@ -2390,12 +2328,6 @@ func applyCloakingInternalDoc(
 		if _, errFakeUserID := injectFakeUserIDDoc(ctx, doc, apiKey, settings.cacheUserID); errFakeUserID != nil {
 			return false, false, errFakeUserID
 		}
-	}
-
-	// Apply sensitive word obfuscation
-	if obfuscateSensitiveWords && len(settings.sensitiveWords) > 0 {
-		matcher := helps.BuildSensitiveWordMatcher(settings.sensitiveWords)
-		helps.ObfuscateSensitiveWordsDoc(doc, matcher)
 	}
 
 	return true, true, nil

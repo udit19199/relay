@@ -1402,9 +1402,6 @@ func applyClaudeHeadersWithNativeProfile(
 			defaultAcceptEncoding = "identity"
 		}
 		copyClaudeCallerFingerprintHeaders(r.Header, incomingHeaders, confirmedClaudeCode, wirePolicy.Uncloak)
-		if hd.ClientRequestID == config.ClaudeClientRequestIDOff {
-			r.Header.Del("X-Client-Request-Id")
-		}
 		misc.EnsureHeader(r.Header, incomingHeaders, "Anthropic-Version", "2023-06-01")
 		misc.EnsureHeader(r.Header, incomingHeaders, "Accept", defaultAccept)
 		misc.EnsureHeader(r.Header, incomingHeaders, "Accept-Encoding", defaultAcceptEncoding)
@@ -1542,15 +1539,9 @@ func applyClaudeHeadersWithNativeProfile(
 	// request ID they already sent: 2.1.258 attaches the header just for a first-party
 	// base URL, so a helper that arrived without one keeps it absent upstream rather
 	// than gaining a synthesized ID the real client would not have sent.
-	// header-defaults.client-request-id=passthrough forwards only the caller's own
-	// value and never synthesizes one; off never sends the header.
 	incomingClientRequestID := helps.HeaderValueCaseInsensitive(incomingHeaders, "x-client-request-id")
-	if hd.ClientRequestID != config.ClaudeClientRequestIDOff && (isAnthropicBase || (helperProfile && incomingClientRequestID != "")) {
-		if hd.ClientRequestID != config.ClaudeClientRequestIDPassthrough {
-			identityHeader("x-client-request-id", uuid.New().String())
-		} else if incomingClientRequestID != "" {
-			r.Header.Set("x-client-request-id", incomingClientRequestID)
-		}
+	if isAnthropicBase || (helperProfile && incomingClientRequestID != "") {
+		identityHeader("x-client-request-id", uuid.New().String())
 	}
 	r.Header.Set("Connection", "keep-alive")
 	// Regular Claude Code requests negotiate transport identically for streaming

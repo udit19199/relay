@@ -166,9 +166,9 @@ func (e *ClaudeExecutor) countTokensUpstream(ctx context.Context, auth *coreauth
 		originalPayload = opts.OriginalRequest
 	}
 	incomingHeaders, claudeCodeDetection := detectIncomingClaudeCodeRequest(ctx, opts.Headers, originalPayload, true, e.cfg)
-	initialPolicy, initialSettings := resolveClaudeWirePolicy(e.cfg, auth, apiKey, claudeCodeDetection.Confirmed)
+	initialPolicy, _ := resolveClaudeWirePolicy(e.cfg, auth, apiKey, claudeCodeDetection.Confirmed)
 	confirmedClaudeCode := isEffectiveConfirmedClaudeCode(claudeCodeDetection, initialPolicy)
-	ctx = e.pinResponsesSystemItemPlacement(ctx, auth, from, upstreamModel, initialPolicy, initialSettings)
+	ctx = e.pinResponsesSystemItemPlacement(ctx, auth, from, upstreamModel, initialPolicy)
 	claudeSessionID := ""
 	if fp.ProfileClaudeCodeCLI {
 		claudeSessionID = helps.ClaudeAgentSessionUUIDForRequest(incomingHeaders, originalPayload, req.Payload, confirmedClaudeCode, opts.Metadata, req.Metadata)
@@ -198,23 +198,17 @@ func (e *ClaudeExecutor) countTokensUpstream(ctx context.Context, auth *coreauth
 
 	directAnthropic := isAnthropicUpstreamBase(baseURL)
 	// Claude Code's count_tokens carries only model, messages and tools, so the
-	// full Messages cloaking must not run here for any origin. Apply the parts
-	// that still have to hold: relocate the caller's system prompt into messages
-	// so its tokens stay counted, and obfuscate sensitive words exactly like the
-	// Messages path.
-	policy, settings := resolveClaudeWirePolicy(e.cfg, auth, apiKey, confirmedClaudeCode)
+	// full Messages cloaking must not run here for any origin. Apply the part
+	// that still has to hold: relocate the caller's system prompt into messages
+	// so its tokens stay counted.
+	policy, _ := resolveClaudeWirePolicy(e.cfg, auth, apiKey, confirmedClaudeCode)
 	cloaked := policy.Cloak
 	explicitCacheMode := isExplicitPromptCacheModeDoc(doc, originalPayload, req.Payload)
 	if cloaked {
-		if !settings.strictMode {
-			if errSystem := validateClaudeCallerSystemBlocks(doc.Get("system")); errSystem != nil {
-				return coreexecutor.Response{}, errSystem
-			}
+		if errSystem := validateClaudeCallerSystemBlocks(doc.Get("system")); errSystem != nil {
+			return coreexecutor.Response{}, errSystem
 		}
-		relocateClaudeSystemPromptForCountTokensWithPolicyDoc(doc, settings.strictMode, explicitCacheMode, !policy.OAuth)
-		if len(settings.sensitiveWords) > 0 {
-			helps.ObfuscateSensitiveWordsDoc(doc, helps.BuildSensitiveWordMatcher(settings.sensitiveWords))
-		}
+		relocateClaudeSystemPromptForCountTokensWithPolicyDoc(doc, explicitCacheMode, !policy.OAuth)
 	} else if policy.Uncloak {
 		uncloakClaudeCodePayloadDoc(doc, confirmedClaudeCode)
 	}

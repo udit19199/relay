@@ -2835,13 +2835,12 @@ func TestClaudeExecutor_CountTokensCloakMatchesMeasuredDirectAnthropicShape(t *t
 	}
 }
 
-// TestClaudeExecutor_CountTokensCloakRelocatesCallerSystemAndObfuscates asserts
+// TestClaudeExecutor_CountTokensCloakRelocatesCallerSystem asserts
 // that a cloaked direct-Anthropic count_tokens request keeps Claude Code's
 // measured shape (no system field) while still accounting for the caller's
-// system prompt and honouring sensitive-word obfuscation.
-func TestClaudeExecutor_CountTokensCloakRelocatesCallerSystemAndObfuscates(t *testing.T) {
+// system prompt.
+func TestClaudeExecutor_CountTokensCloakRelocatesCallerSystem(t *testing.T) {
 	const callerSystem = "third party ACMECORP orchestrator rules"
-	const sensitiveWord = "ACMECORP"
 
 	testCases := []struct {
 		name          string
@@ -2870,8 +2869,7 @@ func TestClaudeExecutor_CountTokensCloakRelocatesCallerSystemAndObfuscates(t *te
 			})
 			ctx := context.WithValue(context.Background(), "cliproxy.roundtripper", http.RoundTripper(transport))
 			auth := &coreauth.Auth{Attributes: map[string]string{
-				"api_key":               "sk-ant-oat-count-relocate",
-				"cloak_sensitive_words": sensitiveWord,
+				"api_key": "sk-ant-oat-count-relocate",
 			}}
 			payload := []byte(`{"model":"` + testCase.model + `","system":[{"type":"text","text":"` + callerSystem + `"}],` +
 				`"messages":[{"role":"user","content":[{"type":"text","text":"hello"}]},` +
@@ -2914,51 +2912,7 @@ func TestClaudeExecutor_CountTokensCloakRelocatesCallerSystemAndObfuscates(t *te
 			} else if !strings.Contains(joinedTexts, "<system-reminder>") {
 				t.Fatalf("expected a legacy system reminder, got %s", upstreamBody)
 			}
-			// Sensitive words must not reach Anthropic verbatim on this endpoint either.
-			if strings.Contains(joinedTexts, sensitiveWord) {
-				t.Fatalf("sensitive word %q leaked to count_tokens: %s", sensitiveWord, upstreamBody)
-			}
 		})
-	}
-}
-
-// TestClaudeExecutor_CountTokensCloakStrictModeDropsCallerSystem mirrors the
-// Messages path: strict mode keeps only Claude Code identity, so a caller's
-// system prompt must not be reintroduced into the counted body.
-func TestClaudeExecutor_CountTokensCloakStrictModeDropsCallerSystem(t *testing.T) {
-	var upstreamBody []byte
-	transport := roundTripperFunc(func(req *http.Request) (*http.Response, error) {
-		var errRead error
-		upstreamBody, errRead = io.ReadAll(req.Body)
-		if errRead != nil {
-			t.Fatal(errRead)
-		}
-		return &http.Response{
-			StatusCode: http.StatusOK,
-			Header:     http.Header{"Content-Type": []string{"application/json"}},
-			Body:       io.NopCloser(strings.NewReader(`{"input_tokens":34}`)),
-			Request:    req,
-		}, nil
-	})
-	ctx := context.WithValue(context.Background(), "cliproxy.roundtripper", http.RoundTripper(transport))
-	auth := &coreauth.Auth{Attributes: map[string]string{
-		"api_key":           "sk-ant-oat-count-strict",
-		"cloak_strict_mode": "true",
-	}}
-	payload := []byte(`{"model":"claude-opus-5","system":[{"type":"text","text":"caller only secret directive"}],` +
-		`"messages":[{"role":"user","content":[{"type":"text","text":"hello"}]}],"tools":[]}`)
-
-	_, errCount := NewClaudeExecutor(&config.Config{}).countTokensUpstream(ctx, auth,
-		coreexecutor.Request{Model: "claude-opus-5", Payload: payload},
-		coreexecutor.Options{SourceFormat: translatorreg.FormatClaude})
-	if errCount != nil {
-		t.Fatalf("countTokensUpstream() error = %v", errCount)
-	}
-	if got := ojson.GetBytes(upstreamBody, "system"); got.Exists() {
-		t.Fatalf("strict cloaked count system = %s, want absent", got.Raw)
-	}
-	if strings.Contains(string(upstreamBody), "secret directive") {
-		t.Fatalf("strict mode must not forward the caller system prompt: %s", upstreamBody)
 	}
 }
 
@@ -4473,8 +4427,7 @@ func TestClaudeCallerCurrentDateSeedsOnlyFirstAnchor(t *testing.T) {
 	helps.ResetClaudeDiagnosticsForTest()
 	t.Cleanup(helps.ResetClaudeDiagnosticsForTest)
 
-	days7 := 7
-	cfg := &config.Config{Claude: config.ClaudeConfig{SessionDatePinDays: &days7}}
+	cfg := &config.Config{}
 	auth := &coreauth.Auth{ID: "caller-date-cred"}
 	callerPayload := func(date string) []byte {
 		return []byte(`{"messages":[{"role":"user","content":[` +
@@ -4553,8 +4506,7 @@ func TestApplyCloakingStringCallerReminderPreservesUserText(t *testing.T) {
 	helps.ResetClaudeDiagnosticsForTest()
 	t.Cleanup(helps.ResetClaudeDiagnosticsForTest)
 
-	days7 := 7
-	cfg := &config.Config{Claude: config.ClaudeConfig{SessionDatePinDays: &days7}}
+	cfg := &config.Config{}
 	auth := &coreauth.Auth{ID: "apply-cloaking-string-reminder", Metadata: map[string]any{"cloak_mode": "always"}}
 	ctx := helps.WithClaudeSessionID(context.Background(), "apply-cloaking-string-session")
 
@@ -4675,7 +4627,7 @@ func TestInjectClaudeCodeCurrentDateFollowsAllLeadingToolResults(t *testing.T) {
 func TestCheckSystemInstructionsWithMode_StringSystemPreserved(t *testing.T) {
 	payload := []byte(`{"model":"claude-opus-5","system":"You are a helpful assistant.","messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"hello"},{"role":"user","content":"follow-up"}]}`)
 
-	out := checkSystemInstructionsWithMode(payload, false)
+	out := checkSystemInstructionsWithMode(payload)
 
 	system := ojson.GetBytes(out, "system")
 	if !system.IsArray() {
@@ -4732,7 +4684,7 @@ func TestClaudeUsesLegacySystemReminder(t *testing.T) {
 func TestCheckSystemInstructionsWithMode_FutureModelDefaultsToMidSystem(t *testing.T) {
 	payload := []byte(`{"model":"claude-opus-6","system":"future instructions","messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"hello"},{"role":"user","content":"follow-up"}]}`)
 
-	out := checkSystemInstructionsWithMode(payload, false)
+	out := checkSystemInstructionsWithMode(payload)
 	if got := ojson.GetBytes(out, "system.#").Int(); got != 2 {
 		t.Fatalf("top-level system block count = %d, want 2", got)
 	}
@@ -4748,7 +4700,7 @@ func TestCheckSystemInstructionsWithMode_FutureModelDefaultsToMidSystem(t *testi
 func TestCheckSystemInstructionsWithMode_LegacyModelUsesSystemReminder(t *testing.T) {
 	payload := []byte(`{"model":"claude-opus-4-6","system":"legacy instructions","messages":[{"role":"user","content":"hi"}]}`)
 
-	out := checkSystemInstructionsWithMode(payload, false)
+	out := checkSystemInstructionsWithMode(payload)
 	if got := ojson.GetBytes(out, "system.#").Int(); got != 2 {
 		t.Fatalf("top-level system block count = %d, want billing and identity only", got)
 	}
@@ -4775,7 +4727,7 @@ func TestCheckSystemInstructionsWithMode_LegacyModelKeepsSystemBlocksSeparate(t 
 		`{"type":"text","text":"second guidance"}],` +
 		`"messages":[{"role":"user","content":"hi"}]}`)
 
-	out := checkSystemInstructionsWithMode(payload, false)
+	out := checkSystemInstructionsWithMode(payload)
 	content := ojson.GetBytes(out, "messages.0.content").Array()
 	if len(content) != 4 {
 		t.Fatalf("user content has %d blocks, want currentDate, two caller reminders, and user text: %s", len(content), out)
@@ -4793,29 +4745,11 @@ func TestCheckSystemInstructionsWithMode_LegacyModelKeepsSystemBlocksSeparate(t 
 	assertEphemeralUserTextBlock(t, content[3], "hi", "")
 }
 
-// Test case 2: Strict mode keeps only the injected Claude Code system blocks.
-func TestCheckSystemInstructionsWithMode_StringSystemStrict(t *testing.T) {
-	payload := []byte(`{"system":"You are a helpful assistant.","messages":[{"role":"user","content":"hi"}]}`)
-
-	out := checkSystemInstructionsWithMode(payload, true)
-
-	blocks := ojson.GetBytes(out, "system").Array()
-	if len(blocks) != 2 {
-		t.Fatalf("strict mode should produce 2 injected blocks, got %d", len(blocks))
-	}
-	content := ojson.GetBytes(out, "messages.0.content").Array()
-	if len(content) != 2 {
-		t.Fatalf("strict mode content has %d blocks, want currentDate and user text", len(content))
-	}
-	assertClaudeCodeCurrentDateBlock(t, content[0])
-	assertEphemeralUserTextBlock(t, content[1], "hi", "")
-}
-
 // Test case 3: Empty string system prompt adds only currentDate before user text.
 func TestCheckSystemInstructionsWithMode_EmptyStringSystemIgnored(t *testing.T) {
 	payload := []byte(`{"system":"","messages":[{"role":"user","content":"hi"}]}`)
 
-	out := checkSystemInstructionsWithMode(payload, false)
+	out := checkSystemInstructionsWithMode(payload)
 
 	blocks := ojson.GetBytes(out, "system").Array()
 	if len(blocks) != 2 {
@@ -4833,7 +4767,7 @@ func TestCheckSystemInstructionsWithMode_EmptyStringSystemIgnored(t *testing.T) 
 func TestCheckSystemInstructionsWithMode_ArraySystemStillWorks(t *testing.T) {
 	payload := []byte(`{"model":"claude-opus-5","system":[{"type":"text","text":"Be concise."}],"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"hello"},{"role":"user","content":"follow-up"}]}`)
 
-	out := checkSystemInstructionsWithMode(payload, false)
+	out := checkSystemInstructionsWithMode(payload)
 
 	blocks := ojson.GetBytes(out, "system").Array()
 	if len(blocks) != 2 {
@@ -4854,7 +4788,7 @@ func TestCheckSystemInstructionsWithMode_ArraySystemKeepsBlocksAsSeparateMessage
 		`{"type":"text","text":"second guidance"}],` +
 		`"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"hello"},{"role":"user","content":"follow-up"}]}`)
 
-	out := checkSystemInstructionsWithMode(payload, false)
+	out := checkSystemInstructionsWithMode(payload)
 	if got := ojson.GetBytes(out, "messages.#").Int(); got != 5 {
 		t.Fatalf("message count = %d, want user, two system messages, assistant, and user: %s", got, out)
 	}
@@ -4874,7 +4808,7 @@ func TestCheckSystemInstructionsWithMode_TerminalUserRunKeepsSystemTopLevel(t *t
 		`{"type":"text","text":"second guidance"}],` +
 		`"messages":[{"role":"user","content":"first"},{"role":"user","content":"second"}]}`)
 
-	out := checkSystemInstructionsWithMode(payload, false, true)
+	out := checkSystemInstructionsWithMode(payload, true)
 	if got := ojson.GetBytes(out, "system.#").Int(); got != 4 {
 		t.Fatalf("top-level system block count = %d, want 4 (2 identity + 2 caller blocks): %s", got, out)
 	}
@@ -4896,7 +4830,7 @@ func TestCheckSystemInstructionsWithMode_SingleTerminalUserRelocatesSystemToMess
 		`{"type":"text","text":"caller guidance"}],` +
 		`"messages":[{"role":"user","content":"request"}]}`)
 
-	out := checkSystemInstructionsWithMode(payload, false)
+	out := checkSystemInstructionsWithMode(payload)
 	if got := ojson.GetBytes(out, "system.#").Int(); got != 2 {
 		t.Fatalf("top-level system block count = %d, want 2 Claude Code blocks: %s", got, out)
 	}
@@ -4912,7 +4846,7 @@ func TestCheckSystemInstructionsWithMode_LeadingUserRunRelocatesSystemAfterAssis
 		`"messages":[{"role":"user","content":"prompt"},{"role":"user","content":"context"},` +
 		`{"role":"assistant","content":"answer"},{"role":"user","content":"follow-up"}]}`)
 
-	out := checkSystemInstructionsWithMode(payload, false)
+	out := checkSystemInstructionsWithMode(payload)
 	if got := ojson.GetBytes(out, "system.#").Int(); got != 2 {
 		t.Fatalf("top-level system block count = %d, want 2 Claude Code blocks: %s", got, out)
 	}
@@ -4945,7 +4879,7 @@ func TestCheckSystemInstructionsWithMode_ExplicitTopLevelPolicyKeepsAffectedSyst
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			out := checkSystemInstructionsWithMode([]byte(test.payload), false, true)
+			out := checkSystemInstructionsWithMode([]byte(test.payload), true)
 			if got := ojson.GetBytes(out, "system.#").Int(); got != 3 {
 				t.Fatalf("top-level system block count = %d, want 3: %s", got, out)
 			}
@@ -4965,7 +4899,7 @@ func TestRelocateClaudeSystemPromptForCountTokens_TerminalUserRunKeepsSystemTopL
 		`{"type":"text","text":"second guidance"}],` +
 		`"messages":[{"role":"user","content":"first"},{"role":"user","content":"second"}]}`)
 
-	out := relocateClaudeSystemPromptForCountTokensWithPolicy(payload, false, false, true)
+	out := relocateClaudeSystemPromptForCountTokensWithPolicy(payload, false, true)
 	if got := ojson.GetBytes(out, "system.#").Int(); got != 2 {
 		t.Fatalf("top-level system block count = %d, want 2 caller blocks: %s", got, out)
 	}
@@ -4987,7 +4921,7 @@ func TestRelocateClaudeSystemPromptForCountTokens_SingleTerminalUserRelocatesSys
 		`{"type":"text","text":"caller guidance"}],` +
 		`"messages":[{"role":"user","content":"request"}]}`)
 
-	out := relocateClaudeSystemPromptForCountTokens(payload, false)
+	out := relocateClaudeSystemPromptForCountTokens(payload)
 	if ojson.GetBytes(out, "system").Exists() {
 		t.Fatalf("top-level system field should be removed: %s", out)
 	}
@@ -5003,7 +4937,7 @@ func TestRelocateClaudeSystemPromptForCountTokens_LeadingUserRunRelocatesSystemA
 		`"messages":[{"role":"user","content":"prompt"},{"role":"user","content":"context"},` +
 		`{"role":"assistant","content":"answer"},{"role":"user","content":"follow-up"}]}`)
 
-	out := relocateClaudeSystemPromptForCountTokens(payload, false)
+	out := relocateClaudeSystemPromptForCountTokens(payload)
 	if ojson.GetBytes(out, "system").Exists() {
 		t.Fatalf("top-level system field should be removed: %s", out)
 	}
@@ -5030,7 +4964,7 @@ func TestRelocateClaudeSystemPromptForCountTokensKeepsBlocksSeparate(t *testing.
 				`{"type":"text","text":"second guidance"}],` +
 				`"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"hello"},{"role":"user","content":"follow-up"}]}`)
 
-			out := relocateClaudeSystemPromptForCountTokens(payload, false)
+			out := relocateClaudeSystemPromptForCountTokens(payload)
 			if ojson.GetBytes(out, "system").Exists() {
 				t.Fatalf("count_tokens system must be absent: %s", out)
 			}
@@ -5091,7 +5025,7 @@ func TestCheckSystemInstructionsWithMode_AdvisorToolResultPreservesTopLevelSyste
 		]
 	}`)
 
-	out := checkSystemInstructionsWithMode(payload, false)
+	out := checkSystemInstructionsWithMode(payload)
 
 	// Messages must NOT have mid-conversation role=system turns inserted,
 	// so the message count stays at 4 and roles remain intact.
@@ -5152,7 +5086,7 @@ func TestRelocateClaudeSystemPromptForCountTokens_AdvisorToolResultLeavesMessage
 		]
 	}`)
 
-	out := relocateClaudeSystemPromptForCountTokens(payload, false)
+	out := relocateClaudeSystemPromptForCountTokens(payload)
 
 	// Caller system blocks must be retained in top-level system so that
 	// their tokens are counted, without splicing them into messages[].
@@ -5197,7 +5131,7 @@ func TestCheckSystemInstructionsWithMode_UnicodeEscapedAdvisor(t *testing.T) {
 		]
 	}`)
 
-	out := checkSystemInstructionsWithMode(payload, false)
+	out := checkSystemInstructionsWithMode(payload)
 
 	if got := ojson.GetBytes(out, "messages.#").Int(); got != 2 {
 		t.Fatalf("messages count = %d, want 2 (no mid-conversation splice): %s", got, out)
@@ -5229,7 +5163,7 @@ func TestCheckSystemInstructionsWithMode_StandaloneAdvisorCallWithoutResult(t *t
 		]
 	}`)
 
-	out := checkSystemInstructionsWithMode(payload, false)
+	out := checkSystemInstructionsWithMode(payload)
 
 	if got := ojson.GetBytes(out, "messages.#").Int(); got != 2 {
 		t.Fatalf("messages count = %d, want 2 (no mid-conversation splice): %s", got, out)
@@ -5277,7 +5211,7 @@ func TestCheckSystemInstructionsWithMode_StandaloneAdvisorResultWithoutCall(t *t
 		]
 	}`)
 
-	out := checkSystemInstructionsWithMode(payload, false)
+	out := checkSystemInstructionsWithMode(payload)
 
 	if got := ojson.GetBytes(out, "messages.#").Int(); got != 2 {
 		t.Fatalf("messages count = %d, want 2 (no mid-conversation splice): %s", got, out)
@@ -5312,7 +5246,7 @@ func TestCheckSystemInstructionsWithMode_NormalTextWithAdvisorWordDoesNotBypassM
 		]
 	}`)
 
-	out := checkSystemInstructionsWithMode(payload, false)
+	out := checkSystemInstructionsWithMode(payload)
 
 	// Since there is no advisor tool invocation/result, normal mid-conversation system insertion occurs.
 	if got := ojson.GetBytes(out, "messages.#").Int(); got != 5 {
@@ -5354,7 +5288,7 @@ func TestCheckSystemInstructionsWithMode_AdvisorToolResultArrayContent(t *testin
 		]
 	}`)
 
-	out := checkSystemInstructionsWithMode(payload, false)
+	out := checkSystemInstructionsWithMode(payload)
 
 	if got := ojson.GetBytes(out, "messages.#").Int(); got != 3 {
 		t.Fatalf("messages count = %d, want 3: %s", got, out)
@@ -5407,7 +5341,7 @@ func TestCheckSystemInstructionsWithMode_ToolResultWithAdvisorRedactedResult(t *
 		]
 	}`)
 
-	out := checkSystemInstructionsWithMode(payload, false)
+	out := checkSystemInstructionsWithMode(payload)
 
 	if got := ojson.GetBytes(out, "messages.#").Int(); got != 3 {
 		t.Fatalf("messages count = %d, want 3: %s", got, out)
@@ -5459,7 +5393,7 @@ func TestCheckSystemInstructionsWithMode_ClientToolNamedAdvisorRelocatesSystemPr
 		]
 	}`)
 
-	out := checkSystemInstructionsWithMode(payload, false)
+	out := checkSystemInstructionsWithMode(payload)
 
 	// Caller prompt must be relocated to a mid-conversation system message,
 	// so the top-level system must only have the 2 Claude Code cloak blocks.
@@ -5502,7 +5436,7 @@ func TestRelocateClaudeSystemPromptForCountTokens_ClientToolNamedAdvisorRelocate
 		]
 	}`)
 
-	out := relocateClaudeSystemPromptForCountTokens(payload, false)
+	out := relocateClaudeSystemPromptForCountTokens(payload)
 
 	if ojson.GetBytes(out, "system").Exists() {
 		t.Fatalf("count_tokens system field should have been relocated out of top-level system: %s", out)
@@ -5514,7 +5448,7 @@ func TestRelocateClaudeSystemPromptForCountTokens_ClientToolNamedAdvisorRelocate
 func TestCheckSystemInstructionsWithMode_StringWithSpecialChars(t *testing.T) {
 	payload := []byte(`{"model":"claude-opus-5","system":"Use <xml> tags & \"quotes\" in output.","messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"hello"},{"role":"user","content":"follow-up"}]}`)
 
-	out := checkSystemInstructionsWithMode(payload, false)
+	out := checkSystemInstructionsWithMode(payload)
 
 	wantSystem := `Use <xml> tags & "quotes" in output.`
 	if got := ojson.GetBytes(out, "system.#").Int(); got != 2 {
@@ -5545,8 +5479,8 @@ func TestCheckSystemInstructionsWithSigningMode_LongPromptIsExactAndIdempotent(t
 		t.Fatalf("marshal payload: %v", errMarshal)
 	}
 
-	first := checkSystemInstructionsWithSigningMode(payload, false, true, "2.1.258", "cli", "")
-	second := checkSystemInstructionsWithSigningMode(first, false, true, "2.1.258", "cli", "")
+	first := checkSystemInstructionsWithSigningMode(payload, true, "2.1.258", "cli", "")
+	second := checkSystemInstructionsWithSigningMode(first, true, "2.1.258", "cli", "")
 	if !bytes.Equal(first, second) {
 		t.Fatalf("complete cloak layout is not byte-idempotent:\nfirst:  %s\nsecond: %s", first, second)
 	}
@@ -5829,49 +5763,6 @@ func TestResolveClaudeWirePolicy(t *testing.T) {
 	}
 }
 
-func TestApplyCloaking_PreservesConfiguredStrictModeAndSensitiveWordsWhenModeOmitted(t *testing.T) {
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "key-123",
-			Cloak: &config.CloakConfig{
-				StrictMode:     true,
-				SensitiveWords: []string{"proxy"},
-			},
-		}},
-	}
-	auth := &coreauth.Auth{Attributes: map[string]string{"api_key": "key-123"}}
-	payload := []byte(`{"system":"proxy rules","messages":[{"role":"user","content":[{"type":"text","text":"proxy access"}]}]}`)
-
-	out, cloaked, errCloaking := applyCloaking(
-		context.Background(),
-		cfg,
-		auth,
-		payload,
-		"key-123",
-		false,
-		false,
-	)
-	if errCloaking != nil {
-		t.Fatalf("applyCloaking() error = %v", errCloaking)
-	}
-
-	if !cloaked {
-		t.Fatal("applyCloaking() cloaked = false, want true")
-	}
-	blocks := ojson.GetBytes(out, "system").Array()
-	if len(blocks) != 2 {
-		t.Fatalf("expected strict mode to keep the 2 injected Claude CLI system blocks, got %d", len(blocks))
-	}
-	content := ojson.GetBytes(out, "messages.0.content").Array()
-	if len(content) != 2 {
-		t.Fatalf("strict mode should add only currentDate before user text, got %d content blocks", len(content))
-	}
-	assertClaudeCodeCurrentDateBlock(t, content[0])
-	if got := content[1].Get("text").String(); !strings.Contains(got, "\u200B") {
-		t.Fatalf("expected configured sensitive word obfuscation to apply, got %q", got)
-	}
-}
-
 func TestApplyCloaking_Opus55FallbackOnlyForUnconfirmedClients(t *testing.T) {
 	cfg := &config.Config{ClaudeKey: []config.ClaudeKey{{
 		APIKey: "sk-ant-oat-opus55-test", Cloak: &config.CloakConfig{},
@@ -6079,37 +5970,6 @@ func TestApplyCloaking_SonnetOmitsReportingOutcomes(t *testing.T) {
 		if strings.Contains(b.Get("text").String(), "Reporting outcomes") {
 			t.Fatalf("system block %d should not contain Reporting outcomes on non-Fable model, got: %s", i, b.Get("text").String())
 		}
-	}
-}
-
-func TestApplyCloaking_DisabledByConfigLeavesFableUntouched(t *testing.T) {
-	cfg := &config.Config{
-		DisableClaudeCloakMode: true,
-	}
-	auth := &coreauth.Auth{Attributes: map[string]string{"api_key": "sk-ant-oat-fable-test"}}
-	originalSystem := "You are a custom assistant for my company."
-	payload := []byte(`{"model":"claude-fable-5-1","system":"` + originalSystem + `","messages":[{"role":"user","content":"test"}]}`)
-
-	out, cloaked, err := applyCloaking(
-		context.Background(),
-		cfg,
-		auth,
-		payload,
-		"sk-ant-oat-fable-test",
-		false,
-		true,
-	)
-	if err != nil {
-		t.Fatalf("applyCloaking() error = %v", err)
-	}
-	if cloaked {
-		t.Fatal("applyCloaking() cloaked = true, want false when DisableClaudeCloakMode is true")
-	}
-	if got := ojson.GetBytes(out, "system").String(); got != originalSystem {
-		t.Fatalf("expected system to be preserved unchanged, got: %s", got)
-	}
-	if ojson.GetBytes(out, "fallbacks").Exists() {
-		t.Fatalf("expected no fallbacks injected when cloaking is disabled, got: %s", ojson.GetBytes(out, "fallbacks").Raw)
 	}
 }
 
@@ -7231,7 +7091,7 @@ func TestClaudeExecutor_UncloakedProbePreservesCallerBillingTags(t *testing.T) {
 	}
 }
 
-func TestClaudeExecutor_FableWithSensitiveWordsHasSingleObfuscatedReportingBlock(t *testing.T) {
+func TestClaudeExecutor_PayloadSonnetToFableDoesNotInjectReporting(t *testing.T) {
 	var seenBody []byte
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seenBody, _ = io.ReadAll(r.Body)
@@ -7242,65 +7102,7 @@ func TestClaudeExecutor_FableWithSensitiveWordsHasSingleObfuscatedReportingBlock
 
 	cfg := &config.Config{
 		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-fable-sensitive-test",
-			Cloak: &config.CloakConfig{
-				SensitiveWords: []string{"Reporting"},
-			},
-		}},
-	}
-	auth := &coreauth.Auth{
-		ID:       "auth-fable-sensitive-test",
-		Metadata: claudeOAuthTestMetadata(),
-		Attributes: map[string]string{
-			"api_key":  "sk-ant-oat-fable-sensitive-test",
-			"base_url": server.URL,
-		},
-	}
-
-	executor := NewClaudeExecutor(cfg)
-	payload := []byte(`{"model":"claude-fable-5-1","thinking":{"type":"adaptive"},"messages":[{"role":"user","content":"test"}]}`)
-	_, err := executor.Execute(context.Background(), auth, coreexecutor.Request{
-		Model:   "claude-fable-5-1",
-		Payload: payload,
-	}, coreexecutor.Options{SourceFormat: translatorreg.FormatClaude})
-	if err != nil {
-		t.Fatalf("Execute error = %v", err)
-	}
-
-	reportingCount := 0
-	for _, blk := range ojson.GetBytes(seenBody, "system").Array() {
-		raw := blk.Get("text").String()
-		cleaned := strings.ReplaceAll(raw, "\u200B", "")
-		if cleaned == claudeCodeFableReportingOutcomes {
-			reportingCount++
-			if !strings.Contains(raw, "\u200B") {
-				t.Fatalf("Reporting block must be obfuscated with zero-width space, got: %q", raw)
-			}
-			if strings.Contains(raw, "Reporting") {
-				t.Fatalf("Reporting block must not contain cleartext sensitive word 'Reporting', got: %q", raw)
-			}
-		}
-	}
-	if reportingCount != 1 {
-		t.Fatalf("expected exactly 1 reporting block, got %d; system = %s", reportingCount, ojson.GetBytes(seenBody, "system").Raw)
-	}
-}
-
-func TestClaudeExecutor_PayloadSonnetToFableWithSensitiveWordsDoesNotInjectReporting(t *testing.T) {
-	var seenBody []byte
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		seenBody, _ = io.ReadAll(r.Body)
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"id":"msg_1","type":"message","model":"claude-fable-5-1","role":"assistant","content":[{"type":"text","text":"ok"}]}`))
-	}))
-	defer server.Close()
-
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-sonnet-to-fable-sensitive-test",
-			Cloak: &config.CloakConfig{
-				SensitiveWords: []string{"Reporting"},
-			},
+			APIKey: "sk-ant-oat-sonnet-to-fable-test",
 		}},
 		Payload: config.PayloadConfig{
 			Override: []config.PayloadRule{{
@@ -7312,7 +7114,7 @@ func TestClaudeExecutor_PayloadSonnetToFableWithSensitiveWordsDoesNotInjectRepor
 		},
 	}
 	auth := &coreauth.Auth{
-		ID:       "auth-sonnet-to-fable-sensitive-test",
+		ID:       "auth-sonnet-to-fable-test",
 		Metadata: claudeOAuthTestMetadata(),
 		Attributes: map[string]string{
 			"api_key":  "sk-ant-oat-sonnet-to-fable-sensitive-test",
@@ -7332,24 +7134,16 @@ func TestClaudeExecutor_PayloadSonnetToFableWithSensitiveWordsDoesNotInjectRepor
 
 	reportingCount := 0
 	for _, blk := range ojson.GetBytes(seenBody, "system").Array() {
-		raw := blk.Get("text").String()
-		cleaned := strings.ReplaceAll(raw, "\u200B", "")
-		if cleaned == claudeCodeFableReportingOutcomes {
+		if blk.Get("text").String() == claudeCodeFableReportingOutcomes {
 			reportingCount++
-			if !strings.Contains(raw, "\u200B") {
-				t.Fatalf("Reporting block must be obfuscated with zero-width space, got: %q", raw)
-			}
-			if strings.Contains(raw, "Reporting") {
-				t.Fatalf("Reporting block must not contain cleartext sensitive word 'Reporting', got: %q", raw)
-			}
 		}
 	}
 	if reportingCount != 0 {
-		t.Fatalf("expected no newly injected reporting block, got %d; system = %s", reportingCount, ojson.GetBytes(seenBody, "system").Raw)
+		t.Fatalf("payload override must not rerun built-ins: expected no reporting block for the sonnet origin, got %d; system = %s", reportingCount, ojson.GetBytes(seenBody, "system").Raw)
 	}
 }
 
-func TestClaudeExecutor_PayloadFableToSonnetPreservesObfuscatedBuiltins(t *testing.T) {
+func TestClaudeExecutor_PayloadFableToSonnetPreservesBuiltins(t *testing.T) {
 	var seenBody []byte
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seenBody, _ = io.ReadAll(r.Body)
@@ -7360,10 +7154,7 @@ func TestClaudeExecutor_PayloadFableToSonnetPreservesObfuscatedBuiltins(t *testi
 
 	cfg := &config.Config{
 		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-fable-to-sonnet-sensitive-test",
-			Cloak: &config.CloakConfig{
-				SensitiveWords: []string{"Reporting"},
-			},
+			APIKey: "sk-ant-oat-fable-to-sonnet-test",
 		}},
 		Payload: config.PayloadConfig{
 			Override: []config.PayloadRule{{
@@ -7375,7 +7166,7 @@ func TestClaudeExecutor_PayloadFableToSonnetPreservesObfuscatedBuiltins(t *testi
 		},
 	}
 	auth := &coreauth.Auth{
-		ID:       "auth-fable-to-sonnet-sensitive-test",
+		ID:       "auth-fable-to-sonnet-test",
 		Metadata: claudeOAuthTestMetadata(),
 		Attributes: map[string]string{
 			"api_key":  "sk-ant-oat-fable-to-sonnet-sensitive-test",
@@ -7393,156 +7184,14 @@ func TestClaudeExecutor_PayloadFableToSonnetPreservesObfuscatedBuiltins(t *testi
 		t.Fatalf("Execute error = %v", err)
 	}
 
-	if !strings.Contains(strings.ReplaceAll(ojson.GetBytes(seenBody, "system").Raw, "\u200b", ""), "eporting outcomes") {
-		t.Fatalf("payload override must not rerun built-ins: %s", seenBody)
+	reportingCount := 0
+	for _, blk := range ojson.GetBytes(seenBody, "system").Array() {
+		if blk.Get("text").String() == claudeCodeFableReportingOutcomes {
+			reportingCount++
+		}
 	}
-	if !strings.Contains(ojson.GetBytes(seenBody, "system").Raw, "\u200b") {
-		t.Fatalf("payload override must not rerun built-ins: %s", seenBody)
-	}
-
-}
-
-func TestClaudeExecutor_SensitiveWordsDoNotCorruptBillingHeaderTags(t *testing.T) {
-	var seenBody []byte
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		seenBody, _ = io.ReadAll(r.Body)
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"id":"msg_1","type":"message","model":"claude-fable-5-1","role":"assistant","content":[{"type":"text","text":"ok"}]}`))
-	}))
-	defer server.Close()
-
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-billing-corrupt-test",
-			Cloak: &config.CloakConfig{
-				SensitiveWords: []string{"cli", "version", "entrypoint", "prompt", "anthropic"},
-			},
-		}},
-	}
-	auth := &coreauth.Auth{
-		ID:       "auth-billing-corrupt-test",
-		Metadata: claudeOAuthTestMetadata(),
-		Attributes: map[string]string{
-			"api_key":  "sk-ant-oat-billing-corrupt-test",
-			"base_url": server.URL,
-		},
-	}
-
-	executor := NewClaudeExecutor(cfg)
-	payload := []byte(`{"model":"claude-fable-5-1","thinking":{"type":"adaptive"},"messages":[{"role":"user","content":"test"}]}`)
-	_, err := executor.Execute(context.Background(), auth, coreexecutor.Request{
-		Model:   "claude-fable-5-1",
-		Payload: payload,
-	}, coreexecutor.Options{SourceFormat: translatorreg.FormatClaude})
-	if err != nil {
-		t.Fatalf("Execute error = %v", err)
-	}
-
-	// system[0] billing header must NOT contain zero-width spaces in its tags
-	billingText := ojson.GetBytes(seenBody, "system.0.text").String()
-	if !strings.HasPrefix(billingText, "x-anthropic-billing-header: cc_version=") {
-		t.Fatalf("billing header must start cleanly without obfuscation, got: %q", billingText)
-	}
-	if strings.Contains(billingText, "\u200B") {
-		t.Fatalf("billing header must not contain zero-width space characters, got: %q", billingText)
-	}
-	if !strings.Contains(billingText, "cc_entrypoint=cli;") {
-		t.Fatalf("billing header must preserve cc_entrypoint=cli;, got: %q", billingText)
-	}
-}
-
-func TestClaudeExecutor_DisabledCloakingSkipsSensitiveWordObfuscation(t *testing.T) {
-	var seenBody []byte
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		seenBody, _ = io.ReadAll(r.Body)
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"id":"msg_1","type":"message","model":"claude-sonnet-5","role":"assistant","content":[{"type":"text","text":"ok"}]}`))
-	}))
-	defer server.Close()
-
-	cfg := &config.Config{
-		DisableClaudeCloakMode: true,
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-skip-obfuscate-test",
-			Cloak: &config.CloakConfig{
-				SensitiveWords: []string{"confidential", "secret"},
-			},
-		}},
-	}
-	auth := &coreauth.Auth{
-		ID:       "auth-skip-obfuscate-test",
-		Metadata: claudeOAuthTestMetadata(),
-		Attributes: map[string]string{
-			"api_key":  "sk-ant-oat-skip-obfuscate-test",
-			"base_url": server.URL,
-		},
-	}
-
-	executor := NewClaudeExecutor(cfg)
-	payload := []byte(`{"model":"claude-sonnet-5","system":[{"type":"text","text":"this is confidential"}],"messages":[{"role":"user","content":"keep this secret"}]}`)
-	_, err := executor.Execute(context.Background(), auth, coreexecutor.Request{
-		Model:   "claude-sonnet-5",
-		Payload: payload,
-	}, coreexecutor.Options{SourceFormat: translatorreg.FormatClaude})
-	if err != nil {
-		t.Fatalf("Execute error = %v", err)
-	}
-
-	rawBody := string(seenBody)
-	if strings.Contains(rawBody, "\u200B") {
-		t.Fatalf("disabled cloaking must not insert zero-width spaces into Execute body, got: %s", rawBody)
-	}
-	if !strings.Contains(rawBody, "confidential") || !strings.Contains(rawBody, "secret") {
-		t.Fatalf("expected cleartext preserved in Execute, got: %s", rawBody)
-	}
-}
-
-func TestClaudeExecutor_DisabledCloakingStreamSkipsSensitiveWordObfuscation(t *testing.T) {
-	var seenBody []byte
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		seenBody, _ = io.ReadAll(r.Body)
-		w.Header().Set("Content-Type", "text/event-stream")
-		_, _ = w.Write([]byte("event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-sonnet-5\",\"content\":[]}}\n\n"))
-		_, _ = w.Write([]byte("event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"))
-	}))
-	defer server.Close()
-
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-skip-obfuscate-stream-test",
-			Cloak: &config.CloakConfig{
-				Mode:           "never",
-				SensitiveWords: []string{"confidential", "secret"},
-			},
-		}},
-	}
-	auth := &coreauth.Auth{
-		ID:       "auth-skip-obfuscate-stream-test",
-		Metadata: claudeOAuthTestMetadata(),
-		Attributes: map[string]string{
-			"api_key":  "sk-ant-oat-skip-obfuscate-stream-test",
-			"base_url": server.URL,
-		},
-	}
-
-	executor := NewClaudeExecutor(cfg)
-	payload := []byte(`{"model":"claude-sonnet-5","stream":true,"system":[{"type":"text","text":"this is confidential"}],"messages":[{"role":"user","content":"keep this secret"}]}`)
-	streamResult, err := executor.ExecuteStream(context.Background(), auth, coreexecutor.Request{
-		Model:   "claude-sonnet-5",
-		Payload: payload,
-	}, coreexecutor.Options{SourceFormat: translatorreg.FormatClaude})
-	if err != nil {
-		t.Fatalf("ExecuteStream error = %v", err)
-	}
-	for range streamResult.Chunks {
-	}
-
-	rawBody := string(seenBody)
-	if strings.Contains(rawBody, "\u200B") {
-		t.Fatalf("disabled cloaking must not insert zero-width spaces into ExecuteStream body, got: %s", rawBody)
-	}
-	if !strings.Contains(rawBody, "confidential") || !strings.Contains(rawBody, "secret") {
-		t.Fatalf("expected cleartext preserved in ExecuteStream, got: %s", rawBody)
+	if reportingCount != 1 {
+		t.Fatalf("payload override must not rerun built-ins: want exactly one reporting block from the fable origin, got %d; system = %s", reportingCount, ojson.GetBytes(seenBody, "system").Raw)
 	}
 }
 
@@ -9847,30 +9496,6 @@ func TestApplyCloakingRejectsNonTextCallerSystemBlock(t *testing.T) {
 	}
 	if cloaked {
 		t.Fatal("applyCloaking() cloaked = true, want false")
-	}
-}
-
-// Strict mode never forwards caller system prompts, so an unusable block cannot
-// lose information and must not fail the request.
-func TestApplyCloakingStrictModeIgnoresNonTextCallerSystemBlock(t *testing.T) {
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "key-123",
-			Cloak:  &config.CloakConfig{StrictMode: true},
-		}},
-	}
-	auth := &coreauth.Auth{Attributes: map[string]string{"api_key": "key-123"}}
-	payload := []byte(`{"model":"claude-opus-5","system":[{"type":"input_image"}],"messages":[{"role":"user","content":[{"type":"text","text":"U1"}]}]}`)
-
-	out, cloaked, errCloaking := applyCloaking(context.Background(), cfg, auth, payload, "key-123", false, true)
-	if errCloaking != nil {
-		t.Fatalf("applyCloaking() error = %v, want nil", errCloaking)
-	}
-	if !cloaked {
-		t.Fatal("applyCloaking() cloaked = false, want true")
-	}
-	if got := len(ojson.GetBytes(out, "system").Array()); got != 2 {
-		t.Fatalf("system blocks = %d, want the 2 Claude Code blocks", got)
 	}
 }
 

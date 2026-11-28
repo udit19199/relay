@@ -510,7 +510,7 @@ func TestV8MigrationPreservesEmptyLegacyContainers(t *testing.T) {
 		{"streaming", "requests.streaming"}, {"payload", "requests.payload"},
 		{"codex", "oauth.providers.codex"},
 		{"codex-header-defaults", "oauth.providers.codex.header-defaults"},
-		{"claude", "upstream.claude"}, {"claude-code", "upstream.claude"},
+		{"claude", "upstream.claude"},
 		{"claude-header-defaults", "upstream.claude.header-defaults"},
 		{"xai", "upstream.xai"}, {"devin", "oauth.providers.devin"},
 	} {

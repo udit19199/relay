@@ -13,21 +13,19 @@ func TestSaveConfigPreserveComments_ClaudeCloakUpdates(t *testing.T) {
   - api-key: sk-ant-test
     cloak:
       mode: always
-      strict-mode: true
       cache-user-id: true
 `
 	if errWrite := os.WriteFile(configPath, []byte(initialYAML), 0o600); errWrite != nil {
 		t.Fatalf("os.WriteFile() error = %v", errWrite)
 	}
 
-	// Test case 1: Disable strict-mode, clear mode, remove cache-user-id.
+	// Test case 1: clear mode, remove cache-user-id.
 	cfg := &Config{
 		ClaudeKey: []ClaudeKey{
 			{
 				APIKey: "sk-ant-test",
 				Cloak: &CloakConfig{
 					Mode:        "",
-					StrictMode:  false,
 					CacheUserID: nil,
 				},
 			},
@@ -44,13 +42,10 @@ func TestSaveConfigPreserveComments_ClaudeCloakUpdates(t *testing.T) {
 	}
 	savedText := string(savedBytes)
 
-	// In issue #5935, mode: always, strict-mode: true, and cache-user-id: true remained in config.yaml
-	// even when strict-mode was set to false, mode was cleared, and cache-user-id was disabled.
+	// In issue #5935, mode: always and cache-user-id: true remained in config.yaml
+	// even when mode was cleared and cache-user-id was disabled.
 	if strings.Contains(savedText, "mode: always") {
 		t.Errorf("saved YAML still contains 'mode: always' after clearing mode; got:\n%s", savedText)
-	}
-	if strings.Contains(savedText, "strict-mode: true") {
-		t.Errorf("saved YAML still contains 'strict-mode: true' after setting strict-mode to false; got:\n%s", savedText)
 	}
 	if strings.Contains(savedText, "cache-user-id: true") {
 		t.Errorf("saved YAML still contains 'cache-user-id: true' after disabling cache-user-id; got:\n%s", savedText)
@@ -71,9 +66,6 @@ func TestSaveConfigPreserveComments_ClaudeCloakUpdates(t *testing.T) {
 	if cloak.Mode != "" {
 		t.Errorf("loaded Cloak.Mode = %q, want empty", cloak.Mode)
 	}
-	if cloak.StrictMode {
-		t.Errorf("loaded Cloak.StrictMode = true, want false")
-	}
 	if cloak.CacheUserID != nil && *cloak.CacheUserID {
 		t.Errorf("loaded Cloak.CacheUserID = true, want nil or false")
 	}
@@ -85,7 +77,6 @@ func TestSaveConfigPreserveComments_ClaudeCloakExplicitFalse(t *testing.T) {
   - api-key: sk-ant-test
     cloak:
       mode: always
-      strict-mode: true
       cache-user-id: true
 `
 	if errWrite := os.WriteFile(configPath, []byte(initialYAML), 0o600); errWrite != nil {
@@ -99,7 +90,6 @@ func TestSaveConfigPreserveComments_ClaudeCloakExplicitFalse(t *testing.T) {
 				APIKey: "sk-ant-test",
 				Cloak: &CloakConfig{
 					Mode:        "auto",
-					StrictMode:  false,
 					CacheUserID: &cacheFalse,
 				},
 			},
@@ -119,9 +109,6 @@ func TestSaveConfigPreserveComments_ClaudeCloakExplicitFalse(t *testing.T) {
 	if !strings.Contains(savedText, "mode: auto") {
 		t.Errorf("saved YAML missing 'mode: auto'; got:\n%s", savedText)
 	}
-	if strings.Contains(savedText, "strict-mode: true") {
-		t.Errorf("saved YAML still contains 'strict-mode: true'; got:\n%s", savedText)
-	}
 	if !strings.Contains(savedText, "cache-user-id: false") {
 		t.Errorf("saved YAML missing explicit 'cache-user-id: false'; got:\n%s", savedText)
 	}
@@ -136,9 +123,6 @@ func TestSaveConfigPreserveComments_ClaudeCloakExplicitFalse(t *testing.T) {
 	}
 	if cloak.Mode != "auto" {
 		t.Errorf("loaded Cloak.Mode = %q, want %q", cloak.Mode, "auto")
-	}
-	if cloak.StrictMode {
-		t.Errorf("loaded Cloak.StrictMode = true, want false")
 	}
 	if cloak.CacheUserID == nil || *cloak.CacheUserID != false {
 		t.Errorf("loaded Cloak.CacheUserID = %v, want false", cloak.CacheUserID)
@@ -204,7 +188,6 @@ func TestSaveConfigPreserveComments_ClaudeCloakRemovedWhenNil(t *testing.T) {
   - api-key: sk-ant-test
     cloak:
       mode: always
-      strict-mode: true
       cache-user-id: true
 `
 	if errWrite := os.WriteFile(configPath, []byte(initialYAML), 0o600); errWrite != nil {

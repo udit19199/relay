@@ -67,8 +67,8 @@ func TestClaudeSystemPlacement_EffortDirectivePolicies(t *testing.T) {
 				name string
 				out  []byte
 			}{
-				{name: "messages", out: checkSystemInstructionsWithMode(payload, false, keepTopLevel)},
-				{name: "count tokens", out: relocateClaudeSystemPromptForCountTokensWithPolicy(payload, false, false, keepTopLevel)},
+				{name: "messages", out: checkSystemInstructionsWithMode(payload, keepTopLevel)},
+				{name: "count tokens", out: relocateClaudeSystemPromptForCountTokensWithPolicy(payload, false, keepTopLevel)},
 			} {
 				t.Run(test.name, func(t *testing.T) {
 					if got := ojson.GetBytes(test.out, "messages.1").Raw; got != ojson.GetBytes(payload, "messages.1").Raw {

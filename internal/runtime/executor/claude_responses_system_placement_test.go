@@ -121,29 +121,6 @@ func TestResponsesMidSessionSystemItemKeepsTopLevelPathForLegacyModel(t *testing
 	}
 }
 
-// Strict cloaking drops every caller system instruction. A translated
-// mid-session developer item must not survive it as an in-place turn.
-func TestResponsesMidSessionSystemItemDroppedByStrictCloaking(t *testing.T) {
-	const model = "claude-sonnet-5"
-	for name, call := range responsesPlacementCalls {
-		t.Run(name, func(t *testing.T) {
-			upstream := &midSystemUpstream{}
-			ex := NewClaudeExecutor(midSystemConfig())
-			auth := responsesPlacementAuth(map[string]string{"cloak_strict_mode": "true"})
-			if err := call(t, ex, upstream.context(t, nil), auth, model, responsesMidSessionPayload(model)); err != nil {
-				t.Fatalf("call error = %v", err)
-			}
-			if !upstream.called {
-				t.Fatal("expected the request to reach the upstream")
-			}
-			body := string(upstream.body)
-			if strings.Contains(body, "Top rule") || strings.Contains(body, "Mid rule") {
-				t.Fatalf("strict cloaking must drop every caller instruction; body=%s", upstream.body)
-			}
-		})
-	}
-}
-
 // An uncloaked request forwards the caller's betas, so it never gains the
 // mid-conversation system beta and keeps both instructions top-level.
 func TestResponsesMidSessionSystemItemUncloakedStaysTopLevel(t *testing.T) {
@@ -208,7 +185,6 @@ func TestResponsesMidSessionSystemItemLocalCountTokensKeepsTopLevel(t *testing.T
 	const model = "claude-sonnet-5"
 	for _, attributes := range []map[string]string{
 		{"base_url": "https://example.invalid"},
-		{"base_url": "https://example.invalid", "cloak_strict_mode": "true"},
 	} {
 		upstream := &midSystemUpstream{}
 		ex := NewClaudeExecutor(midSystemConfig())

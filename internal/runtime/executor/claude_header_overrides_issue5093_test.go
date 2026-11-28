@@ -105,7 +105,6 @@ func TestApplyClaudeHeaders_CredentialHeadersKeepPrecedenceOverOperatorDefaults(
     header-defaults:
       anthropic-beta-strip: ["credential-beta-2099-01-01"]
       anthropic-beta-append: ["operator-beta-2099-01-01"]
-      client-request-id: "off"
 `)
 	auth := &coreauth.Auth{Attributes: map[string]string{
 		"api_key":                    "key-credential-headers",
@@ -185,10 +184,9 @@ func TestApplyClaudeHeaders_OperatorBetaStripAllRemovesHeader(t *testing.T) {
 	}
 }
 
-// inject-diagnostics=false keeps the cloaked body free of the CPA-injected
-// diagnostics field, so cache-diagnosis-2026-04-07 is no longer derived from it.
-func TestClaudeExecutor_InjectDiagnosticsDisabledOmitsDiagnosticsAndCacheDiagnosis(t *testing.T) {
-	disabled := parseIssue5093Config(t, "upstream: {claude: {header-defaults: {inject-diagnostics: false}}}\n")
+// Cloaked first-party requests carry the CPA-injected diagnostics field like
+// Claude Code, so cache-diagnosis-2026-04-07 is derived from it.
+func TestClaudeExecutor_InjectsDiagnosticsAndCacheDiagnosis(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		cfg    *config.Config
@@ -197,8 +195,6 @@ func TestClaudeExecutor_InjectDiagnosticsDisabledOmitsDiagnosticsAndCacheDiagnos
 	}{
 		{name: "default execute", cfg: &config.Config{}, stream: false, inject: true},
 		{name: "default stream", cfg: &config.Config{}, stream: true, inject: true},
-		{name: "disabled execute", cfg: disabled, stream: false, inject: false},
-		{name: "disabled stream", cfg: disabled, stream: true, inject: false},
 	} {
 		cfg, stream := tc.cfg, tc.stream
 		var upstreamBody []byte
@@ -259,83 +255,28 @@ func TestClaudeExecutor_InjectDiagnosticsDisabledOmitsDiagnosticsAndCacheDiagnos
 			t.Fatalf("%s: Anthropic-Beta = %q, %s present = %v, want %v", tc.name, upstreamBetas, claudeCacheDiagnosisBeta, got, tc.inject)
 		}
 	}
-	if resolveClaudeFingerprintPolicy(disabled, nil, claudeRaceProbeOAuthKey).InjectDiagnostics {
-		t.Fatal("InjectDiagnostics = true, want false when inject-diagnostics is disabled")
+	if !resolveClaudeFingerprintPolicy(&config.Config{}, nil, claudeRaceProbeOAuthKey).InjectDiagnostics {
+		t.Fatal("InjectDiagnostics = false, want true for an OAuth CLI-profile credential")
 	}
 }
 
-// client-request-id selects whether first-party requests synthesize a fresh
-// x-client-request-id (on, the default), forward only the caller's value
-// (passthrough), or never send one (off).
-func TestApplyClaudeHeaders_ClientRequestIDModes(t *testing.T) {
+// First-party CLI-profile requests always synthesize a fresh x-client-request-id
+// UUID; a confirmed native caller keeps its own instead.
+func TestApplyClaudeHeaders_ClientRequestIDSynthesizesFreshUUID(t *testing.T) {
 	const callerRequestID = "caller-request-id-5093"
 	withCallerID := http.Header{}
 	withCallerID.Set("X-Client-Request-Id", callerRequestID)
-	apiKeyAuth := &coreauth.Auth{Attributes: map[string]string{"api_key": "key-caller-owned"}}
 
-	tests := []struct {
-		name     string
-		mode     string
-		auth     *coreauth.Auth
-		apiKey   string
-		incoming http.Header
-		check    func(t *testing.T, got string, present bool)
-	}{
-		{
-			name: "default synthesizes", mode: "", auth: claudeOAuthAuthForBetaPolicy(), apiKey: claudeRaceProbeOAuthKey, incoming: withCallerID,
-			check: func(t *testing.T, got string, present bool) {
-				if _, errParse := uuid.Parse(got); !present || errParse != nil {
-					t.Fatalf("x-client-request-id = %q, want a synthesized UUID", got)
-				}
-			},
-		},
-		{
-			name: "off omits header", mode: "off", auth: claudeOAuthAuthForBetaPolicy(), apiKey: claudeRaceProbeOAuthKey, incoming: withCallerID,
-			check: func(t *testing.T, got string, present bool) {
-				if present {
-					t.Fatalf("x-client-request-id = %q, want header omitted", got)
-				}
-			},
-		},
-		{
-			name: "passthrough forwards caller value", mode: "passthrough", auth: claudeOAuthAuthForBetaPolicy(), apiKey: claudeRaceProbeOAuthKey, incoming: withCallerID,
-			check: func(t *testing.T, got string, present bool) {
-				if !present || got != callerRequestID {
-					t.Fatalf("x-client-request-id = %q, want caller value %q", got, callerRequestID)
-				}
-			},
-		},
-		{
-			name: "passthrough never synthesizes", mode: "passthrough", auth: claudeOAuthAuthForBetaPolicy(), apiKey: claudeRaceProbeOAuthKey, incoming: nil,
-			check: func(t *testing.T, got string, present bool) {
-				if present {
-					t.Fatalf("x-client-request-id = %q, want header omitted without a caller value", got)
-				}
-			},
-		},
-		{
-			name: "off removes caller-owned value", mode: "off", auth: apiKeyAuth, apiKey: "key-caller-owned", incoming: withCallerID,
-			check: func(t *testing.T, got string, present bool) {
-				if present {
-					t.Fatalf("x-client-request-id = %q, want caller-owned value removed", got)
-				}
-			},
-		},
+	req := newClaudeHeaderTestRequest(t, withCallerID)
+	if err := applyClaudeHeaders(req, claudeOAuthAuthForBetaPolicy(), claudeRaceProbeOAuthKey, false, nil,
+		[]byte(`{"model":"claude-opus-5"}`), nil, withCallerID, false); err != nil {
+		t.Fatalf("applyClaudeHeaders() error = %v", err)
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			var cfg *config.Config
-			if tc.mode != "" {
-				cfg = parseIssue5093Config(t, "upstream: {claude: {header-defaults: {client-request-id: "+tc.mode+"}}}\n")
-			}
-			req := newClaudeHeaderTestRequest(t, tc.incoming)
-			if err := applyClaudeHeaders(req, tc.auth, tc.apiKey, false, nil,
-				[]byte(`{"model":"claude-opus-5"}`), cfg, tc.incoming, false); err != nil {
-				t.Fatalf("applyClaudeHeaders() error = %v", err)
-			}
-			values, present := req.Header["X-Client-Request-Id"]
-			got := strings.Join(values, ",")
-			tc.check(t, got, present)
-		})
+	got := req.Header.Get("X-Client-Request-Id")
+	if _, errParse := uuid.Parse(got); errParse != nil {
+		t.Fatalf("x-client-request-id = %q, want a synthesized UUID", got)
+	}
+	if got == callerRequestID {
+		t.Fatalf("x-client-request-id = %q, want a fresh UUID instead of the unconfirmed caller value", got)
 	}
 }

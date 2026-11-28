@@ -9,11 +9,12 @@ import (
 const claudeDDModelPrefix = "claude-fable-5-dd-"
 
 // BuildResponse builds an Anthropic model response from available models.
-func BuildResponse(availableModels []map[string]any, disableCloaking bool) map[string]any {
+// Non-Claude model IDs are always cloaked behind the claude-fable-5-dd- prefix.
+func BuildResponse(availableModels []map[string]any) map[string]any {
 	models := make([]map[string]any, len(availableModels))
 	for i, model := range availableModels {
 		models[i] = cloneModel(model)
-		if id, ok := models[i]["id"].(string); ok && !disableCloaking {
+		if id, ok := models[i]["id"].(string); ok {
 			models[i]["id"] = EnsureClaudeModelIDPrefix(id)
 		}
 	}

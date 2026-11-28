@@ -90,8 +90,8 @@ func sampleCloneRuntimeConfig() *Config {
 			Headers:        map[string]string{"X-Claude": "one"},
 			ExcludedModels: []string{"claude-hidden"},
 			Cloak: &CloakConfig{
-				SensitiveWords: []string{"secret"},
-				CacheUserID:    &cacheUserID,
+				Mode:        "always",
+				CacheUserID: &cacheUserID,
 			},
 		}},
 		OAuthExcludedModels: map[string][]string{

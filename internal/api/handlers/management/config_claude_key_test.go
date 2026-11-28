@@ -123,7 +123,6 @@ func TestPatchClaudeKeyCloak(t *testing.T) {
   - api-key: test-claude-key
     cloak:
       mode: always
-      strict-mode: true
       cache-user-id: true
 `
 	if errWrite := os.WriteFile(configFile, []byte(initialYAML), 0o600); errWrite != nil {
@@ -136,7 +135,6 @@ func TestPatchClaudeKeyCloak(t *testing.T) {
 				APIKey: "test-claude-key",
 				Cloak: &config.CloakConfig{
 					Mode:        "always",
-					StrictMode:  true,
 					CacheUserID: new(bool),
 				},
 			},
@@ -145,11 +143,11 @@ func TestPatchClaudeKeyCloak(t *testing.T) {
 	*cfg.ClaudeKey[0].Cloak.CacheUserID = true
 	h := &Handler{cfg: cfg, configFilePath: configFile}
 
-	// 1. Partial patch: only update strict-mode to false. mode: always and cache-user-id: true must be preserved.
+	// 1. Partial patch: only update mode to never. cache-user-id: true must be preserved.
 	rec := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(rec)
 	ctx.Request = httptest.NewRequest(http.MethodPatch, "/v0/management/claude-api-key",
-		strings.NewReader(`{"index":0,"value":{"cloak":{"strict-mode":false}}}`))
+		strings.NewReader(`{"index":0,"value":{"cloak":{"mode":"never"}}}`))
 	ctx.Request.Header.Set("Content-Type", "application/json")
 	h.PatchClaudeKey(ctx)
 
@@ -159,11 +157,8 @@ func TestPatchClaudeKeyCloak(t *testing.T) {
 	if cfg.ClaudeKey[0].Cloak == nil {
 		t.Fatal("Cloak is nil, want non-nil")
 	}
-	if got := cfg.ClaudeKey[0].Cloak.Mode; got != "always" {
-		t.Fatalf("Cloak.Mode = %q, want preserved %q", got, "always")
-	}
-	if got := cfg.ClaudeKey[0].Cloak.StrictMode; got != false {
-		t.Fatalf("Cloak.StrictMode = %t, want false", got)
+	if got := cfg.ClaudeKey[0].Cloak.Mode; got != "never" {
+		t.Fatalf("Cloak.Mode = %q, want updated %q", got, "never")
 	}
 	if cfg.ClaudeKey[0].Cloak.CacheUserID == nil || !*cfg.ClaudeKey[0].Cloak.CacheUserID {
 		t.Fatalf("Cloak.CacheUserID = %v, want preserved true", cfg.ClaudeKey[0].Cloak.CacheUserID)
@@ -174,11 +169,8 @@ func TestPatchClaudeKeyCloak(t *testing.T) {
 	if errLoad != nil {
 		t.Fatalf("LoadConfigOptional() error = %v", errLoad)
 	}
-	if loadedCfg.ClaudeKey[0].Cloak.StrictMode != false {
-		t.Errorf("persisted StrictMode = true, want false")
-	}
-	if loadedCfg.ClaudeKey[0].Cloak.Mode != "always" {
-		t.Errorf("persisted Mode = %q, want %q", loadedCfg.ClaudeKey[0].Cloak.Mode, "always")
+	if loadedCfg.ClaudeKey[0].Cloak.Mode != "never" {
+		t.Errorf("persisted Mode = %q, want %q", loadedCfg.ClaudeKey[0].Cloak.Mode, "never")
 	}
 
 	// 2. Partial patch: update cache-user-id to false
@@ -299,7 +291,6 @@ func TestPutClaudeKeysCloakPersistence(t *testing.T) {
   - api-key: sk-ant-test
     cloak:
       mode: always
-      strict-mode: true
       cache-user-id: true
 `
 	if errWrite := os.WriteFile(configFile, []byte(initialYAML), 0o600); errWrite != nil {
@@ -311,19 +302,18 @@ func TestPutClaudeKeysCloakPersistence(t *testing.T) {
 			{
 				APIKey: "sk-ant-test",
 				Cloak: &config.CloakConfig{
-					Mode:       "always",
-					StrictMode: true,
+					Mode: "always",
 				},
 			},
 		},
 	}
 	h := &Handler{cfg: cfg, configFilePath: configFile}
 
-	// PUT with updated cloak where mode is empty (preserves original mode), strict-mode is false, cache-user-id is false
+	// PUT with updated cloak where mode is empty (preserves original mode), cache-user-id is false
 	rec := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(rec)
 	ctx.Request = httptest.NewRequest(http.MethodPut, "/v0/management/claude-api-key",
-		strings.NewReader(`[{"api-key":"sk-ant-test","cloak":{"mode":"","strict-mode":false,"cache-user-id":false}}]`))
+		strings.NewReader(`[{"api-key":"sk-ant-test","cloak":{"mode":"","cache-user-id":false}}]`))
 	ctx.Request.Header.Set("Content-Type", "application/json")
 	h.PutClaudeKeys(ctx)
 
@@ -340,10 +330,7 @@ func TestPutClaudeKeysCloakPersistence(t *testing.T) {
 	if !strings.Contains(savedText, "mode: always") {
 		t.Fatalf("saved YAML lost preserved 'mode: always':\n%s", savedText)
 	}
-	// Switches: on is on, off is off (strict-mode: true is gone, cache-user-id: false is present)
-	if strings.Contains(savedText, "strict-mode: true") {
-		t.Fatalf("saved YAML still contains 'strict-mode: true':\n%s", savedText)
-	}
+	// cache-user-id: true is gone, cache-user-id: false is present
 	if strings.Contains(savedText, "cache-user-id: true") {
 		t.Fatalf("saved YAML still contains 'cache-user-id: true':\n%s", savedText)
 	}
@@ -434,7 +421,6 @@ func TestPutClaudeKeysRealFrontendPayload(t *testing.T) {
   - api-key: sk-ant-test
     cloak:
       mode: always
-      strict-mode: true
       cache-user-id: true
 `
 	if errWrite := os.WriteFile(configFile, []byte(initialYAML), 0o600); errWrite != nil {
@@ -448,7 +434,6 @@ func TestPutClaudeKeysRealFrontendPayload(t *testing.T) {
 				APIKey: "sk-ant-test",
 				Cloak: &config.CloakConfig{
 					Mode:        "always",
-					StrictMode:  true,
 					CacheUserID: &cacheTrue,
 				},
 			},
@@ -457,11 +442,11 @@ func TestPutClaudeKeysRealFrontendPayload(t *testing.T) {
 	h := &Handler{cfg: cfg, configFilePath: configFile}
 
 	// Real frontend PUT request when user clears mode and unchecks cache-user-id:
-	// mode is omitted, cache-user-id is omitted, strict-mode is false.
+	// mode is omitted, cache-user-id is false.
 	rec := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(rec)
 	ctx.Request = httptest.NewRequest(http.MethodPut, "/v0/management/claude-api-key",
-		strings.NewReader(`[{"api-key":"sk-ant-test","cloak":{"strict-mode":false}}]`))
+		strings.NewReader(`[{"api-key":"sk-ant-test","cloak":{"cache-user-id":false}}]`))
 	ctx.Request.Header.Set("Content-Type", "application/json")
 	h.PutClaudeKeys(ctx)
 
@@ -478,10 +463,7 @@ func TestPutClaudeKeysRealFrontendPayload(t *testing.T) {
 	if !strings.Contains(savedText, "mode: always") {
 		t.Fatalf("saved YAML lost preserved 'mode: always':\n%s", savedText)
 	}
-	// Disabled switches: strict-mode: true and cache-user-id: true must be pruned
-	if strings.Contains(savedText, "strict-mode: true") {
-		t.Fatalf("saved YAML still contains 'strict-mode: true':\n%s", savedText)
-	}
+	// Disabled cache-user-id: true must be pruned
 	if strings.Contains(savedText, "cache-user-id: true") {
 		t.Fatalf("saved YAML still contains 'cache-user-id: true':\n%s", savedText)
 	}
@@ -497,9 +479,6 @@ func TestPutClaudeKeysRealFrontendPayload(t *testing.T) {
 	bodyStr := getRec.Body.String()
 	if !strings.Contains(bodyStr, `"mode":"always"`) {
 		t.Fatalf("GET response missing preserved mode: always; got: %s", bodyStr)
-	}
-	if strings.Contains(bodyStr, `"strict-mode":true`) {
-		t.Fatalf("GET response still has strict-mode: true; got: %s", bodyStr)
 	}
 }
 

@@ -32,38 +32,12 @@ type ClaudeConfig struct {
 	// translation elsewhere, and per-credential search advertising in the Codex
 	// catalog. Default false keeps the translation that predates tool_search support.
 	ToolSearch bool `yaml:"tool-search" json:"tool-search"`
-	// SessionDatePinDays retains the cloaked currentDate pin per session for
-	// this many days while no KV store is active, independently of continuity
-	// expiry and credential switches. A nil
-	// value (unset) defaults to 7 days; an explicit 0 keeps the
-	// continuity-scoped pin (1h lifetime). When a KV store (local bbolt or Home
-	// KV) is active, session date pins are persisted permanently and
-	// session-date-pin-days is ignored.
-	SessionDatePinDays *int `yaml:"session-date-pin-days" json:"session-date-pin-days"`
 }
 
-// DefaultClaudeSessionDatePinDays is the session date pin retention applied
-// when session-date-pin-days is not configured.
+// DefaultClaudeSessionDatePinDays is the fixed session date pin retention in
+// days, applied while no KV store is active. When a KV store (local bbolt or
+// Home KV) is active, session date pins are persisted permanently instead.
 const DefaultClaudeSessionDatePinDays = 7
-
-// SessionDatePinRetention returns the configured session date pin retention.
-// An unset value defaults to 7 days; an explicit zero keeps the legacy
-// continuity-scoped behavior. Days are clamped so the duration cannot
-// overflow.
-func (c ClaudeConfig) SessionDatePinRetention() time.Duration {
-	days := DefaultClaudeSessionDatePinDays
-	if c.SessionDatePinDays != nil {
-		days = *c.SessionDatePinDays
-	}
-	if days <= 0 {
-		return 0
-	}
-	maxDays := int((time.Duration(math.MaxInt64) / (24 * time.Hour)))
-	if days > maxDays {
-		days = maxDays
-	}
-	return time.Duration(days) * 24 * time.Hour
-}
 
 // ClaudeHeaderDefaults configures the measured Claude Code software baseline.
 // Verified native requests preserve their entrypoint and software shape only when their
@@ -72,8 +46,7 @@ func (c ClaudeConfig) SessionDatePinRetention() time.Duration {
 // also pin OS and Arch and never learn newer software versions automatically.
 // NativeEntrypoints extends the built-in native Claude Code entrypoint allowlist.
 // AnthropicBetaStrip and AnthropicBetaAppend are exact-name operator overrides applied
-// to the final Anthropic-Beta set; InjectDiagnostics and ClientRequestID tune the
-// first-party Claude Code CLI request shape.
+// to the final Anthropic-Beta set.
 type ClaudeHeaderDefaults struct {
 	UserAgent              string   `yaml:"user-agent" json:"user-agent"`
 	PackageVersion         string   `yaml:"package-version" json:"package-version"`
@@ -86,17 +59,7 @@ type ClaudeHeaderDefaults struct {
 	NativeEntrypoints      []string `yaml:"native-entrypoints,omitempty" json:"native-entrypoints,omitempty"`
 	AnthropicBetaStrip     []string `yaml:"anthropic-beta-strip,omitempty" json:"anthropic-beta-strip,omitempty"`
 	AnthropicBetaAppend    []string `yaml:"anthropic-beta-append,omitempty" json:"anthropic-beta-append,omitempty"`
-	InjectDiagnostics      *bool    `yaml:"inject-diagnostics,omitempty" json:"inject-diagnostics,omitempty"`
-	ClientRequestID        string   `yaml:"client-request-id,omitempty" json:"client-request-id,omitempty"`
 }
-
-// Supported ClaudeHeaderDefaults.ClientRequestID values. An empty value means
-// ClaudeClientRequestIDOn.
-const (
-	ClaudeClientRequestIDOn          = "on"
-	ClaudeClientRequestIDOff         = "off"
-	ClaudeClientRequestIDPassthrough = "passthrough"
-)
 
 // CodexHeaderDefaults configures fallback header values injected into Codex
 // model requests for OAuth/file-backed auth when the client omits them.
@@ -444,15 +407,6 @@ type CloakConfig struct {
 	// - "always": cloak every unconfirmed client; confirmed native Claude Code remains passthrough
 	// - "never" / "uncloak": never apply cloaking; on non-CLI API keys, also strip incoming Claude Code identity and billing attribution
 	Mode string `yaml:"mode,omitempty" json:"mode,omitempty"`
-
-	// StrictMode controls how caller system prompts are handled when cloaking.
-	// - false (default): legacy-model whitelist uses a user reminder; all other models use a mid-conversation system message
-	// - true: strip caller system prompts and keep only the Claude Code billing and identity blocks
-	StrictMode bool `yaml:"strict-mode,omitempty" json:"strict-mode,omitempty"`
-
-	// SensitiveWords is a list of words to obfuscate with zero-width characters.
-	// This can help bypass certain content filters.
-	SensitiveWords []string `yaml:"sensitive-words,omitempty" json:"sensitive-words,omitempty"`
 
 	// CacheUserID controls whether Claude user_id values are cached per API key.
 	// When false, a fresh random user_id is generated for every request.

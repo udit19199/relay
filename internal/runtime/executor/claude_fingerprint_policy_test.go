@@ -1096,7 +1096,7 @@ func TestClaudeExecutor_OfficialAPIKeyCloakNeverStripsClaudeCodeIdentity(t *test
 	}
 }
 
-func TestClaudeExecutor_GlobalDisableClaudeCloakModePreservesConfirmedCallerIdentityWhenKeyUnconfigured(t *testing.T) {
+func TestClaudeExecutor_UnconfiguredKeyPreservesConfirmedCallerIdentity(t *testing.T) {
 	const sessionID = "11111111-2222-4333-8444-555555555555"
 	const userID = `{"device_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","account_uuid":"11111111-2222-4333-8444-555555555555","session_id":"11111111-2222-4333-8444-555555555555"}`
 	const billing = "x-anthropic-billing-header: cc_version=2.1.280.d7b; cc_entrypoint=cli; cch=00000; cc_turn_origin=human;"
@@ -1135,7 +1135,6 @@ func TestClaudeExecutor_GlobalDisableClaudeCloakModePreservesConfirmedCallerIden
 	)
 
 	cfg := &config.Config{
-		DisableClaudeCloakMode: true,
 		ClaudeKey: []config.ClaudeKey{{
 			APIKey: "sk-ant-api03-global-disable-passthrough",
 		}},

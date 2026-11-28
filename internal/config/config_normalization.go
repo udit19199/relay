@@ -4,20 +4,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-
-	log "github.com/sirupsen/logrus"
 )
-
-// NormalizeClaudeConfig applies default Claude provider configuration values.
-func (cfg *Config) NormalizeClaudeConfig() {
-	if cfg == nil {
-		return
-	}
-	if cfg.Claude.SessionDatePinDays == nil {
-		days := DefaultClaudeSessionDatePinDays
-		cfg.Claude.SessionDatePinDays = &days
-	}
-}
 
 // SanitizeCodexHeaderDefaults trims surrounding whitespace from the
 // configured Codex header fallback values.
@@ -31,9 +18,8 @@ func (cfg *Config) SanitizeCodexHeaderDefaults() {
 }
 
 // SanitizeClaudeHeaderDefaults trims surrounding whitespace from the
-// configured Claude fingerprint baseline values, normalizes the native
-// entrypoint and beta override lists, and resets an unknown client-request-id
-// mode to the default.
+// configured Claude fingerprint baseline values and normalizes the native
+// entrypoint and beta override lists.
 func (cfg *Config) SanitizeClaudeHeaderDefaults() {
 	if cfg == nil {
 		return
@@ -41,14 +27,6 @@ func (cfg *Config) SanitizeClaudeHeaderDefaults() {
 	cfg.ClaudeHeaderDefaults.NativeEntrypoints = normalizeClaudeEntrypointNames(cfg.ClaudeHeaderDefaults.NativeEntrypoints)
 	cfg.ClaudeHeaderDefaults.AnthropicBetaStrip = normalizeClaudeBetaNames(cfg.ClaudeHeaderDefaults.AnthropicBetaStrip)
 	cfg.ClaudeHeaderDefaults.AnthropicBetaAppend = normalizeClaudeBetaNames(cfg.ClaudeHeaderDefaults.AnthropicBetaAppend)
-	mode := strings.ToLower(strings.TrimSpace(cfg.ClaudeHeaderDefaults.ClientRequestID))
-	switch mode {
-	case "", ClaudeClientRequestIDOn, ClaudeClientRequestIDOff, ClaudeClientRequestIDPassthrough:
-	default:
-		log.Warnf("unrecognized claude header-defaults client-request-id %q (supported: on, off, passthrough); falling back to on", cfg.ClaudeHeaderDefaults.ClientRequestID)
-		mode = ""
-	}
-	cfg.ClaudeHeaderDefaults.ClientRequestID = mode
 	cfg.ClaudeHeaderDefaults.UserAgent = strings.TrimSpace(cfg.ClaudeHeaderDefaults.UserAgent)
 	cfg.ClaudeHeaderDefaults.PackageVersion = strings.TrimSpace(cfg.ClaudeHeaderDefaults.PackageVersion)
 	cfg.ClaudeHeaderDefaults.RuntimeVersion = strings.TrimSpace(cfg.ClaudeHeaderDefaults.RuntimeVersion)
@@ -283,27 +261,12 @@ func sanitizeCodexKeyEntries(entries []CodexKey) []CodexKey {
 	return out
 }
 
-// NormalizeCloakConfig trims strings and removes blank sensitive words.
+// NormalizeCloakConfig trims the cloak mode string.
 func NormalizeCloakConfig(cloak *CloakConfig) *CloakConfig {
 	if cloak == nil {
 		return nil
 	}
 	cloak.Mode = strings.TrimSpace(cloak.Mode)
-	if len(cloak.SensitiveWords) > 0 {
-		normalizedWords := make([]string, 0, len(cloak.SensitiveWords))
-		for _, w := range cloak.SensitiveWords {
-			if trimmed := strings.TrimSpace(w); trimmed != "" {
-				normalizedWords = append(normalizedWords, trimmed)
-			}
-		}
-		if len(normalizedWords) > 0 {
-			cloak.SensitiveWords = normalizedWords
-		} else {
-			cloak.SensitiveWords = nil
-		}
-	} else {
-		cloak.SensitiveWords = nil
-	}
 	return cloak
 }
 

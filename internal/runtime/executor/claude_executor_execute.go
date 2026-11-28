@@ -66,9 +66,9 @@ func (e *ClaudeExecutor) Execute(ctx context.Context, auth *coreauth.Auth, req c
 	}
 	originalPayload := originalPayloadSource
 	incomingHeaders, claudeCodeDetection := detectIncomingClaudeCodeRequest(ctx, opts.Headers, originalPayload, false, e.cfg)
-	wirePolicy, wireSettings := resolveClaudeWirePolicy(e.cfg, auth, apiKey, claudeCodeDetection.Confirmed)
+	wirePolicy, _ := resolveClaudeWirePolicy(e.cfg, auth, apiKey, claudeCodeDetection.Confirmed)
 	confirmedClaudeCode := isEffectiveConfirmedClaudeCode(claudeCodeDetection, wirePolicy)
-	ctx = e.pinResponsesSystemItemPlacement(ctx, auth, from, upstreamModel, wirePolicy, wireSettings)
+	ctx = e.pinResponsesSystemItemPlacement(ctx, auth, from, upstreamModel, wirePolicy)
 	claudeSessionID := ""
 	if fp.ProfileClaudeCodeCLI {
 		claudeSessionID = helps.ClaudeAgentSessionUUIDForRequest(incomingHeaders, originalPayload, req.Payload, confirmedClaudeCode, opts.Metadata, req.Metadata)
@@ -102,7 +102,7 @@ func (e *ClaudeExecutor) Execute(ctx context.Context, auth *coreauth.Auth, req c
 		rebuildMidSystemMessagesToTopLevelDoc(doc)
 	}
 
-	// Apply cloaking (system prompt injection, fake user ID, sensitive word obfuscation)
+	// Apply cloaking (system prompt injection, fake user ID)
 	// based on client type and configuration.
 	isProbeOrHelper := isClaudeProbeOrHelperRequestDoc(doc)
 	explicitCacheMode := isExplicitPromptCacheModeDoc(doc, originalPayload, req.Payload)
@@ -118,7 +118,6 @@ func (e *ClaudeExecutor) Execute(ctx context.Context, auth *coreauth.Auth, req c
 		apiKey,
 		confirmedClaudeCode,
 		cchSigning,
-		false,
 		explicitCacheMode,
 	)
 	if err != nil {
@@ -226,10 +225,6 @@ func (e *ClaudeExecutor) Execute(ctx context.Context, auth *coreauth.Auth, req c
 		if err != nil {
 			return resp, err
 		}
-	}
-	if cloaked && len(wireSettings.sensitiveWords) > 0 {
-		matcher := helps.BuildSensitiveWordMatcher(wireSettings.sensitiveWords)
-		helps.ObfuscateSensitiveWordsDoc(doc, matcher)
 	}
 	cchBilling := ""
 	if cchSigning {

@@ -451,30 +451,31 @@ func TestPinClaudeSessionDateAnchorsFirstRequestAndReanchorsAfterTTL(t *testing.
 	resetClaudeDiagnosticsForTest()
 	defer resetClaudeDiagnosticsForTest()
 
+	// Requests without a session ID pin on the continuity entry itself.
 	key, _, _ := BeginClaudeDiagnostics("credential", "session")
-	if got := PinClaudeSessionDate(key, "session", "2026-08-01", 0); got != "2026-08-01" {
+	if got := PinClaudeSessionDate(key, "", "2026-08-01"); got != "2026-08-01" {
 		t.Fatalf("first pin = %q, want 2026-08-01", got)
 	}
 	// Later requests of the same session keep the anchor even when the
 	// candidate date has flipped past local midnight.
-	if got := PinClaudeSessionDate(key, "session", "2026-08-02", 0); got != "2026-08-01" {
+	if got := PinClaudeSessionDate(key, "", "2026-08-02"); got != "2026-08-01" {
 		t.Fatalf("second pin = %q, want anchored 2026-08-01", got)
 	}
 
-	// With no retention, continuity TTL expiry preserves the legacy anchor.
+	// Continuity TTL expiry drops the entry-scoped anchor with the entry.
 	claudeDiagnosticsState.Lock()
 	entry := claudeDiagnosticsState.entries[key]
 	entry.expiresAt = time.Now().Add(-time.Second)
 	claudeDiagnosticsState.entries[key] = entry
 	claudeDiagnosticsState.Unlock()
 	BeginClaudeDiagnostics("credential", "session")
-	if got := PinClaudeSessionDate(key, "session", "2026-08-02", 0); got != "2026-08-02" {
+	if got := PinClaudeSessionDate(key, "", "2026-08-02"); got != "2026-08-02" {
 		t.Fatalf("post-TTL pin = %q, want re-anchored 2026-08-02", got)
 	}
 
 	// Unknown keys (no continuity entry) fall back to the candidate date,
 	// preserving the pre-pinning per-request behaviour.
-	if got := PinClaudeSessionDate("unknown-key", "", "2026-08-03", 0); got != "2026-08-03" {
+	if got := PinClaudeSessionDate("unknown-key", "", "2026-08-03"); got != "2026-08-03" {
 		t.Fatalf("unknown key pin = %q, want candidate 2026-08-03", got)
 	}
 }
@@ -483,9 +484,8 @@ func TestPinClaudeSessionDateRetentionSurvivesContinuityTTLAndCredentialSwitch(t
 	resetClaudeDiagnosticsForTest()
 	defer resetClaudeDiagnosticsForTest()
 
-	retention := 7 * 24 * time.Hour
 	keyA, _, _ := BeginClaudeDiagnostics("credential-a", "session")
-	if got := PinClaudeSessionDate(keyA, "session", "2026-08-01", retention); got != "2026-08-01" {
+	if got := PinClaudeSessionDate(keyA, "session", "2026-08-01"); got != "2026-08-01" {
 		t.Fatalf("first pin = %q, want 2026-08-01", got)
 	}
 
@@ -496,12 +496,12 @@ func TestPinClaudeSessionDateRetentionSurvivesContinuityTTLAndCredentialSwitch(t
 	claudeDiagnosticsState.lastCleanup = time.Time{}
 	claudeDiagnosticsState.Unlock()
 	BeginClaudeDiagnostics("credential-a", "session")
-	if got := PinClaudeSessionDate(keyA, "session", "2026-08-02", retention); got != "2026-08-01" {
+	if got := PinClaudeSessionDate(keyA, "session", "2026-08-02"); got != "2026-08-01" {
 		t.Fatalf("post-continuity-TTL pin = %q, want anchored 2026-08-01", got)
 	}
 
 	keyB, _, _ := BeginClaudeDiagnostics("credential-b", "session")
-	if got := PinClaudeSessionDate(keyB, "session", "2026-08-02", retention); got != "2026-08-01" {
+	if got := PinClaudeSessionDate(keyB, "session", "2026-08-02"); got != "2026-08-01" {
 		t.Fatalf("post-credential-switch pin = %q, want anchored 2026-08-01", got)
 	}
 
@@ -516,7 +516,7 @@ func TestPinClaudeSessionDateRetentionSurvivesContinuityTTLAndCredentialSwitch(t
 	claudeDiagnosticsState.lastCleanup = time.Time{}
 	claudeDiagnosticsState.Unlock()
 	keyC, _, _ := BeginClaudeDiagnostics("credential-c", "session")
-	if got := PinClaudeSessionDate(keyC, "session", "2026-08-02", retention); got != "2026-08-02" {
+	if got := PinClaudeSessionDate(keyC, "session", "2026-08-02"); got != "2026-08-02" {
 		t.Fatalf("post-pin-TTL pin = %q, want re-anchored 2026-08-02", got)
 	}
 }
@@ -595,7 +595,7 @@ func (f *fakeClaudeSessionDatePinKVClient) KVCompareAndSwap(_ context.Context, k
 	return true, nil
 }
 
-func TestPinClaudeSessionDateKVPersistsPermanentlyAndIgnoresRetention(t *testing.T) {
+func TestPinClaudeSessionDateKVPersistsPermanently(t *testing.T) {
 	resetClaudeDiagnosticsForTest()
 	defer resetClaudeDiagnosticsForTest()
 
@@ -612,9 +612,9 @@ func TestPinClaudeSessionDateKVPersistsPermanentlyAndIgnoresRetention(t *testing
 		t.Fatal("IsClaudeSessionDatePinKVActive() = false, want true")
 	}
 
-	// First request with retention = 0 still persists permanently in KV.
+	// The first request persists the pin permanently in KV.
 	keyA, _, _ := BeginClaudeDiagnostics("credential-a", "session-kv")
-	if got := PinClaudeSessionDate(keyA, "session-kv", "2026-08-01", 0); got != "2026-08-01" {
+	if got := PinClaudeSessionDate(keyA, "session-kv", "2026-08-01"); got != "2026-08-01" {
 		t.Fatalf("first KV pin = %q, want 2026-08-01", got)
 	}
 	if fakeKV.setNXCalls != 1 || fakeKV.casCalls != 0 {
@@ -628,15 +628,15 @@ func TestPinClaudeSessionDateKVPersistsPermanentlyAndIgnoresRetention(t *testing
 		t.Fatalf("KV stored value at %q = %q, want 2026-08-01", wantKVKey, string(fakeKV.values[wantKVKey]))
 	}
 
-	// Lookup ignores retention <= 0 when KV is active.
-	if got := LookupClaudeSessionDatePin("session-kv", 0); got != "2026-08-01" {
-		t.Fatalf("LookupClaudeSessionDatePin(retention=0) = %q, want 2026-08-01", got)
+	// Lookup reads the permanent KV pin.
+	if got := LookupClaudeSessionDatePin("session-kv"); got != "2026-08-01" {
+		t.Fatalf("LookupClaudeSessionDatePin() = %q, want 2026-08-01", got)
 	}
 
 	// Simulate process restart (wiping all in-memory state) and credential switch.
 	resetClaudeDiagnosticsForTest()
 	keyB, _, _ := BeginClaudeDiagnostics("credential-b", "session-kv")
-	if got := PinClaudeSessionDate(keyB, "session-kv", "2026-09-15", 0); got != "2026-08-01" {
+	if got := PinClaudeSessionDate(keyB, "session-kv", "2026-09-15"); got != "2026-08-01" {
 		t.Fatalf("post-restart KV pin = %q, want anchored 2026-08-01", got)
 	}
 	if fakeKV.setNXCalls != 1 || fakeKV.casCalls != 0 {
@@ -645,7 +645,7 @@ func TestPinClaudeSessionDateKVPersistsPermanentlyAndIgnoresRetention(t *testing
 
 	// Invalid input date is never written to KV.
 	keyInvalid, _, _ := BeginClaudeDiagnostics("credential-a", "session-invalid-date")
-	if got := PinClaudeSessionDate(keyInvalid, "session-invalid-date", "not-a-valid-date", 0); got != "not-a-valid-date" {
+	if got := PinClaudeSessionDate(keyInvalid, "session-invalid-date", "not-a-valid-date"); got != "not-a-valid-date" {
 		t.Fatalf("invalid date pin = %q, want unchanged input", got)
 	}
 	if fakeKV.setNXCalls != 1 || fakeKV.casCalls != 0 {
@@ -677,27 +677,27 @@ func TestPinClaudeSessionDateKVTransientFailureAndRecovery(t *testing.T) {
 	}
 
 	keyA, _, _ := BeginClaudeDiagnostics("cred-a", "session-transient-1")
-	if got := PinClaudeSessionDate(keyA, "session-transient-1", "2026-08-01", 0); got != "2026-08-01" {
+	if got := PinClaudeSessionDate(keyA, "session-transient-1", "2026-08-01"); got != "2026-08-01" {
 		t.Fatalf("initial pin during KV outage = %q, want 2026-08-01", got)
 	}
-	if got := LookupClaudeSessionDatePin("session-transient-1", 0); got != "2026-08-01" {
-		t.Fatalf("LookupClaudeSessionDatePin during KV outage (retention=0) = %q, want 2026-08-01", got)
+	if got := LookupClaudeSessionDatePin("session-transient-1"); got != "2026-08-01" {
+		t.Fatalf("LookupClaudeSessionDatePin during KV outage = %q, want 2026-08-01", got)
 	}
 
 	// Across midnight with a credential switch while KV is still down (with operation-level error).
 	clientErr = nil
 	fakeKV.err = errors.New("kv network timeout")
 	keyB, _, _ := BeginClaudeDiagnostics("cred-b", "session-transient-1")
-	if got := LookupClaudeSessionDatePin("session-transient-1", 0); got != "2026-08-01" {
+	if got := LookupClaudeSessionDatePin("session-transient-1"); got != "2026-08-01" {
 		t.Fatalf("LookupClaudeSessionDatePin across midnight during KV timeout = %q, want 2026-08-01", got)
 	}
-	if got := PinClaudeSessionDate(keyB, "session-transient-1", "2026-08-02", 0); got != "2026-08-01" {
+	if got := PinClaudeSessionDate(keyB, "session-transient-1", "2026-08-02"); got != "2026-08-01" {
 		t.Fatalf("PinClaudeSessionDate across midnight during KV timeout = %q, want 2026-08-01", got)
 	}
 
 	// KV recovers on day 3: PinClaudeSessionDate backfills the original 2026-08-01 anchor into KV.
 	fakeKV.err = nil
-	if got := PinClaudeSessionDate(keyB, "session-transient-1", "2026-08-03", 0); got != "2026-08-01" {
+	if got := PinClaudeSessionDate(keyB, "session-transient-1", "2026-08-03"); got != "2026-08-01" {
 		t.Fatalf("PinClaudeSessionDate after KV recovery = %q, want original anchor 2026-08-01", got)
 	}
 	wantKVKey1 := "cpa:claude:session-date-pin:" + ClaudeSessionDatePinKey("session-transient-1")
@@ -707,21 +707,21 @@ func TestPinClaudeSessionDateKVTransientFailureAndRecovery(t *testing.T) {
 
 	// Part 2: Mid-session transient KV outage after L1 mirror is populated from KV.
 	keyC, _, _ := BeginClaudeDiagnostics("cred-c", "session-transient-2")
-	if got := PinClaudeSessionDate(keyC, "session-transient-2", "2026-08-10", 0); got != "2026-08-10" {
+	if got := PinClaudeSessionDate(keyC, "session-transient-2", "2026-08-10"); got != "2026-08-10" {
 		t.Fatalf("initial healthy KV pin = %q, want 2026-08-10", got)
 	}
 	// Simulate restart, then populate L1 via Lookup while KV is healthy.
 	resetClaudeDiagnosticsForTest()
-	if got := LookupClaudeSessionDatePin("session-transient-2", 0); got != "2026-08-10" {
+	if got := LookupClaudeSessionDatePin("session-transient-2"); got != "2026-08-10" {
 		t.Fatalf("LookupClaudeSessionDatePin after restart = %q, want 2026-08-10", got)
 	}
-	// KV goes down mid-session across midnight with retention = 0.
+	// KV goes down mid-session across midnight.
 	fakeKV.err = errors.New("mid-session kv error")
 	keyD, _, _ := BeginClaudeDiagnostics("cred-d", "session-transient-2")
-	if got := LookupClaudeSessionDatePin("session-transient-2", 0); got != "2026-08-10" {
+	if got := LookupClaudeSessionDatePin("session-transient-2"); got != "2026-08-10" {
 		t.Fatalf("LookupClaudeSessionDatePin during mid-session outage = %q, want 2026-08-10", got)
 	}
-	if got := PinClaudeSessionDate(keyD, "session-transient-2", "2026-08-11", 0); got != "2026-08-10" {
+	if got := PinClaudeSessionDate(keyD, "session-transient-2", "2026-08-11"); got != "2026-08-10" {
 		t.Fatalf("PinClaudeSessionDate during mid-session outage = %q, want 2026-08-10", got)
 	}
 }
