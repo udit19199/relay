@@ -889,14 +889,11 @@ func streamingZstdBomb(t *testing.T, size int) []byte {
 	return out.Bytes()
 }
 
-func captureOf(t *testing.T, body []byte, limit int64) (captured, restored []byte) {
+func captureOf(t *testing.T, body []byte) (captured, restored []byte) {
 	t.Helper()
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader(body))
 	c.Request.Header.Set("Content-Encoding", "zstd")
-	if limit != 0 {
-		c.Set("maxRequestBodyBytes", limit)
-	}
 	info, errCapture := captureRequestInfo(c, true)
 	if errCapture != nil {
 		t.Fatal(errCapture)
@@ -908,8 +905,7 @@ func captureOf(t *testing.T, body []byte, limit int64) (captured, restored []byt
 	return info.Body, restored
 }
 
-// A small zstd body that expands past the capture bound is decoded to at most the bound when no max-request-body-bytes is
-// configured (the capture runs before authentication), or to the configured limit when that is smaller; the request body is
+// A small zstd body that expands past the capture bound is decoded to at most the bound; the request body is
 // restored for the handler either way. 40 MiB is enough to pass the 32 MiB bound without a heavy fixture.
 func TestCaptureRequestInfoBoundsZstdExpansionWithoutAConfiguredLimit(t *testing.T) {
 	gin.SetMode(gin.TestMode)
@@ -918,17 +914,16 @@ func TestCaptureRequestInfoBoundsZstdExpansionWithoutAConfiguredLimit(t *testing
 		t.Fatalf("the probe body is %d bytes, over the 1 MiB capture bound", len(bomb))
 	}
 	marker := int64(len("\n[DECOMPRESSED REQUEST BODY TRUNCATED]"))
-	for _, c := range []struct{ limit, bound int64 }{{0, maxDeferredErrorRequestBodyBytes}, {-1, maxDeferredErrorRequestBodyBytes}, {1 << 40, maxDeferredErrorRequestBodyBytes}, {4096, 4096}} {
-		captured, restored := captureOf(t, bomb, c.limit)
-		if int64(len(captured)) > c.bound+marker || int64(len(captured)) < c.bound {
-			t.Fatalf("limit %d: captured %d bytes, want the bound %d plus the marker", c.limit, len(captured), c.bound)
-		}
-		if !bytes.HasSuffix(captured, []byte("[DECOMPRESSED REQUEST BODY TRUNCATED]")) {
-			t.Fatalf("limit %d: no truncation marker", c.limit)
-		}
-		if !bytes.Equal(restored, bomb) {
-			t.Fatalf("limit %d: the request body was not restored for the handler (%d bytes)", c.limit, len(restored))
-		}
+	captured, restored := captureOf(t, bomb)
+	bound := int64(maxDeferredErrorRequestBodyBytes)
+	if int64(len(captured)) > bound+marker || int64(len(captured)) < bound {
+		t.Fatalf("captured %d bytes, want the bound %d plus the marker", len(captured), bound)
+	}
+	if !bytes.HasSuffix(captured, []byte("[DECOMPRESSED REQUEST BODY TRUNCATED]")) {
+		t.Fatal("no truncation marker")
+	}
+	if !bytes.Equal(restored, bomb) {
+		t.Fatalf("the request body was not restored for the handler (%d bytes)", len(restored))
 	}
 }
 
@@ -947,7 +942,7 @@ func TestCaptureRequestInfoDoesNotDecodeASingleSegmentBomb(t *testing.T) {
 	var before, after runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&before)
-	captured, restored := captureOf(t, bomb, 0)
+	captured, restored := captureOf(t, bomb)
 	runtime.ReadMemStats(&after)
 	if !bytes.Equal(captured, bomb) || !bytes.Equal(restored, bomb) {
 		t.Fatalf("the raw bytes must be logged and restored, captured %d restored %d", len(captured), len(restored))

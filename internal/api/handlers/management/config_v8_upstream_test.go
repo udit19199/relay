@@ -43,13 +43,13 @@ func TestConfigV8SharedUpstreamRoundTrip(t *testing.T) {
 		t.Fatal("GET rewrote the historical document")
 	}
 	request(http.MethodPut, "upstream/codex/stream-bootstrap-buffering", "false", http.StatusOK)
-	request(http.MethodPut, "oauth/auth-auto-refresh-workers", "3", http.StatusOK)
+	request(http.MethodPut, "oauth/auth-dir", `"/tmp/relay-auth-test"`, http.StatusOK)
 	request(http.MethodPatch, "upstream/claude", `{"header-defaults":{"timezone":"Asia/Singapore","stabilize-device-profile":false}}`, http.StatusOK)
 	loaded, errLoad := config.LoadConfig(file)
 	if errLoad != nil {
 		t.Fatal(errLoad)
 	}
-	if loaded.Codex.StreamBootstrapBuffering || loaded.AuthAutoRefreshWorkers != 3 || loaded.ClaudeHeaderDefaults.Timezone != "Asia/Singapore" || loaded.ForAPIKey().ClaudeHeaderDefaults.Timezone != "Asia/Singapore" {
+	if loaded.Codex.StreamBootstrapBuffering || loaded.AuthDir != "/tmp/relay-auth-test" || loaded.ClaudeHeaderDefaults.Timezone != "Asia/Singapore" || loaded.ForAPIKey().ClaudeHeaderDefaults.Timezone != "Asia/Singapore" {
 		t.Fatal("management write lost shared upstream values")
 	}
 	if loaded.CodexHeaderDefaults.UserAgent != "oauth-agent" || loaded.ForAPIKey().CodexHeaderDefaults.UserAgent != "" {

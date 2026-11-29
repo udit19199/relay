@@ -13,7 +13,6 @@ import (
 
 	log "github.com/sirupsen/logrus"
 	"github.com/udit19199/relay/internal/auth/codex"
-	internalconfig "github.com/udit19199/relay/internal/config"
 	"github.com/udit19199/relay/internal/registry"
 	coreexecutor "github.com/udit19199/relay/internal/service/executor"
 )
@@ -1712,13 +1711,7 @@ func (m *Manager) ForceRefreshAuth(ctx context.Context, id string) (*Auth, error
 }
 
 func (m *Manager) refreshWorkers() int {
-	workers := refreshMaxConcurrency
-	if m != nil {
-		if cfg, ok := m.runtimeConfig.Load().(*internalconfig.Config); ok && cfg != nil && cfg.AuthAutoRefreshWorkers > 0 {
-			workers = cfg.AuthAutoRefreshWorkers
-		}
-	}
-	return workers
+	return refreshMaxConcurrency
 }
 
 // ForceRefreshResult records the outcome of a forced refresh for one credential.

@@ -123,25 +123,6 @@ func TestDevinAuthCredentials(t *testing.T) {
 	}
 }
 
-func TestDevinExecutor_GetSensitiveWords(t *testing.T) {
-	eEmpty := &DevinExecutor{}
-	if words := eEmpty.getSensitiveWords(); len(words) != 0 {
-		t.Errorf("words = %v, want empty", words)
-	}
-
-	eWithWords := &DevinExecutor{
-		cfg: &config.Config{
-			Devin: config.DevinConfig{
-				SensitiveWords: []string{"sample-word-1", "sample-word-2"},
-			},
-		},
-	}
-	words := eWithWords.getSensitiveWords()
-	if len(words) != 2 || words[0] != "sample-word-1" || words[1] != "sample-word-2" {
-		t.Errorf("words = %v, want [sample-word-1 sample-word-2]", words)
-	}
-}
-
 func TestParseInteractionsPayload(t *testing.T) {
 	interactionsPayload := []byte(`{
 		"system_instruction": "You are a helpful coding assistant.",
@@ -2480,7 +2461,6 @@ func TestDevinExecutor_ClaudeToolResultEndToEnd(t *testing.T) {
 		maxTokens,
 		sessionID,
 		cascadeID,
-		nil,
 	)
 	if len(wireReq) == 0 {
 		t.Fatalf("expected non-empty wire request")

@@ -32,10 +32,6 @@ type Config struct {
 	// KVStore configures the local bbolt key-value store.
 	KVStore KVStoreConfig `yaml:"kv-store" json:"kv-store"`
 
-	// AuthAutoRefreshWorkers overrides the size of the core auth auto-refresh and manual refresh-all worker pool.
-	// When <= 0, the default worker count is used.
-	AuthAutoRefreshWorkers int `yaml:"auth-auto-refresh-workers" json:"auth-auto-refresh-workers"`
-
 	// RequestRetry defines the number of additional credential retry rounds after
 	// the first round has exhausted its eligible credentials.
 	RequestRetry int `yaml:"request-retry" json:"request-retry"`
@@ -54,9 +50,6 @@ type Config struct {
 
 	// ProxyPoolGeneration fences obsolete runtime snapshots from the shared transport cache.
 	ProxyPoolGeneration uint64 `yaml:"-" json:"-"`
-
-	// Devin configures provider-wide Devin request behavior.
-	Devin DevinConfig `yaml:"devin" json:"devin"`
 
 	// XAI configures provider-wide xAI request behavior.
 	XAI XAIConfig `yaml:"xai" json:"xai"`

@@ -77,20 +77,6 @@ func TestGenerateSIWCAuthURL(t *testing.T) {
 		t.Fatalf("SIWCAgentNameHint = %q, want CLIProxyAPI", SIWCAgentNameHint)
 	}
 
-	customCfg := &config.Config{}
-	customCfg.Codex.SignInWithChatGPTIdentifier = "CustomAgent"
-	customAuth := NewCodexAuth(customCfg)
-	customURL, errCustom := customAuth.GenerateSIWCAuthURL("test-state", "test-nonce", deviceID, "", pkce)
-	if errCustom != nil {
-		t.Fatalf("GenerateSIWCAuthURL (custom) error: %v", errCustom)
-	}
-	parsedCustom, errParseCustom := url.Parse(customURL)
-	if errParseCustom != nil {
-		t.Fatalf("url.Parse (custom) error: %v", errParseCustom)
-	}
-	if got := parsedCustom.Query().Get("agent_name_hint"); got != "CustomAgent" {
-		t.Fatalf("custom agent_name_hint = %q, want CustomAgent", got)
-	}
 }
 
 func TestParseOAuthCallbackClientID(t *testing.T) {

@@ -40,7 +40,6 @@ var v8SharedPaths = []configPath{
 	{"oauth.providers.codex.response-steering", "upstream.codex.response-steering"},
 	{"oauth.providers.codex.upstream-request-compression", "upstream.codex.upstream-request-compression"},
 	{"oauth.providers.codex.upstream-request-compression-min-bytes", "upstream.codex.upstream-request-compression-min-bytes"},
-	{"oauth.providers.codex.websocket-compression", "upstream.codex.websocket-compression"},
 	{"oauth.providers.claude.model-level-cooling", "upstream.claude.model-level-cooling"},
 	{"oauth.providers.claude.header-defaults.user-agent", "upstream.claude.header-defaults.user-agent"},
 	{"oauth.providers.claude.header-defaults.package-version", "upstream.claude.header-defaults.package-version"},
@@ -63,15 +62,15 @@ var v8SharedStructPaths = []configPath{
 
 func buildV8Paths() []configPath {
 	prefixes := []configPath{
-		{"port", "server.port"}, {"max-request-body-bytes", "server.max-request-body-bytes"},
 
+		{"port", "server.port"},
 		{"kv-store", "server.kv-store"},
 		{"remote-management", "management"}, {"api-keys", "access.api-keys"},
 		{"request-retry", "routing.retry.request-retry"},
 		{"max-retry-interval", "routing.retry.max-retry-interval"},
 		{"proxy-url", "requests.proxy-url"}, {"passthrough-headers", "requests.passthrough-headers"},
 		{"streaming", "requests.streaming"}, {"payload", "requests.payload"},
-		{"auth-dir", "oauth.auth-dir"}, {"auth-auto-refresh-workers", "oauth.auth-auto-refresh-workers"},
+		{"auth-dir", "oauth.auth-dir"},
 		{"oauth-model-alias", "oauth.model-alias"}, {"oauth-excluded-models", "oauth.excluded-models"},
 		{"oauth-request-scoped-errors", "oauth.request-scoped-errors"}, {"oauth-settings", "oauth.settings"},
 		{"codex.disable-codex-cloaking", "upstream.codex.disable-codex-cloaking"},
@@ -82,11 +81,10 @@ func buildV8Paths() []configPath {
 		{"codex.response-steering", "upstream.codex.response-steering"},
 		{"codex.upstream-request-compression", "upstream.codex.upstream-request-compression"},
 		{"codex.upstream-request-compression-min-bytes", "upstream.codex.upstream-request-compression-min-bytes"},
-		{"codex.websocket-compression", "upstream.codex.websocket-compression"},
 		{"codex", "oauth.providers.codex"}, {"codex-header-defaults", "oauth.providers.codex.header-defaults"},
 		{"claude", "upstream.claude"},
 		{"claude-header-defaults", "upstream.claude.header-defaults"},
-		{"xai", "upstream.xai"}, {"devin", "oauth.providers.devin"},
+		{"xai", "upstream.xai"},
 		{"debug", "observability.logs.debug"}, {"request-log", "observability.logs.request-log"},
 		{"pprof", "observability.pprof"},
 	}

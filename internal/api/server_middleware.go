@@ -12,7 +12,6 @@ import (
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
 	"github.com/udit19199/relay/internal/access"
-	"github.com/udit19199/relay/internal/api/handlers"
 	"github.com/udit19199/relay/internal/api/middleware"
 	"github.com/udit19199/relay/internal/config"
 	"github.com/udit19199/relay/internal/httpwire"
@@ -51,17 +50,6 @@ var corsAllowedRequestHeaders = []string{
 	"X-Api-Key",
 	"Anthropic-Version",
 	"Anthropic-Beta",
-}
-
-func (s *Server) maxRequestBodyBytes() int64 {
-	if s == nil {
-		return 0
-	}
-	cfg := s.getConfig()
-	if cfg == nil || cfg.MaxRequestBodyBytes <= 0 {
-		return 0
-	}
-	return cfg.MaxRequestBodyBytes
 }
 
 type requestBodyTracker struct {
@@ -280,7 +268,7 @@ func (w *unconsumedBodyCloseWriter) closeIfBodyUnconsumed(status int) {
 	_ = http.NewResponseController(w.ResponseWriter).SetReadDeadline(time.Unix(1, 0))
 }
 
-func (s *Server) maxRequestBodyBytesMiddleware() gin.HandlerFunc {
+func (s *Server) requestBodyMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if c == nil || c.Request == nil {
 			c.Next()
@@ -303,22 +291,6 @@ func (s *Server) maxRequestBodyBytesMiddleware() gin.HandlerFunc {
 			defer func() {
 				closeWriter.closeIfBodyUnconsumed(c.Writer.Status())
 			}()
-		}
-		maxBytes := s.maxRequestBodyBytes()
-		if maxBytes <= 0 {
-			c.Next()
-			return
-		}
-		c.Set(handlers.MaxRequestBodyBytesContextKey, maxBytes)
-		if c.Request.ContentLength > maxBytes {
-			closeUnconsumedRequestOnAbort(c)
-			c.AbortWithStatusJSON(http.StatusRequestEntityTooLarge, gin.H{
-				"error": "http: request body too large",
-			})
-			return
-		}
-		if c.Request.Body != nil && c.Request.Body != http.NoBody {
-			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBytes)
 		}
 		c.Next()
 	}

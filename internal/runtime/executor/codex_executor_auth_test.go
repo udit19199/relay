@@ -750,23 +750,6 @@ func TestCodexExecutorUseSIWCExecuteAndStream(t *testing.T) {
 		t.Fatalf("User-Agent = %q, want %q (client UA must not override SIWC UA)", got, codexSIWCUserAgent(nil))
 	}
 
-	// Verify custom signin-with-chatgpt-identifier config overrides SIWC User-Agent
-	var customCfg config.Config
-	customCfg.Codex.SignInWithChatGPTIdentifier = "MyCustomSIWCAgent"
-	customExec := NewCodexExecutor(&customCfg)
-	_, errCustomExec := customExec.Execute(context.Background(), auth, coreexecutor.Request{
-		Model:   "gpt-5.4",
-		Payload: reqPayload,
-	}, coreexecutor.Options{
-		SourceFormat: translatorreg.FormatOpenAIResponse,
-		Headers:      clientHeaders,
-	})
-	if errCustomExec != nil {
-		t.Fatalf("Execute (custom SIWC UA) error: %v", errCustomExec)
-	}
-	if got := gotHeaders.Get("User-Agent"); got != codexSIWCUserAgent(&customCfg) {
-		t.Fatalf("custom User-Agent = %q, want %q", got, codexSIWCUserAgent(&customCfg))
-	}
 	if got := gotBody["max_output_tokens"]; got != float64(1024) {
 		t.Fatalf("max_output_tokens = %v, want 1024", got)
 	}
@@ -887,7 +870,6 @@ func TestCodexWebsocketsExecutorUseSIWCExecuteAndStream(t *testing.T) {
 			},
 		},
 	}
-	cfgWithRules.Codex.SignInWithChatGPTIdentifier = "CustomSIWCWS"
 
 	autoExec := NewCodexAutoExecutor(cfgWithRules)
 	reqPayload := []byte(`{"model":"gpt-5.4","stream":true,"background":true,"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hi"}]}],"max_output_tokens":1024,"temperature":0.7,"prompt_cache_retention":"24h","prompt_cache_options":{"ttl":"30m"},"prompt_cache_key":"ws-sess-456"}`)

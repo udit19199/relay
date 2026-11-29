@@ -21,7 +21,6 @@ import (
 	"github.com/udit19199/relay/internal/access"
 	"github.com/udit19199/relay/internal/api/handlers"
 	managementHandlers "github.com/udit19199/relay/internal/api/handlers/management"
-	"github.com/udit19199/relay/internal/api/handlers/openai"
 	"github.com/udit19199/relay/internal/api/middleware"
 	"github.com/udit19199/relay/internal/config"
 	"github.com/udit19199/relay/internal/logging"
@@ -148,7 +147,7 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *acc
 	// Add middleware
 	engine.Use(logging.GinLogrusLogger())
 	engine.Use(logging.CPATraceIDMiddleware())
-	engine.Use(s.maxRequestBodyBytesMiddleware())
+	engine.Use(s.requestBodyMiddleware())
 
 	// Add request logging middleware before recovery and extra middleware so that
 	// any panic response written by GinLogrusRecovery or custom extraMiddleware is
@@ -173,7 +172,6 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *acc
 	}
 
 	engine.Use(corsMiddleware())
-	openai.SetResponsesWebsocketCompressionEnabled(cfg.Codex.WebsocketCompressionEnabled())
 	s.exampleAPIKeySafeModeActive.Store(s.exampleAPIKeySafeModeRequired(cfg))
 	// Save initial YAML snapshot
 	s.oldConfigYaml, _ = yaml.Marshal(cfg)

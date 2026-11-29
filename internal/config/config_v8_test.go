@@ -98,7 +98,7 @@ func TestV8PresencePrecedenceAndCleanup(t *testing.T) {
 }
 
 func TestV8MigrationPreservesLegacySemantics(t *testing.T) {
-	raw := []byte(`max-request-body-bytes: 1024
+	raw := []byte(`max-retry-interval: 30
 port: 8317
 api-keys: [client]
 request-retry: 0
@@ -224,7 +224,7 @@ func TestV8MigrationCommentsUnknownLegacySectionsWarnsConsole(t *testing.T) {
 	})
 
 	raw := []byte(`port: 8317
-max-request-body-bytes: 1024
+max-retry-interval: 30
 some-obsolete-legacy-block:
   alpha: 1
   beta: two
@@ -251,7 +251,7 @@ another-legacy-key:
 			if !strings.Contains(entry.Message, "unrecognized") || !strings.Contains(entry.Message, "commented out") {
 				t.Fatalf("expected warning message to convey 'unrecognized' and 'commented out', got: %s", entry.Message)
 			}
-			if strings.Contains(entry.Message, "server") || strings.Contains(entry.Message, "max-request-body-bytes") || strings.Contains(entry.Message, "port") {
+			if strings.Contains(entry.Message, "server") || strings.Contains(entry.Message, "max-retry-interval") || strings.Contains(entry.Message, "port") {
 				t.Fatalf("known section falsely reported in warning: %s", entry.Message)
 			}
 		}
@@ -298,7 +298,7 @@ another-legacy-key:
 	// Known-only config produces no warnings
 	hook.Reset()
 	hookBuf.Reset()
-	knownRaw := []byte(`max-request-body-bytes: 1024
+	knownRaw := []byte(`max-retry-interval: 30
 port: 8317
 debug: true
 `)
@@ -312,7 +312,7 @@ debug: true
 }
 
 func TestV8MigrationConcurrentOutputSwitch(t *testing.T) {
-	raw := []byte(`max-request-body-bytes: 1024
+	raw := []byte(`max-retry-interval: 30
 port: 8317
 some-concurrent-legacy-block:
   data: true
@@ -391,7 +391,7 @@ func TestV8MigrationPreservesEmptyLegacyContainers(t *testing.T) {
 		{"codex-header-defaults", "oauth.providers.codex.header-defaults"},
 		{"claude", "upstream.claude"},
 		{"claude-header-defaults", "upstream.claude.header-defaults"},
-		{"xai", "upstream.xai"}, {"devin", "oauth.providers.devin"},
+		{"xai", "upstream.xai"},
 	} {
 		for _, empty := range []string{"{}", "null"} {
 			t.Run(section.old+"/"+empty, func(t *testing.T) {

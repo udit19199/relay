@@ -31,7 +31,7 @@ func TestPayloadFinalizerDefaultsUseOriginalAndNormalizeBeforeRules(t *testing.T
 }
 
 func TestPayloadFinalizerDevinBusinessFieldsAndCredentials(t *testing.T) {
-	wire := BuildDevinGetChatMessageRequest("secret-token", "device", "model", "system", []DevinPrompt{{MessageID: "id", Source: 1, Content: "hello"}}, []DevinTool{{Name: "f", Parameters: []byte(`{"type":"object"}`)}}, nil, 1024, "session", "cascade", nil)
+	wire := BuildDevinGetChatMessageRequest("secret-token", "device", "model", "system", []DevinPrompt{{MessageID: "id", Source: 1, Content: "hello"}}, []DevinTool{{Name: "f", Parameters: []byte(`{"type":"object"}`)}}, nil, 1024, "session", "cascade")
 	unchanged, _, errUnchanged := FinalizeDevinPayload(wire, func(body []byte) []byte { return body })
 	if errUnchanged != nil || !bytes.Equal(unchanged, wire) {
 		t.Fatalf("no-op changed protobuf: %v", errUnchanged)
@@ -135,15 +135,11 @@ func TestExecutorHelpersDocCrossMethodPipelines(t *testing.T) {
 	t.Run("claude doc pipeline", func(t *testing.T) {
 		raw := []byte(`{"model":"claude-sonnet-5-5","tool_choice":{"type":"tool","name":"calc"},"system":[{"type":"text","text":"x-anthropic-billing-header: cc_version=2.1.280; cc_prev_req=old;"},{"type":"text","text":"secret word here"}],"messages":[{"role":"assistant","content":[{"type":"tool_use","id":"bad id!","name":"calc","input":{}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"bad id!","content":"secret word here"}]}]}`)
 		doc := ojson.NewDoc(raw)
-		matcher := BuildSensitiveWordMatcher([]string{"secret"})
 		if !NormalizeClaudeToolChoiceDoc("claude", "claude-sonnet-5-5", doc) {
 			t.Fatal("expected NormalizeClaudeToolChoiceDoc to mutate doc")
 		}
 		if !NormalizeClaudeToolCallIDsDoc(doc) {
 			t.Fatal("expected NormalizeClaudeToolCallIDsDoc to mutate doc")
-		}
-		if !ObfuscateSensitiveWordsDoc(doc, matcher) {
-			t.Fatal("expected ObfuscateSensitiveWordsDoc to mutate doc")
 		}
 		if !StripClaudeBillingTagsDoc(doc) {
 			t.Fatal("expected StripClaudeBillingTagsDoc to mutate doc")

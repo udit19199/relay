@@ -8,11 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 	log "github.com/sirupsen/logrus"
-	"github.com/udit19199/relay/internal/api/handlers"
-	"github.com/udit19199/relay/internal/config"
 )
 
 func TestResponsesWebsocketCompressionRoundTrip(t *testing.T) {
@@ -81,37 +78,5 @@ func TestResponsesWebsocketCompressionRoundTrip(t *testing.T) {
 	}
 	if errServer := <-serverError; errServer != nil {
 		t.Fatal(errServer)
-	}
-}
-
-func TestResponsesWebsocketCompressionToggle(t *testing.T) {
-	previous := responsesWebsocketCompressionEnabled.Load()
-	upgraderCompression := responsesWebsocketUpgrader.EnableCompression
-	defer SetResponsesWebsocketCompressionEnabled(previous)
-	for _, enabled := range []bool{true, false, true} {
-		SetResponsesWebsocketCompressionEnabled(enabled)
-		handler := NewOpenAIResponsesAPIHandler(handlers.NewBaseAPIHandlers(&config.SDKConfig{}, nil))
-		engine := gin.New()
-		done := make(chan struct{})
-		engine.GET("/", func(c *gin.Context) { defer close(done); handler.ResponsesWebsocket(c) })
-		server := httptest.NewServer(engine)
-		dialer := websocket.Dialer{EnableCompression: true}
-		conn, response, errDial := dialer.Dial("ws"+strings.TrimPrefix(server.URL, "http"), nil)
-		if errDial != nil {
-			server.Close()
-			t.Fatal(errDial)
-		}
-		negotiated := strings.Contains(response.Header.Get("Sec-WebSocket-Extensions"), "permessage-deflate")
-		if errClose := conn.Close(); errClose != nil {
-			log.Errorf("close downstream compression test websocket: %v", errClose)
-		}
-		<-done
-		server.Close()
-		if negotiated != enabled {
-			t.Fatalf("compression negotiated = %v, want %v", negotiated, enabled)
-		}
-		if responsesWebsocketUpgrader.EnableCompression != upgraderCompression {
-			t.Fatal("shared upgrader was mutated")
-		}
 	}
 }

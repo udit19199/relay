@@ -450,12 +450,8 @@ func captureRequestInfoBody(c *gin.Context, info *RequestInfo) error {
 		return err
 	}
 	c.Request.Body = io.NopCloser(bytes.NewBuffer(bodyBytes))
-	// The decoded body is bounded even when no max-request-body-bytes is configured:
-	// a small zstd body can expand to gigabytes.
-	maxBytes := c.GetInt64("maxRequestBodyBytes")
-	if maxBytes <= 0 || maxBytes > maxDeferredErrorRequestBodyBytes {
-		maxBytes = maxDeferredErrorRequestBodyBytes
-	}
+	// The decoded body is bounded because a small zstd body can expand to gigabytes.
+	maxBytes := int64(maxDeferredErrorRequestBodyBytes)
 	info.Body = decodeCapturedRequestBodyForLogWithLimit(bodyBytes, c.Request.Header.Get("Content-Encoding"), maxBytes)
 	return nil
 }

@@ -19,7 +19,7 @@ func TestSharedUpstreamPresenceWinsOverHistoricalAliases(t *testing.T) {
 				if errParse != nil {
 					t.Fatal(errParse)
 				}
-				if cfg.Codex.ResponseSteering || cfg.ClaudeHeaderDefaults.UserAgent != "" || cfg.AuthAutoRefreshWorkers != 0 || (cfg.ClaudeHeaderDefaults.StabilizeDeviceProfile != nil && *cfg.ClaudeHeaderDefaults.StabilizeDeviceProfile) {
+				if cfg.Codex.ResponseSteering || cfg.ClaudeHeaderDefaults.UserAgent != "" || (cfg.ClaudeHeaderDefaults.StabilizeDeviceProfile != nil && *cfg.ClaudeHeaderDefaults.StabilizeDeviceProfile) {
 					t.Fatal("historical alias overrode an explicit shared zero value")
 				}
 				if migrate {

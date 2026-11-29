@@ -43,13 +43,9 @@ func (e *CodexWebsocketsExecutor) dialCodexWebsocket(ctx context.Context, auth *
 	}
 	closer := newWebsocketConnectionCloser(conn)
 	if conn != nil {
-		enabled := e.cfg == nil || e.cfg.Codex.WebsocketCompressionEnabled()
-		conn.EnableWriteCompression(enabled)
-		if enabled {
-			// DefaultCompression avoids the fast flate tail path; configuration remains an escape hatch.
-			if errSetCompressionLevel := conn.SetCompressionLevel(flate.DefaultCompression); errSetCompressionLevel != nil {
-				log.Errorf("set Codex websocket compression level: %v", errSetCompressionLevel)
-			}
+		conn.EnableWriteCompression(true)
+		if errSetCompressionLevel := conn.SetCompressionLevel(flate.DefaultCompression); errSetCompressionLevel != nil {
+			log.Errorf("set Codex websocket compression level: %v", errSetCompressionLevel)
 		}
 	}
 	return conn, closer, resp, err

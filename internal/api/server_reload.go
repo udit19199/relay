@@ -7,7 +7,6 @@ import (
 
 	log "github.com/sirupsen/logrus"
 	configaccess "github.com/udit19199/relay/internal/access/config_access"
-	"github.com/udit19199/relay/internal/api/handlers/openai"
 	authlogin "github.com/udit19199/relay/internal/auth/login"
 	"github.com/udit19199/relay/internal/config"
 	responsesclaude "github.com/udit19199/relay/internal/translator/claude/openai/responses"
@@ -124,7 +123,6 @@ func (s *Server) UpdateClientsContext(ctx context.Context, cfg *config.Config) b
 	s.cfgMu.Lock()
 	s.cfg = cfg
 	s.cfgMu.Unlock()
-	openai.SetResponsesWebsocketCompressionEnabled(cfg.Codex.WebsocketCompressionEnabled())
 	if errContext := ctx.Err(); errContext != nil {
 		return false
 	}

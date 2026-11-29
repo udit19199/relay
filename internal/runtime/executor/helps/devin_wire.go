@@ -297,7 +297,6 @@ func BuildDevinGetChatMessageRequest(
 	maxTokens int,
 	sessionID string,
 	cascadeID string,
-	matcher *SensitiveWordMatcher,
 ) []byte {
 	if maxTokens <= 0 {
 		maxTokens = DevinDefaultMaxTokens
@@ -323,7 +322,7 @@ func BuildDevinGetChatMessageRequest(
 
 	// 2. System prompt (Field 2)
 	if systemPrompt != "" {
-		sanitized := SanitizeDevinSystemPrompt(systemPrompt, matcher)
+		sanitized := SanitizeDevinSystemPrompt(systemPrompt)
 		if sanitized != "" {
 			reqBytes = protowire.AppendTag(reqBytes, 2, protowire.BytesType)
 			reqBytes = protowire.AppendString(reqBytes, sanitized)
@@ -617,9 +616,8 @@ func ParseDevinFrame(payload []byte) (DevinFrameResult, error) {
 	return res, nil
 }
 
-// SanitizeDevinSystemPrompt strips Claude Code attribution and CLI identity headers
-// and applies zero-width obfuscation for configured sensitive words.
-func SanitizeDevinSystemPrompt(prompt string, matcher *SensitiveWordMatcher) string {
+// SanitizeDevinSystemPrompt strips Claude Code attribution and CLI identity headers.
+func SanitizeDevinSystemPrompt(prompt string) string {
 	if prompt == "" {
 		return ""
 	}
@@ -649,15 +647,9 @@ func SanitizeDevinSystemPrompt(prompt string, matcher *SensitiveWordMatcher) str
 		if strings.Contains(trimmed, "- Don’t output ANSI escape codes directly — the CLI renderer applies them.") {
 			continue
 		}
-		if matcher != nil && matcher.Matches(trimmed) {
-			continue
-		}
 		kept = append(kept, line)
 	}
 	res := strings.TrimSpace(strings.Join(kept, "\n"))
-	if matcher != nil && res != "" {
-		res = matcher.ObfuscateText(res)
-	}
 	return res
 }
 

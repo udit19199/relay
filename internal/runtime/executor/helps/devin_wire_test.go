@@ -94,7 +94,6 @@ func TestBuildDevinGetChatMessageRequest(t *testing.T) {
 		4000,
 		"session-1",
 		"cascade-1",
-		nil,
 	)
 
 	if len(req) == 0 {
@@ -112,41 +111,9 @@ func TestBuildDevinGetChatMessageRequest(t *testing.T) {
 	}
 }
 
-func TestBuildDevinGetChatMessageRequest_SensitiveWordsOnlyInSystemPrompt(t *testing.T) {
-	matcher := BuildSensitiveWordMatcher([]string{"SECRET_TOKEN"})
-	prompts := []DevinPrompt{
-		{
-			MessageID: "msg-1",
-			Source:    2,
-			Content:   "calling tool with SECRET_TOKEN in content",
-			ToolCalls: []DevinToolCall{
-				{
-					ID:        "call-1",
-					Name:      "test_tool",
-					Arguments: `{"key":"SECRET_TOKEN"}`,
-				},
-			},
-		},
-	}
-	// Sensitive word in system prompt MUST be obfuscated
-	reqWithSys := BuildDevinGetChatMessageRequest("tok", "seed", "swe-2-high", "System prompt containing SECRET_TOKEN", prompts, nil, nil, 100, "s", "c", matcher)
-	if bytes.Contains(reqWithSys, []byte("System prompt containing SECRET_TOKEN")) {
-		t.Fatalf("expected SECRET_TOKEN in system prompt to be obfuscated")
-	}
-
-	// Tool call arguments and history prompt content MUST NOT be obfuscated
-	if !bytes.Contains(reqWithSys, []byte(`{"key":"SECRET_TOKEN"}`)) {
-		t.Fatalf("tool call arguments should preserve original raw text without obfuscation")
-	}
-	if !bytes.Contains(reqWithSys, []byte("calling tool with SECRET_TOKEN in content")) {
-		t.Fatalf("prompt content should preserve original raw text without obfuscation")
-	}
-}
-
-func TestSanitizeDevinSystemPrompt_AndSensitiveWords(t *testing.T) {
-	matcher := BuildSensitiveWordMatcher([]string{"API", "proxy"})
+func TestSanitizeDevinSystemPrompt(t *testing.T) {
 	rawPrompt := "x-anthropic-billing-header: cc_version=2.1.260;\nYou are Claude Code, Anthropic's official CLI for Claude.\nHelp the project with API and proxy."
-	sanitized := SanitizeDevinSystemPrompt(rawPrompt, matcher)
+	sanitized := SanitizeDevinSystemPrompt(rawPrompt)
 
 	if strings.Contains(sanitized, "x-anthropic-billing-header") {
 		t.Errorf("sanitized prompt still contains billing header: %s", sanitized)
@@ -154,8 +121,8 @@ func TestSanitizeDevinSystemPrompt_AndSensitiveWords(t *testing.T) {
 	if strings.Contains(sanitized, "You are Claude Code") {
 		t.Errorf("sanitized prompt still contains Claude Code identity: %s", sanitized)
 	}
-	if strings.Contains(sanitized, "API") && !strings.Contains(sanitized, zeroWidthSpace) {
-		t.Errorf("API was not obfuscated with zero-width space")
+	if !strings.Contains(sanitized, "Help the project with API and proxy.") {
+		t.Errorf("sanitized prompt lost ordinary instructions: %s", sanitized)
 	}
 }
 
@@ -186,7 +153,6 @@ func TestBuildDevinGetChatMessageRequest_WithImages(t *testing.T) {
 		4000,
 		"session-1",
 		"cascade-1",
-		nil,
 	)
 
 	if len(req) == 0 {
@@ -481,7 +447,7 @@ func TestBuildDevinGetChatMessageRequest_Field15TurnIndex(t *testing.T) {
 	promptsTurn0 := []DevinPrompt{
 		{MessageID: "u1", Source: 1, Content: "hello"},
 	}
-	req0 := BuildDevinGetChatMessageRequest("tok", "seed", "swe-2-high", "", promptsTurn0, nil, nil, 1000, sessID0, "casc-turn0", nil)
+	req0 := BuildDevinGetChatMessageRequest("tok", "seed", "swe-2-high", "", promptsTurn0, nil, nil, 1000, sessID0, "casc-turn0")
 	gotSess0, f15Sub0 := extractField15Subfields(t, req0)
 	if gotSess0 != sessID0 {
 		t.Errorf("Field 1 sessionID = %q, want %q", gotSess0, sessID0)
@@ -505,7 +471,7 @@ func TestBuildDevinGetChatMessageRequest_Field15TurnIndex(t *testing.T) {
 		{MessageID: "a1", Source: 2, Content: "calling tool"},
 		{MessageID: "t1", Source: 4, Content: "file content", ToolCallID: "call_1"},
 	}
-	reqTool := BuildDevinGetChatMessageRequest("tok", "seed", "swe-2-high", "", promptsTool, nil, nil, 1000, sessIDTool, "casc-tool", nil)
+	reqTool := BuildDevinGetChatMessageRequest("tok", "seed", "swe-2-high", "", promptsTool, nil, nil, 1000, sessIDTool, "casc-tool")
 	_, f15SubTool := extractField15Subfields(t, reqTool)
 	if _, hasF4 := f15SubTool[4]; hasF4 {
 		t.Errorf("Field 4 should be omitted on tool result continuation, got %v", f15SubTool[4])
@@ -521,21 +487,21 @@ func TestBuildDevinGetChatMessageRequest_Field15SequentialCounter(t *testing.T) 
 	}
 
 	// Request 1: fresh session -> turnIndex 0 (omitted from wire)
-	req1 := BuildDevinGetChatMessageRequest("tok", "seed", "swe-2-high", "", prompts, nil, nil, 1000, sessionID, "casc-1", nil)
+	req1 := BuildDevinGetChatMessageRequest("tok", "seed", "swe-2-high", "", prompts, nil, nil, 1000, sessionID, "casc-1")
 	_, sub1 := extractField15Subfields(t, req1)
 	if _, hasF2 := sub1[2]; hasF2 {
 		t.Errorf("Request 1 in fresh session should omit 15.2, got %v", sub1[2])
 	}
 
 	// Request 2: turnIndex 1
-	req2 := BuildDevinGetChatMessageRequest("tok", "seed", "swe-2-high", "", prompts, nil, nil, 1000, sessionID, "casc-1", nil)
+	req2 := BuildDevinGetChatMessageRequest("tok", "seed", "swe-2-high", "", prompts, nil, nil, 1000, sessionID, "casc-1")
 	_, sub2 := extractField15Subfields(t, req2)
 	if sub2[2] != 1 {
 		t.Errorf("Request 2 should have 15.2 = 1, got %v", sub2[2])
 	}
 
 	// Request 3: turnIndex 2
-	req3 := BuildDevinGetChatMessageRequest("tok", "seed", "swe-2-high", "", prompts, nil, nil, 1000, sessionID, "casc-1", nil)
+	req3 := BuildDevinGetChatMessageRequest("tok", "seed", "swe-2-high", "", prompts, nil, nil, 1000, sessionID, "casc-1")
 	_, sub3 := extractField15Subfields(t, req3)
 	if sub3[2] != 2 {
 		t.Errorf("Request 3 should have 15.2 = 2, got %v", sub3[2])
@@ -857,7 +823,6 @@ func TestBuildDevinGetChatMessageRequest_FiltersAutomationUpdateAndObfuscatesDes
 		1000,
 		"session-1",
 		"cascade-1",
-		nil,
 	)
 
 	reqStr := string(req)
@@ -1012,7 +977,6 @@ func TestBuildDevinGetChatMessageRequest_ObfuscatesEmbeddedExecDescriptions(t *t
 		1000,
 		"session-1",
 		"cascade-1",
-		nil,
 	)
 	logBody := BuildDevinUpstreamLogBody(
 		nil,

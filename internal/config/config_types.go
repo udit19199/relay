@@ -73,12 +73,6 @@ type XAIConfig struct {
 	InjectXSearch bool `yaml:"inject-x-search" json:"inject-x-search"`
 }
 
-// DevinConfig configures provider-wide Devin request behavior.
-type DevinConfig struct {
-	// SensitiveWords is a list of words to obfuscate with zero-width characters in system prompts and messages.
-	SensitiveWords []string `yaml:"sensitive-words,omitempty" json:"sensitive-words,omitempty"`
-}
-
 // ProxyConnectionPoolConfig configures upstream connection reuse for one api-key
 // credential (group level or per key).
 //
@@ -107,8 +101,6 @@ type ProxyConnectionPoolConfig struct {
 
 // CodexConfig configures provider-wide Codex request behavior.
 type CodexConfig struct {
-	// WebsocketCompression controls upstream and downstream permessage-deflate; unset means enabled.
-	WebsocketCompression *bool `yaml:"websocket-compression,omitempty" json:"websocket-compression,omitempty"`
 	// UpstreamRequestCompression enables zstd request bodies for the ChatGPT Codex backend.
 	UpstreamRequestCompression bool `yaml:"upstream-request-compression" json:"upstream-request-compression"`
 	// UpstreamRequestCompressionMinBytes defaults to 1024 when zero or negative.
@@ -148,15 +140,6 @@ type CodexConfig struct {
 	// ResponseSteering enables full-duplex Codex WebSockets, bound to one
 	// upstream model/account/socket for their entire lifetime. Default is false.
 	ResponseSteering bool `yaml:"response-steering" json:"response-steering"`
-	// SignInWithChatGPTIdentifier configures the identifier (agent_name_hint and User-Agent prefix)
-	// for Codex Sign in with ChatGPT (SIWC) OAuth authorization and API requests.
-	// Defaults to "CLIProxyAPI".
-	SignInWithChatGPTIdentifier string `yaml:"signin-with-chatgpt-identifier,omitempty" json:"signin-with-chatgpt-identifier,omitempty"`
-}
-
-// WebsocketCompressionEnabled reports whether WebSocket compression is enabled.
-func (c *CodexConfig) WebsocketCompressionEnabled() bool {
-	return c == nil || c.WebsocketCompression == nil || *c.WebsocketCompression
 }
 
 // RequestCompressionMinBytes returns the minimum request size eligible for compression.
@@ -170,15 +153,6 @@ func (c *CodexConfig) RequestCompressionMinBytes() int {
 // DefaultSignInWithChatGPTIdentifier is the default identifier (agent_name_hint and User-Agent prefix)
 // used for Codex Sign in with ChatGPT (SIWC) OAuth authorization and API requests.
 const DefaultSignInWithChatGPTIdentifier = "CLIProxyAPI"
-
-// EffectiveSignInWithChatGPTIdentifier returns the configured Sign in with ChatGPT
-// identifier, or DefaultSignInWithChatGPTIdentifier when unset or blank.
-func (c CodexConfig) EffectiveSignInWithChatGPTIdentifier() string {
-	if v := strings.TrimSpace(c.SignInWithChatGPTIdentifier); v != "" {
-		return v
-	}
-	return DefaultSignInWithChatGPTIdentifier
-}
 
 // DefaultCodexStreamBootstrapTimeout is the default maximum duration to buffer bootstrap events.
 // By default, it is 0 (unlimited time, relying purely on the 48-frame and 1MB byte bounds).

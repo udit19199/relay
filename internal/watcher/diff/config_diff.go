@@ -54,9 +54,6 @@ func BuildConfigChangeDetails(oldCfg, newCfg *config.Config) []string {
 	}
 
 	// Quota-exceeded behavior
-	if !reflect.DeepEqual(oldCfg.Devin.SensitiveWords, newCfg.Devin.SensitiveWords) {
-		changes = append(changes, fmt.Sprintf("devin.sensitive-words: %d -> %d", len(oldCfg.Devin.SensitiveWords), len(newCfg.Devin.SensitiveWords)))
-	}
 
 	if oldCfg.Codex.DisableCodexCloaking != newCfg.Codex.DisableCodexCloaking {
 		changes = append(changes, fmt.Sprintf("codex.disable-codex-cloaking: %t -> %t", oldCfg.Codex.DisableCodexCloaking, newCfg.Codex.DisableCodexCloaking))
@@ -157,39 +154,6 @@ func appendPayloadFilterRuleChanges(changes []string, section string, oldRules, 
 		return changes
 	}
 	return append(changes, fmt.Sprintf("payload.%s: updated (%d -> %d rules)", section, len(oldRules), len(newRules)))
-}
-
-func appendConnectionPoolChanges(changes []string, prefix string, oldPool, newPool *config.ProxyConnectionPoolConfig) []string {
-	if oldPool == nil && newPool == nil {
-		return changes
-	}
-	var oldCfg, newCfg config.ProxyConnectionPoolConfig
-	if oldPool != nil {
-		oldCfg = *oldPool
-	}
-	if newPool != nil {
-		newCfg = *newPool
-	}
-	oldEnabled := formatConnectionPoolEnabled(oldPool)
-	newEnabled := formatConnectionPoolEnabled(newPool)
-	if oldEnabled != newEnabled {
-		changes = append(changes, fmt.Sprintf("%s.enabled: %s -> %s", prefix, oldEnabled, newEnabled))
-	}
-	if strings.TrimSpace(oldCfg.IdleConnTimeout) != strings.TrimSpace(newCfg.IdleConnTimeout) {
-		changes = append(changes, fmt.Sprintf("%s.idle-conn-timeout: %q -> %q", prefix, strings.TrimSpace(oldCfg.IdleConnTimeout), strings.TrimSpace(newCfg.IdleConnTimeout)))
-	}
-	changes = appendOptionalIntChange(changes, prefix+".max-idle-conns-per-host", oldCfg.MaxIdleConnsPerHost, newCfg.MaxIdleConnsPerHost)
-	return changes
-}
-
-func formatConnectionPoolEnabled(pool *config.ProxyConnectionPoolConfig) string {
-	if pool == nil {
-		return "<unset>"
-	}
-	if pool.Enabled == nil {
-		return "true"
-	}
-	return fmt.Sprintf("%t", *pool.Enabled)
 }
 
 func appendOptionalIntChange(changes []string, field string, oldVal, newVal *int) []string {

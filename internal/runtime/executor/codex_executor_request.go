@@ -377,11 +377,7 @@ func applyModelHeaderOverrides(headers http.Header, modelName string) {
 }
 
 func codexSIWCUserAgent(cfg *config.Config) string {
-	agentName := config.DefaultSignInWithChatGPTIdentifier
-	if cfg != nil {
-		agentName = cfg.Codex.EffectiveSignInWithChatGPTIdentifier()
-	}
-	return fmt.Sprintf("%s (%s; %s)", agentName, runtime.GOOS, runtime.GOARCH)
+	return fmt.Sprintf("%s (%s; %s)", config.DefaultSignInWithChatGPTIdentifier, runtime.GOOS, runtime.GOARCH)
 }
 
 func applyCodexSIWCRequestBodyRules(body []byte, hasExplicitInstructions bool, opts ...coreexecutor.Options) []byte {

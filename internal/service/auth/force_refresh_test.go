@@ -7,7 +7,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	internalconfig "github.com/udit19199/relay/internal/config"
 	coreexecutor "github.com/udit19199/relay/internal/service/executor"
 )
 
@@ -183,16 +182,15 @@ func (e *concurrencyTrackingRefreshExecutor) Refresh(_ context.Context, auth *Au
 func TestManager_ForceRefreshAll_WorkersBounded(t *testing.T) {
 	ctx := context.Background()
 	manager := NewManager(nil, &RoundRobinSelector{}, nil)
-	manager.runtimeConfig.Store(&internalconfig.Config{AuthAutoRefreshWorkers: 2})
 
 	executor := &concurrencyTrackingRefreshExecutor{
 		id:        "antigravity",
-		enteredCh: make(chan struct{}, 6),
+		enteredCh: make(chan struct{}, 20),
 		releaseCh: make(chan struct{}),
 	}
 	manager.RegisterExecutor(executor)
 
-	for i := 0; i < 6; i++ {
+	for i := 0; i < 20; i++ {
 		auth := &Auth{
 			ID:       fmt.Sprintf("ag-%d", i),
 			Provider: "antigravity",
@@ -210,16 +208,17 @@ func TestManager_ForceRefreshAll_WorkersBounded(t *testing.T) {
 		close(done)
 	}()
 
-	// Wait for 2 workers to enter Refresh
-	<-executor.enteredCh
-	<-executor.enteredCh
+	// Wait for the fixed 16 workers to enter Refresh
+	for i := 0; i < 16; i++ {
+		<-executor.enteredCh
+	}
 
 	// If unbounded, remaining goroutines also enter Refresh
 	// Release the blocked workers
 	close(executor.releaseCh)
 	<-done
 
-	if len(results) != 6 {
+	if len(results) != 20 {
 		t.Fatalf("expected 6 results, got %d", len(results))
 	}
 	for _, res := range results {
@@ -228,8 +227,8 @@ func TestManager_ForceRefreshAll_WorkersBounded(t *testing.T) {
 		}
 	}
 
-	if max := executor.maxConcurrent.Load(); max > 2 {
-		t.Fatalf("expected max concurrent calls <= 2, got %d", max)
+	if max := executor.maxConcurrent.Load(); max > 16 {
+		t.Fatalf("expected max concurrent calls <= 16, got %d", max)
 	}
 }
 
@@ -238,7 +237,6 @@ func TestManager_ForceRefreshAll_CanceledContextSkipsExecutors(t *testing.T) {
 	cancel()
 
 	manager := NewManager(nil, &RoundRobinSelector{}, nil)
-	manager.runtimeConfig.Store(&internalconfig.Config{AuthAutoRefreshWorkers: 2})
 	executor := &countingRefreshExecutor{id: "antigravity"}
 	manager.RegisterExecutor(executor)
 
@@ -298,16 +296,15 @@ func TestManager_ForceRefreshAll_DynamicCancellationSkipsRemaining(t *testing.T)
 		},
 	}
 	manager := NewManager(store, &RoundRobinSelector{}, nil)
-	manager.runtimeConfig.Store(&internalconfig.Config{AuthAutoRefreshWorkers: 2})
 
 	executor := &concurrencyTrackingRefreshExecutor{
 		id:        "antigravity",
-		enteredCh: make(chan struct{}, 6),
+		enteredCh: make(chan struct{}, 20),
 		releaseCh: make(chan struct{}),
 	}
 	manager.RegisterExecutor(executor)
 
-	for i := 0; i < 6; i++ {
+	for i := 0; i < 20; i++ {
 		auth := &Auth{
 			ID:       fmt.Sprintf("ag-%d", i),
 			Provider: "antigravity",
@@ -325,9 +322,10 @@ func TestManager_ForceRefreshAll_DynamicCancellationSkipsRemaining(t *testing.T)
 		close(done)
 	}()
 
-	// Wait for 2 workers to enter Refresh
-	<-executor.enteredCh
-	<-executor.enteredCh
+	// Wait for the fixed 16 workers to enter Refresh
+	for i := 0; i < 16; i++ {
+		<-executor.enteredCh
+	}
 
 	// Cancel context while first batch is in flight
 	cancel()
@@ -336,14 +334,14 @@ func TestManager_ForceRefreshAll_DynamicCancellationSkipsRemaining(t *testing.T)
 	close(executor.releaseCh)
 	<-done
 
-	if len(results) != 6 {
+	if len(results) != 20 {
 		t.Fatalf("expected 6 results, got %d", len(results))
 	}
 
-	// Exactly 2 workers entered Refresh; remaining 4 were canceled in queue.
+	// Exactly 16 workers entered Refresh; remaining 4 were canceled in queue.
 	// Successful rotations must be saved and published despite cancellation.
-	if entered := executor.totalEntered.Load(); entered != 2 {
-		t.Fatalf("expected exactly 2 entered calls, got %d", entered)
+	if entered := executor.totalEntered.Load(); entered != 16 {
+		t.Fatalf("expected exactly 16 entered calls, got %d", entered)
 	}
 
 	successCount := 0
@@ -370,8 +368,8 @@ func TestManager_ForceRefreshAll_DynamicCancellationSkipsRemaining(t *testing.T)
 			}
 		}
 	}
-	if successCount != 2 {
-		t.Fatalf("expected 2 successful refreshes, got %d", successCount)
+	if successCount != 16 {
+		t.Fatalf("expected 16 successful refreshes, got %d", successCount)
 	}
 	if cancelCount != 4 {
 		t.Fatalf("expected 4 canceled refreshes, got %d", cancelCount)
@@ -380,27 +378,7 @@ func TestManager_ForceRefreshAll_DynamicCancellationSkipsRemaining(t *testing.T)
 
 func TestManager_RefreshWorkersResolution(t *testing.T) {
 	manager := NewManager(nil, &RoundRobinSelector{}, nil)
-
-	// Default when config is empty
 	if w := manager.refreshWorkers(); w != 16 {
-		t.Fatalf("expected default 16 workers, got %d", w)
-	}
-
-	// Zero should keep default 16
-	manager.runtimeConfig.Store(&internalconfig.Config{AuthAutoRefreshWorkers: 0})
-	if w := manager.refreshWorkers(); w != 16 {
-		t.Fatalf("expected 16 workers for 0, got %d", w)
-	}
-
-	// Negative should keep default 16
-	manager.runtimeConfig.Store(&internalconfig.Config{AuthAutoRefreshWorkers: -5})
-	if w := manager.refreshWorkers(); w != 16 {
-		t.Fatalf("expected 16 workers for -5, got %d", w)
-	}
-
-	// Positive override
-	manager.runtimeConfig.Store(&internalconfig.Config{AuthAutoRefreshWorkers: 4})
-	if w := manager.refreshWorkers(); w != 4 {
-		t.Fatalf("expected 4 workers, got %d", w)
+		t.Fatalf("expected fixed 16 workers, got %d", w)
 	}
 }

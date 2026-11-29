@@ -48,7 +48,6 @@ func (w *compressionHijackRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error
 }
 
 func TestWebsocketCompressionRoundTrip(t *testing.T) {
-	enabled, disabled := true, false
 	for _, provider := range []string{"codex", "xai"} {
 		for _, tc := range []struct {
 			name string
@@ -57,8 +56,6 @@ func TestWebsocketCompressionRoundTrip(t *testing.T) {
 		}{
 			{name: "nil_config", want: true},
 			{name: "default", cfg: &config.Config{}, want: true},
-			{name: "enabled", cfg: &config.Config{Codex: config.CodexConfig{WebsocketCompression: &enabled}}, want: true},
-			{name: "disabled", cfg: &config.Config{Codex: config.CodexConfig{WebsocketCompression: &disabled}}},
 		} {
 			t.Run(provider+"/"+tc.name, func(t *testing.T) {
 				firstByte := make(chan byte, 1)

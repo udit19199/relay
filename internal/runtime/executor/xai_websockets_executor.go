@@ -1163,13 +1163,9 @@ func (e *XAIWebsocketsExecutor) dialXAIWebsocket(ctx context.Context, auth *core
 	}
 	closer := newWebsocketConnectionCloser(conn)
 	if conn != nil {
-		enabled := e.cfg == nil || e.cfg.Codex.WebsocketCompressionEnabled()
-		conn.EnableWriteCompression(enabled)
-		if enabled {
-			// Match Codex's stable flate level and shared compression escape hatch.
-			if errSetCompressionLevel := conn.SetCompressionLevel(flate.DefaultCompression); errSetCompressionLevel != nil {
-				log.Errorf("set xAI websocket compression level: %v", errSetCompressionLevel)
-			}
+		conn.EnableWriteCompression(true)
+		if errSetCompressionLevel := conn.SetCompressionLevel(flate.DefaultCompression); errSetCompressionLevel != nil {
+			log.Errorf("set xAI websocket compression level: %v", errSetCompressionLevel)
 		}
 	}
 	return conn, closer, resp, err
