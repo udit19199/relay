@@ -63,7 +63,7 @@ func getCloakConfigFromAuth(auth *coreauth.Auth) (cloakMode string, cacheUserID 
 
 	// lookupCloakAttr prefers the executor-facing Attributes, then falls back to the
 	// raw metadata blob (e.g. the OAuth/token JSON) so file-based credentials can
-	// carry cloak settings without a matching claude-api-key config entry.
+	// carry credential-scoped cloak settings.
 	lookupCloakAttr := func(key string) string {
 		if auth.Attributes != nil {
 			if value := strings.TrimSpace(auth.Attributes[key]); value != "" {
@@ -2128,7 +2128,6 @@ func resolveClaudeWirePolicy(cfg *config.Config, auth *coreauth.Auth, apiKey str
 	if auth != nil && auth.AuthKind() == coreauth.AuthKindAPIKey {
 		cfg = cfg.ForAPIKey()
 	}
-	cloakCfg := resolveClaudeKeyCloakConfig(cfg, auth)
 	attrMode, attrCache := getCloakConfigFromAuth(auth)
 
 	cloakMode := "auto"
@@ -2139,18 +2138,9 @@ func resolveClaudeWirePolicy(cfg *config.Config, auth *coreauth.Auth, apiKey str
 	if attrMode != "" {
 		cloakMode = attrMode
 	}
-	if cloakCfg != nil {
-		if mode := strings.TrimSpace(cloakCfg.Mode); mode != "" {
-			cloakMode = mode
-			explicitMode = strings.ToLower(mode)
-		}
-		if cloakCfg.CacheUserID != nil {
-			settings.cacheUserID = *cloakCfg.CacheUserID
-		}
-	}
 
 	fp := resolveClaudeFingerprintPolicy(cfg, auth, apiKey)
-	cloakConfigured := cloakCfg != nil || attrMode != "" || attrCache
+	cloakConfigured := attrMode != "" || attrCache
 	trimmedMode := strings.ToLower(strings.TrimSpace(cloakMode))
 	uncloak := !fp.ProfileClaudeCodeCLI && (explicitMode == "never" || explicitMode == "uncloak")
 	explicitNever := trimmedMode == "never" && !uncloak

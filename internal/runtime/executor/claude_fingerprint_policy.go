@@ -82,11 +82,8 @@ func claudeFingerprintProfileFromConfig(cfg *config.Config, auth *coreauth.Auth)
 	if profile := claudeFingerprintProfileFromAuth(auth); profile != claudeFingerprintProfileDefault {
 		return profile
 	}
-	entry := resolveClaudeKeyConfig(cfg, auth)
-	if entry == nil {
-		return claudeFingerprintProfileDefault
-	}
-	return normalizeClaudeFingerprintProfile(entry.FingerprintProfile)
+	_ = cfg
+	return claudeFingerprintProfileDefault
 }
 
 // resolveClaudeFingerprintPolicy resolves credential-scoped fingerprint

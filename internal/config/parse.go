@@ -41,11 +41,8 @@ func ParseConfigBytes(data []byte) (*Config, error) {
 	cfg.KVStore.Path = strings.TrimSpace(cfg.KVStore.Path)
 
 	// Apply the same sanitization pipeline.
-	cfg.SanitizeCodexKeys()
-	cfg.SanitizeXAIKeys()
 	cfg.SanitizeCodexHeaderDefaults()
 	cfg.SanitizeClaudeHeaderDefaults()
-	cfg.SanitizeClaudeKeys()
 	cfg.OAuthExcludedModels = NormalizeOAuthExcludedModels(cfg.OAuthExcludedModels)
 	cfg.SanitizeOAuthModelAlias()
 	cfg.SanitizeOAuthSettings()

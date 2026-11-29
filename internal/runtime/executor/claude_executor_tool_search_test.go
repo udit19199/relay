@@ -116,7 +116,6 @@ func assertDevToolSearchBody(t *testing.T, body []byte) {
 
 func TestClaudeExecutor_SupportsNativeToolSearch(t *testing.T) {
 	enableClaudeToolSearchForTest(t, true)
-	forcedCfg := &config.Config{ClaudeKey: []config.ClaudeKey{{APIKey: "k", BaseURL: nativeToolSearchGateway, NativeToolSearch: true}}}
 	for _, tc := range []struct {
 		name  string
 		cfg   *config.Config
@@ -130,7 +129,6 @@ func TestClaudeExecutor_SupportsNativeToolSearch(t *testing.T) {
 		{name: "plain http anthropic", attrs: map[string]string{"api_key": "k", "base_url": "http://api.anthropic.com"}, model: "claude-sonnet-4-5", want: false},
 		{name: "gateway", attrs: map[string]string{"api_key": "k", "base_url": nativeToolSearchGateway}, model: "claude-sonnet-4-5", want: false},
 		{name: "gateway forced by attribute", attrs: map[string]string{"api_key": "k", "base_url": nativeToolSearchGateway, "native_tool_search": "TRUE"}, model: "claude-sonnet-4-5", want: true},
-		{name: "gateway forced by config", cfg: forcedCfg, attrs: map[string]string{"api_key": "k", "base_url": nativeToolSearchGateway}, model: "claude-sonnet-4-5", want: true},
 		{name: "legacy model on anthropic", attrs: map[string]string{"api_key": "k"}, model: "claude-opus-4-1-20250805", want: false},
 		{name: "legacy model on forced gateway", attrs: map[string]string{"api_key": "k", "base_url": nativeToolSearchGateway, "native_tool_search": "true"}, model: "claude-3-7-sonnet-20250219", want: false},
 	} {

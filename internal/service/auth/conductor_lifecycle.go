@@ -161,7 +161,6 @@ func (m *Manager) Register(ctx context.Context, auth *Auth) (*Auth, error) {
 	m.mu.Unlock()
 	releaseMutation()
 	if !shouldDeferAPIKeyModelAliasRebuild(ctx) {
-		m.rebuildAPIKeyModelAliasFromRuntimeConfig()
 	}
 	if m.scheduler != nil {
 		m.scheduler.upsertAuth(schedulerSnapshot)
@@ -271,7 +270,6 @@ func (m *Manager) finishAuthUpdate(ctx context.Context, committed *Auth, persist
 		return
 	}
 	if !shouldDeferAPIKeyModelAliasRebuild(ctx) {
-		m.rebuildAPIKeyModelAliasFromRuntimeConfig()
 	}
 	if m.scheduler != nil {
 		m.scheduler.upsertAuth(committed.Clone())
@@ -670,7 +668,6 @@ func (m *Manager) RemoveIf(ctx context.Context, id string, predicate func(*Auth)
 	releaseMutation()
 
 	if !shouldDeferAPIKeyModelAliasRebuild(ctx) {
-		m.rebuildAPIKeyModelAliasFromRuntimeConfig()
 	}
 	if m.scheduler != nil {
 		m.scheduler.RecordRemovalTombstone(id, tombstoneEpoch)
@@ -775,7 +772,6 @@ func (m *Manager) Load(ctx context.Context) error {
 	if cfg == nil {
 		cfg = &internalconfig.Config{}
 	}
-	m.rebuildAPIKeyModelAliasLocked(cfg)
 	for id := range m.authChangeWatchers {
 		m.notifyAuthChangeLocked(id)
 	}

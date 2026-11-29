@@ -31,51 +31,14 @@ func TestV8ExampleLoadsAndRoundTrips(t *testing.T) {
 	if err = ValidateV8Config(example); err != nil {
 		t.Fatalf("active template must use the v8 layout: %v", err)
 	}
-	for _, count := range []int{len(active.CodexKey), len(active.ClaudeKey), len(active.XAIKey)} {
-		if count != 0 {
-			t.Fatal("placeholder upstream credentials must remain commented")
-		}
-	}
 	if _, changed, errNormalize := NormalizeConfigLayout(example, false); errNormalize != nil || changed {
 		t.Fatalf("v8 template unexpectedly needs conflict cleanup: changed=%v error=%v", changed, errNormalize)
 	}
-	// Validate the provider examples exactly as operators uncomment them.
-	text := strings.ReplaceAll(string(example), "\r\n", "\n")
-	_, block, found := strings.Cut(text, "# BEGIN API KEY EXAMPLES\n")
-	if !found {
-		t.Fatal("config.example.yaml is missing the API-key examples")
-	}
-	block, _, found = strings.Cut(block, "# END API KEY EXAMPLES")
-	if !found {
-		t.Fatal("config.example.yaml is missing the end of the API-key examples")
-	}
-	var uncommented strings.Builder
-	for _, line := range strings.Split(strings.TrimSuffix(block, "\n"), "\n") {
-		if line == "" {
-			continue
-		}
-		if !strings.HasPrefix(line, "#") {
-			t.Fatal("placeholder upstream examples must remain commented")
-		}
-		uncommented.WriteString(strings.TrimPrefix(strings.TrimPrefix(line, "#"), " "))
-		uncommented.WriteByte('\n')
-	}
-	data := []byte(text + "\n" + uncommented.String())
-	if err = ValidateV8Config(data); err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := ParseConfigBytes(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.Port != 8317 || len(cfg.APIKeys) != 3 || len(cfg.CodexKey) != 1 || len(cfg.ClaudeKey) != 2 || len(cfg.XAIKey) != 1 {
-		t.Fatal("v8 example fields did not reach runtime config")
-	}
 	path := filepath.Join(t.TempDir(), "config.yaml")
-	if err = os.WriteFile(path, data, 0600); err != nil {
+	if err = os.WriteFile(path, example, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err = SaveConfigPreserveComments(path, cfg); err != nil {
+	if err = SaveConfigPreserveComments(path, active); err != nil {
 		t.Fatal(err)
 	}
 	reloaded, err := LoadConfig(path)
@@ -83,7 +46,7 @@ func TestV8ExampleLoadsAndRoundTrips(t *testing.T) {
 		t.Fatal(err)
 	}
 	var beforeNode, afterNode yaml.Node
-	if err = beforeNode.Encode(cfg); err != nil {
+	if err = beforeNode.Encode(active); err != nil {
 		t.Fatal(err)
 	}
 	if err = afterNode.Encode(reloaded); err != nil {
@@ -91,14 +54,6 @@ func TestV8ExampleLoadsAndRoundTrips(t *testing.T) {
 	}
 	if !nodesStructurallyEqual(&beforeNode, &afterNode) {
 		t.Fatal("runtime values changed after saving v8 example")
-	}
-	saved, _ := os.ReadFile(path)
-	var node yaml.Node
-	if err = yaml.Unmarshal(saved, &node); err != nil {
-		t.Fatal(err)
-	}
-	if groups := yamlPath(node.Content[0], "api-keys.claude"); groups == nil || len(groups.Content) != 2 || yamlPath(groups.Content[0], "name").Value != "claude-1" {
-		t.Fatal("save lost upstream group identity")
 	}
 }
 
@@ -142,81 +97,11 @@ func TestV8PresencePrecedenceAndCleanup(t *testing.T) {
 	}
 }
 
-func TestV8KeyInheritance(t *testing.T) {
-	for _, provider := range []string{"codex", "claude", "xai"} {
-		t.Run(provider, func(t *testing.T) {
-			raw := "request-retry: 9\napi-keys:\n  " + provider + ":\n" + `    - name: shared
-      base-url: https://example.invalid
-      priority: 7
-      proxy-url: direct
-      headers: {X-Group: yes}
-      models: [{name: model, alias: alias}]
-      excluded-models: [blocked]
-      request-retry: 3
-      keys:
-        - api-key: inherited
-          priority: null
-          headers: null
-          request-retry: null
-        - api-key: overridden
-          priority: 0
-          prefix: ''
-          proxy-url: ''
-          headers: {}
-          models: []
-          excluded-models: []
-          request-retry: 0
-        - api-key: global-retry
-          request-retry: -1
-`
-			cfg, err := ParseConfigBytes([]byte(raw))
-			if err != nil {
-				t.Fatal(err)
-			}
-			var effective yaml.Node
-			if err = effective.Encode(cfg); err != nil {
-				t.Fatal(err)
-			}
-			var old string
-			for _, family := range v8KeyFamilies {
-				if family.current == provider {
-					old = family.old
-				}
-			}
-			keys := yamlPath(&effective, old)
-			if keys == nil || len(keys.Content) != 3 {
-				t.Fatal("group did not expand to three keys")
-			}
-			first, second, third := keys.Content[0], keys.Content[1], keys.Content[2]
-			if yamlPath(first, "priority").Value != "7" || yamlPath(first, "request-retry").Value != "3" || yamlPath(first, "headers") == nil {
-				t.Fatal("null did not inherit")
-			}
-			if yamlPath(second, "request-retry").Value != "0" || yamlPath(third, "request-retry").Value != "-1" {
-				t.Fatal("explicit overrides lost")
-			}
-			for _, name := range []string{"headers", "models", "excluded-models"} {
-				if node := yamlPath(second, name); node != nil && len(node.Content) != 0 {
-					t.Fatalf("empty %s inherited group value", name)
-				}
-			}
-		})
-	}
-}
-
 func TestV8MigrationPreservesLegacySemantics(t *testing.T) {
 	raw := []byte(`max-request-body-bytes: 1024
 port: 8317
 api-keys: [client]
 request-retry: 0
-codex-api-key:
-  - api-key: a
-    base-url: https://example.invalid
-    headers: {X-Test: first}
-    request-retry: 0
-  - api-key: b
-    base-url: https://example.invalid
-    headers: {X-Test: second}
-    request-retry: -1
 openai-compatibility:
   - name: compatible
     base-url: https://example.invalid
@@ -241,12 +126,6 @@ openai-compatibility:
 	after.OAuthOnlyFields = nil
 	if !reflect.DeepEqual(before, after) {
 		t.Fatal("migration changed effective config")
-	}
-	var doc yaml.Node
-	_ = yaml.Unmarshal(migrated, &doc)
-	groups := yamlPath(doc.Content[0], "api-keys.codex")
-	if len(groups.Content) != 2 {
-		t.Fatal("different shared settings were combined")
 	}
 }
 
@@ -639,8 +518,6 @@ func TestV8SaveLegacyAdapterAndManualFallback(t *testing.T) {
 
 func TestV8RejectsInvalidGroups(t *testing.T) {
 	for _, raw := range []string{
-		"api-keys: {codex: [{name: a, keys: [{api-key: a, base-url: https://invalid}]}]}",
-		"api-keys: {codex: [{name: a, keys: {api-key: a}}]}",
 		"server: true", "config-version: 9", "server: {port: bad}",
 	} {
 		t.Run(raw, func(t *testing.T) {
@@ -684,49 +561,14 @@ func TestV8SecretHashUsesNewPath(t *testing.T) {
 	}
 }
 
-func TestV8LegacyClientKeysDoNotOverwriteUpstreamGroups(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.yaml")
-	if err := os.WriteFile(path, []byte("api-keys: {codex: [{name: upstream, base-url: 'https://example.invalid', keys: [{api-key: upstream-key}]}]}\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := LoadConfig(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg.APIKeys = []string{"client-key"}
-	if err = SaveConfigPreserveComments(path, cfg); err != nil {
-		t.Fatal(err)
-	}
-	cfg, err = LoadConfig(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(cfg.APIKeys) != 1 || cfg.APIKeys[0] != "client-key" || len(cfg.CodexKey) != 1 {
-		t.Fatal("client/upstream key collision lost credentials")
-	}
-}
-
 func TestV8AliasesAndMergeKeys(t *testing.T) {
-	raw := []byte(`routing: &routing
+	raw := []byte(`routing:
   strategy: round-robin
   retry: {request-retry: 0}
-codex-api-key:
-  - &key
-    api-key: first
-    base-url: https://example.invalid
-    request-retry: 0
-  - <<: *key
-    api-key: second
-api-keys:
-  claude:
-    - &upstream
-      name: first
-      base-url: https://example.invalid
-      request-retry: 2
-      keys: [{api-key: one}]
-    - <<: *upstream
-      name: second
-      keys: [{api-key: two, request-retry: 0}]
+oauth:
+  excluded-models:
+    claude: &excluded [claude-opus-4-5]
+    codex: *excluded
 `)
 	before, err := ParseConfigBytes(raw)
 	if err != nil {
@@ -740,38 +582,11 @@ api-keys:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(before, after) || len(after.CodexKey) != 2 || len(after.ClaudeKey) != 2 {
-		t.Fatal("alias migration changed effective credentials")
+	if !reflect.DeepEqual(before, after) {
+		t.Fatal("alias migration changed effective config")
 	}
-	if *after.ClaudeKey[0].RequestRetry != 2 || *after.ClaudeKey[1].RequestRetry != 0 {
-		t.Fatal("merge override precedence changed")
-	}
-}
-
-func TestV8LegacyAddsExplicitZeroRetryOverride(t *testing.T) {
-	for _, raw := range []string{
-		"request-retry: 3\napi-keys: {codex: [{name: upstream, base-url: 'https://example.invalid', keys: [{api-key: upstream-key}]}]}\n",
-		"request-retry: 3\ncodex-api-key: [{base-url: 'https://example.invalid', api-key: upstream-key}]\n",
-	} {
-		path := filepath.Join(t.TempDir(), "config.yaml")
-		if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
-			t.Fatal(err)
-		}
-		cfg, err := LoadConfig(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		cfg.CodexKey[0].RequestRetry = new(0)
-		if err = SaveConfigPreserveComments(path, cfg); err != nil {
-			t.Fatal(err)
-		}
-		cfg, err = LoadConfig(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if cfg.CodexKey[0].RequestRetry == nil || *cfg.CodexKey[0].RequestRetry != 0 {
-			t.Fatal("new zero retry override was discarded")
-		}
+	if !reflect.DeepEqual(after.OAuthExcludedModels["claude"], after.OAuthExcludedModels["codex"]) {
+		t.Fatal("YAML alias expansion lost the shared exclusion list")
 	}
 }
 

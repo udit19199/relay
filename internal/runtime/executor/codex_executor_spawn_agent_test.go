@@ -18,6 +18,12 @@ import (
 	translatorreg "github.com/udit19199/relay/internal/translator/registry"
 )
 
+func codexCompatResolvedMetadata() map[string]any {
+	return map[string]any{
+		"cliproxy.resolved_api_key_model_info": &registry.ModelInfo{IsCompat: true},
+	}
+}
+
 func TestCodexExecutorOptimizeMultiAgentV2(t *testing.T) {
 	modelID := "codex-executor-spawn-agent-test-model"
 	clientID := "codex-executor-spawn-agent-test-client"
@@ -119,14 +125,6 @@ func TestCodexExecutorIsCompatConvertsAgentMessage(t *testing.T) {
 	payload := codexSpawnAgentTestPayload()
 	baseCfg := config.Config{
 		SDKConfig: config.SDKConfig{Client: config.ClientConfig{Codex: config.CodexClientConfig{OptimizeMultiAgentV2: true}}},
-		CodexKey: []config.CodexKey{{
-			APIKey:  "test",
-			BaseURL: server.URL,
-			Models: []config.CodexModel{
-				{Name: "deepseek-v4-flash", Alias: "deepseek-alias", IsCompat: true},
-				{Name: "gpt-5.4", Alias: "codex-native"},
-			},
-		}},
 	}
 	auth := &coreauth.Auth{
 		Provider: "codex",
@@ -183,6 +181,9 @@ func TestCodexExecutorIsCompatConvertsAgentMessage(t *testing.T) {
 			executor := NewCodexExecutor(&cfg)
 			ctx := codexSpawnAgentTestContext()
 			req := coreexecutor.Request{Model: tt.model, Payload: payload}
+			if tt.model == "deepseek-v4-flash" {
+				req.Metadata = codexCompatResolvedMetadata()
+			}
 			opts := coreexecutor.Options{
 				SourceFormat: translatorreg.FromString("openai-response"),
 				Headers:      http.Header{"User-Agent": []string{"overridden-client/1.0"}},
@@ -227,14 +228,6 @@ func TestCodexExecutor_IsCompat_StripsAuthorAndRecipient_Issue6136(t *testing.T)
 	payload := codexSpawnAgentTestPayload()
 	baseCfg := config.Config{
 		SDKConfig: config.SDKConfig{Client: config.ClientConfig{Codex: config.CodexClientConfig{OptimizeMultiAgentV2: true}}},
-		CodexKey: []config.CodexKey{{
-			APIKey:  "test",
-			BaseURL: server.URL,
-			Models: []config.CodexModel{
-				{Name: "compat-model", Alias: "compat-alias", IsCompat: true},
-				{Name: "native-model", Alias: "native-alias", IsCompat: false},
-			},
-		}},
 	}
 	auth := &coreauth.Auth{
 		Provider: "codex",
@@ -249,7 +242,7 @@ func TestCodexExecutor_IsCompat_StripsAuthorAndRecipient_Issue6136(t *testing.T)
 		cfg := baseCfg
 		executor := NewCodexExecutor(&cfg)
 		ctx := codexSpawnAgentTestContext()
-		req := coreexecutor.Request{Model: "compat-model", Payload: payload}
+		req := coreexecutor.Request{Model: "compat-model", Payload: payload, Metadata: codexCompatResolvedMetadata()}
 		opts := coreexecutor.Options{
 			SourceFormat: translatorreg.FromString("openai-response"),
 			Headers:      http.Header{"User-Agent": []string{"Codex Desktop/0.154.0"}},
@@ -280,7 +273,7 @@ func TestCodexExecutor_IsCompat_StripsAuthorAndRecipient_Issue6136(t *testing.T)
 		cfg := baseCfg
 		executor := NewCodexExecutor(&cfg)
 		ctx := codexSpawnAgentTestContext()
-		req := coreexecutor.Request{Model: "compat-model", Payload: payload}
+		req := coreexecutor.Request{Model: "compat-model", Payload: payload, Metadata: codexCompatResolvedMetadata()}
 		opts := coreexecutor.Options{
 			Stream:       true,
 			SourceFormat: translatorreg.FromString("openai-response"),
@@ -314,7 +307,7 @@ func TestCodexExecutor_IsCompat_StripsAuthorAndRecipient_Issue6136(t *testing.T)
 		cfg := baseCfg
 		executor := NewCodexExecutor(&cfg)
 		ctx := codexSpawnAgentTestContext()
-		req := coreexecutor.Request{Model: "compat-model", Payload: payload}
+		req := coreexecutor.Request{Model: "compat-model", Payload: payload, Metadata: codexCompatResolvedMetadata()}
 		opts := coreexecutor.Options{
 			Alt:          "responses/compact",
 			SourceFormat: translatorreg.FromString("openai-response"),
@@ -344,7 +337,7 @@ func TestCodexExecutor_IsCompat_StripsAuthorAndRecipient_Issue6136(t *testing.T)
 		cfg.Client.Codex.OptimizeMultiAgentV2 = false
 		executor := NewCodexExecutor(&cfg)
 		ctx := codexSpawnAgentTestContext()
-		req := coreexecutor.Request{Model: "compat-model", Payload: payload}
+		req := coreexecutor.Request{Model: "compat-model", Payload: payload, Metadata: codexCompatResolvedMetadata()}
 		opts := coreexecutor.Options{
 			SourceFormat: translatorreg.FromString("openai-response"),
 			Headers:      http.Header{"User-Agent": []string{"Codex Desktop/0.154.0"}},
@@ -420,13 +413,6 @@ func TestCodexExecutor_IsCompat_V8Layout_ClientScope_Issue6233(t *testing.T) {
 		t.Fatalf("parse historical config: %v", errParse)
 	}
 	baseCfg := *parsed
-	baseCfg.CodexKey = []config.CodexKey{{
-		APIKey:  "test",
-		BaseURL: server.URL,
-		Models: []config.CodexModel{
-			{Name: "compat-model", Alias: "compat-alias", IsCompat: true},
-		},
-	}}
 	if !baseCfg.ForAPIKey().Client.Codex.OptimizeMultiAgentV2 {
 		t.Fatal("API-key scoping cleared client optimization")
 	}
@@ -443,7 +429,7 @@ func TestCodexExecutor_IsCompat_V8Layout_ClientScope_Issue6233(t *testing.T) {
 		cfg := baseCfg
 		executor := NewCodexExecutor(&cfg)
 		ctx := codexSpawnAgentTestContext()
-		req := coreexecutor.Request{Model: "compat-model", Payload: payload}
+		req := coreexecutor.Request{Model: "compat-model", Payload: payload, Metadata: codexCompatResolvedMetadata()}
 		opts := coreexecutor.Options{
 			SourceFormat: translatorreg.FromString("openai-response"),
 			Headers:      http.Header{"User-Agent": []string{"Codex Desktop/0.158.0-alpha.2.1"}},
@@ -469,7 +455,7 @@ func TestCodexExecutor_IsCompat_V8Layout_ClientScope_Issue6233(t *testing.T) {
 		cfg := baseCfg
 		executor := NewCodexExecutor(&cfg)
 		ctx := codexSpawnAgentTestContext()
-		req := coreexecutor.Request{Model: "compat-model", Payload: payload}
+		req := coreexecutor.Request{Model: "compat-model", Payload: payload, Metadata: codexCompatResolvedMetadata()}
 		opts := coreexecutor.Options{
 			Stream:       true,
 			SourceFormat: translatorreg.FromString("openai-response"),

@@ -578,45 +578,10 @@ func isClaudeCCHExcludedKey(key []byte) bool {
 	}
 }
 
-func resolveClaudeKeyConfig(cfg *config.Config, auth *coreauth.Auth) *config.ClaudeKey {
-	if cfg == nil || auth == nil {
-		return nil
-	}
-
-	apiKey, baseURL := claudeCreds(auth)
-	if apiKey == "" {
-		return nil
-	}
-
-	for i := range cfg.ClaudeKey {
-		entry := &cfg.ClaudeKey[i]
-		cfgKey := strings.TrimSpace(entry.APIKey)
-		cfgBase := strings.TrimSpace(entry.BaseURL)
-		if !strings.EqualFold(cfgKey, apiKey) {
-			continue
-		}
-		if baseURL != "" && cfgBase != "" && !strings.EqualFold(cfgBase, baseURL) {
-			continue
-		}
-		return entry
-	}
-
-	return nil
-}
-
-// resolveClaudeKeyCloakConfig finds the matching ClaudeKey config and returns its CloakConfig.
-func resolveClaudeKeyCloakConfig(cfg *config.Config, auth *coreauth.Auth) *config.CloakConfig {
-	entry := resolveClaudeKeyConfig(cfg, auth)
-	if entry == nil {
-		return nil
-	}
-	return entry.Cloak
-}
-
 func rebuildMidSystemMessageEnabled(cfg *config.Config, auth *coreauth.Auth) bool {
 	if auth != nil && auth.Attributes != nil && strings.EqualFold(strings.TrimSpace(auth.Attributes["rebuild_mid_system_message"]), "true") {
 		return true
 	}
-	entry := resolveClaudeKeyConfig(cfg, auth)
-	return entry != nil && entry.RebuildMidSystemMessage
+	_ = cfg
+	return false
 }

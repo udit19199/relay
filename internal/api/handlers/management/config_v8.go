@@ -57,9 +57,6 @@ func (h *Handler) ConfigV8(c *gin.Context) {
 	yamlRequest := strings.HasSuffix(c.FullPath(), "/config.yaml")
 	if c.Request.Method == http.MethodGet {
 		config.ProjectV8ConfigAliases(root, strings.Join(parts, "."))
-		if !yamlRequest {
-			h.injectV8APIKeyAuthIndexesLocked(root, data)
-		}
 		value := configV8Node(root, parts)
 		if value == nil {
 			c.JSON(http.StatusNotFound, gin.H{"error": "not_found"})
@@ -105,7 +102,6 @@ func (h *Handler) ConfigV8(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_body"})
 			return
 		}
-		stripAPIKeysAuthIndexesFromUpdate(parts, &update)
 		if len(parts) == 0 && update.Content[0].Kind != yaml.MappingNode {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "config_must_be_object"})
 			return
@@ -161,7 +157,6 @@ func (h *Handler) ConfigV8(c *gin.Context) {
 			return
 		}
 	}
-	stripAPIKeysAuthIndexesFromRoot(root)
 	config.NormalizeCollectionNodeStyles(root)
 	data, err = yaml.Marshal(&doc)
 	if err != nil {

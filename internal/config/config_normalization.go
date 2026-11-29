@@ -1,8 +1,6 @@
 package config
 
 import (
-	"sort"
-	"strconv"
 	"strings"
 )
 
@@ -220,115 +218,6 @@ func (cfg *Config) SanitizeOAuthRequestScopedErrors() {
 		return
 	}
 	cfg.OAuthRequestScopedErrors = out
-}
-
-// SanitizeCodexKeys removes Codex API key entries missing a BaseURL.
-// It trims whitespace and preserves order for remaining entries.
-func (cfg *Config) SanitizeCodexKeys() {
-	if cfg == nil {
-		return
-	}
-	cfg.CodexKey = sanitizeCodexKeyEntries(cfg.CodexKey)
-}
-
-// SanitizeXAIKeys removes xAI API key entries missing a BaseURL.
-// It applies the same normalization rules as codex-api-key.
-func (cfg *Config) SanitizeXAIKeys() {
-	if cfg == nil {
-		return
-	}
-	cfg.XAIKey = sanitizeCodexKeyEntries(cfg.XAIKey)
-	for i := range cfg.XAIKey {
-		cfg.XAIKey[i].AlphaSearch = false
-	}
-}
-
-func sanitizeCodexKeyEntries(entries []CodexKey) []CodexKey {
-	if len(entries) == 0 {
-		return entries
-	}
-	out := make([]CodexKey, 0, len(entries))
-	for i := range entries {
-		e := entries[i]
-		e.BaseURL = strings.TrimSpace(e.BaseURL)
-		e.Headers = NormalizeHeaders(e.Headers)
-		e.ExcludedModels = NormalizeExcludedModels(e.ExcludedModels)
-		if e.BaseURL == "" {
-			continue
-		}
-		out = append(out, e)
-	}
-	return out
-}
-
-// NormalizeCloakConfig trims the cloak mode string.
-func NormalizeCloakConfig(cloak *CloakConfig) *CloakConfig {
-	if cloak == nil {
-		return nil
-	}
-	cloak.Mode = strings.TrimSpace(cloak.Mode)
-	return cloak
-}
-
-// SanitizeClaudeKeys normalizes headers for Claude credentials.
-func (cfg *Config) SanitizeClaudeKeys() {
-	if cfg == nil || len(cfg.ClaudeKey) == 0 {
-		return
-	}
-	for i := range cfg.ClaudeKey {
-		entry := &cfg.ClaudeKey[i]
-		entry.Headers = NormalizeHeaders(entry.Headers)
-		entry.ExcludedModels = NormalizeExcludedModels(entry.ExcludedModels)
-		entry.Cloak = NormalizeCloakConfig(entry.Cloak)
-		// Only a recognized value is rewritten. An unrecognized one is preserved as
-		// written so sanitizing a config file never destroys operator input; the
-		// request path falls back to the default profile and reports it once.
-		if normalized, ok := NormalizeClaudeFingerprintProfile(entry.FingerprintProfile); ok {
-			entry.FingerprintProfile = normalized
-		} else {
-			entry.FingerprintProfile = strings.TrimSpace(entry.FingerprintProfile)
-		}
-	}
-}
-
-// FormatConnectionPoolDedupID serializes a per-credential connection-pool override
-// deterministically for credential deduplication and auth-index mapping.
-func FormatConnectionPoolDedupID(pool *ProxyConnectionPoolConfig) string {
-	if pool == nil {
-		return ""
-	}
-	var b strings.Builder
-	b.WriteString("pool:")
-	if pool.Enabled != nil {
-		b.WriteString(strconv.FormatBool(*pool.Enabled))
-	}
-	b.WriteByte(0)
-	b.WriteString(strings.TrimSpace(pool.IdleConnTimeout))
-	b.WriteByte(0)
-	if pool.MaxIdleConnsPerHost != nil {
-		b.WriteString(strconv.Itoa(*pool.MaxIdleConnsPerHost))
-	}
-	return b.String()
-}
-
-// FormatSortedHeaders serializes headers deterministically with null byte separators.
-func FormatSortedHeaders(headers map[string]string) string {
-	if len(headers) == 0 {
-		return ""
-	}
-	keys := make([]string, 0, len(headers))
-	for k := range headers {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	var b strings.Builder
-	for _, k := range keys {
-		b.WriteString(k)
-		b.WriteByte(0)
-		b.WriteString(headers[k])
-		b.WriteByte(0)
-	}
-	return b.String()
 }
 
 // NormalizeHeaders trims header keys and values and removes empty pairs.

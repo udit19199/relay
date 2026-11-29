@@ -633,11 +633,6 @@ func snapshotCoreAuthsWithIncomplete(cfg *config.Config, authDir string) ([]*cor
 
 	var out []*coreauth.Auth
 
-	configSynth := synthesizer.NewConfigSynthesizer()
-	if auths, err := configSynth.Synthesize(ctx); err == nil {
-		out = append(out, auths...)
-	}
-
 	fileSynth := synthesizer.NewFileSynthesizer()
 	if auths, err := fileSynth.Synthesize(ctx); err == nil {
 		out = append(out, auths...)

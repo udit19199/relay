@@ -117,83 +117,12 @@ func TestBuildConfigChangeDetails_NoChanges(t *testing.T) {
 	}
 }
 
-func TestBuildConfigChangeDetails_CodexAlphaSearch(t *testing.T) {
-	oldCfg := &config.Config{CodexKey: []config.CodexKey{{APIKey: "key", BaseURL: "https://codex.example.com"}}}
-	newCfg := &config.Config{CodexKey: []config.CodexKey{{APIKey: "key", BaseURL: "https://codex.example.com", AlphaSearch: true}}}
-
-	changes := BuildConfigChangeDetails(oldCfg, newCfg)
-	expectContains(t, changes, "codex[0].alpha-search: false -> true")
-}
-
-func TestBuildConfigChangeDetails_CodexKey_DisableCodexCloaking(t *testing.T) {
-	disabled := true
-	oldCfg := &config.Config{CodexKey: []config.CodexKey{{APIKey: "key", BaseURL: "https://codex.example.com"}}}
-	newCfg := &config.Config{CodexKey: []config.CodexKey{{APIKey: "key", BaseURL: "https://codex.example.com", DisableCodexCloaking: &disabled}}}
-
-	changes := BuildConfigChangeDetails(oldCfg, newCfg)
-	expectContains(t, changes, "codex[0].disable-codex-cloaking: inherit -> true")
-}
-
 func TestBuildConfigChangeDetails_CodexOrphanDelegationCompatibility(t *testing.T) {
 	oldCfg := &config.Config{Codex: config.CodexConfig{OrphanDelegationCompatibility: false}}
 	newCfg := &config.Config{Codex: config.CodexConfig{OrphanDelegationCompatibility: true}}
 
 	changes := BuildConfigChangeDetails(oldCfg, newCfg)
 	expectContains(t, changes, "codex.orphan-delegation-compatibility: false -> true")
-}
-
-func TestBuildConfigChangeDetails_XAIKeys(t *testing.T) {
-	oldRetry := 1
-	newRetry := 0
-	oldCfg := &config.Config{XAIKey: []config.XAIKey{{
-		APIKey:         "old-key",
-		Priority:       1,
-		BaseURL:        "https://old.example.com/v1",
-		ProxyURL:       "http://old-proxy",
-		Websockets:     false,
-		RequestRetry:   &oldRetry,
-		Headers:        map[string]string{"X-Test": "old"},
-		Models:         []config.XAIModel{{Name: "grok-old", Alias: "grok"}},
-		ExcludedModels: []string{"grok-hidden"},
-	}}}
-	newCfg := &config.Config{XAIKey: []config.XAIKey{{
-		APIKey:         "new-key",
-		Priority:       2,
-		BaseURL:        "https://new.example.com/v1",
-		ProxyURL:       "http://new-proxy",
-		Websockets:     true,
-		RequestRetry:   &newRetry,
-		Headers:        map[string]string{"X-Test": "new"},
-		Models:         []config.XAIModel{{Name: "grok-new", Alias: "grok"}},
-		ExcludedModels: []string{"grok-other"},
-	}}}
-
-	changes := BuildConfigChangeDetails(oldCfg, newCfg)
-	expectContains(t, changes, "xai[0].base-url: https://old.example.com -> https://new.example.com")
-	expectContains(t, changes, "xai[0].proxy-url: http://old-proxy -> http://new-proxy")
-	expectContains(t, changes, "xai[0].priority: 1 -> 2")
-	expectContains(t, changes, "xai[0].websockets: false -> true")
-	expectContains(t, changes, "xai[0].request-retry: 1 -> 0")
-	expectContains(t, changes, "xai[0].api-key: updated")
-	expectContains(t, changes, "xai[0].headers: updated")
-	expectContains(t, changes, "xai[0].models: updated (1 -> 1 entries)")
-	expectContains(t, changes, "xai[0].excluded-models: updated (1 -> 1 entries)")
-}
-
-func TestBuildConfigChangeDetails_XAIForceMappingOnly(t *testing.T) {
-	oldCfg := &config.Config{XAIKey: []config.XAIKey{{
-		APIKey:  "xai-key",
-		BaseURL: "https://api.x.ai/v1",
-		Models:  []config.XAIModel{{Name: "grok-4.5", Alias: "grok-latest"}},
-	}}}
-	newCfg := &config.Config{XAIKey: []config.XAIKey{{
-		APIKey:  "xai-key",
-		BaseURL: "https://api.x.ai/v1",
-		Models:  []config.XAIModel{{Name: "grok-4.5", Alias: "grok-latest", ForceMapping: true}},
-	}}}
-
-	changes := BuildConfigChangeDetails(oldCfg, newCfg)
-	expectContains(t, changes, "xai[0].models: updated (1 -> 1 entries)")
 }
 
 func TestBuildConfigChangeDetails_NilSafe(t *testing.T) {
@@ -241,131 +170,6 @@ func TestBuildConfigChangeDetails_RedactsEndpointURLs(t *testing.T) {
 	}
 }
 
-func TestBuildConfigChangeDetails_FlagsAndKeys(t *testing.T) {
-	oldCfg := &config.Config{
-		Port:             1000,
-		AuthDir:          "/old",
-		Debug:            false,
-		RequestRetry:     1,
-		MaxRetryInterval: 1,
-		ClaudeKey:        []config.ClaudeKey{{APIKey: "c1"}},
-		CodexKey:         []config.CodexKey{{APIKey: "x1"}},
-		RemoteManagement: config.RemoteManagement{SecretKey: "keep"},
-		SDKConfig: config.SDKConfig{
-			RequestLog: false,
-			ProxyURL:   "http://old-proxy",
-			APIKeys:    []string{"key-1"},
-		},
-	}
-	newCfg := &config.Config{
-		Port:             2000,
-		AuthDir:          "/new",
-		Debug:            true,
-		RequestRetry:     2,
-		MaxRetryInterval: 3,
-		XAI:              config.XAIConfig{InjectXSearch: true},
-		Claude:           config.ClaudeConfig{ToolSearch: true},
-		ClaudeKey: []config.ClaudeKey{
-			{APIKey: "c1", BaseURL: "http://new", ProxyURL: "http://p", Headers: map[string]string{"H": "1"}, ExcludedModels: []string{"a"}},
-			{APIKey: "c2"},
-		},
-		CodexKey: []config.CodexKey{
-			{APIKey: "x1", BaseURL: "http://x", ProxyURL: "http://px", Headers: map[string]string{"H": "2"}, ExcludedModels: []string{"b"}},
-			{APIKey: "x2"},
-		},
-		RemoteManagement: config.RemoteManagement{
-			SecretKey: "",
-		},
-		SDKConfig: config.SDKConfig{
-			RequestLog: true,
-			ProxyURL:   "http://new-proxy",
-			APIKeys:    []string{" key-1 ", "key-2"},
-		},
-	}
-
-	details := BuildConfigChangeDetails(oldCfg, newCfg)
-	expectContains(t, details, "debug: false -> true")
-	expectContains(t, details, "request-log: false -> true")
-	expectContains(t, details, "request-retry: 1 -> 2")
-	expectContains(t, details, "max-retry-interval: 1 -> 3")
-	expectContains(t, details, "proxy-url: http://old-proxy -> http://new-proxy")
-	expectContains(t, details, "xai.inject-x-search: false -> true")
-	expectContains(t, details, "claude.tool-search: false -> true")
-	expectContains(t, details, "api-keys count: 1 -> 2")
-	expectContains(t, details, "claude-api-key count: 1 -> 2")
-	expectContains(t, details, "codex-api-key count: 1 -> 2")
-	expectContains(t, details, "remote-management.secret-key: deleted")
-}
-
-func TestBuildConfigChangeDetails_AllBranches(t *testing.T) {
-	oldCfg := &config.Config{
-		Port:             1,
-		AuthDir:          "/a",
-		Debug:            false,
-		RequestRetry:     1,
-		MaxRetryInterval: 1,
-		ClaudeKey: []config.ClaudeKey{
-			{APIKey: "c-old", BaseURL: "http://c-old", ProxyURL: "http://cp-old", Headers: map[string]string{"H": "1"}, ExcludedModels: []string{"x"}},
-		},
-		CodexKey: []config.CodexKey{
-			{APIKey: "x-old", BaseURL: "http://x-old", ProxyURL: "http://xp-old", Headers: map[string]string{"H": "1"}, ExcludedModels: []string{"x"}},
-		},
-		RemoteManagement: config.RemoteManagement{
-			SecretKey: "old",
-		},
-		SDKConfig: config.SDKConfig{
-			RequestLog: false,
-			ProxyURL:   "http://old-proxy",
-			APIKeys:    []string{" keyA "},
-		},
-		OAuthExcludedModels: map[string][]string{"p1": {"a"}},
-	}
-	newCfg := &config.Config{
-		Port:             2,
-		AuthDir:          "/b",
-		Debug:            true,
-		RequestRetry:     2,
-		MaxRetryInterval: 3,
-		ClaudeKey: []config.ClaudeKey{
-			{APIKey: "c-new", BaseURL: "http://c-new", ProxyURL: "http://cp-new", Headers: map[string]string{"H": "2"}, ExcludedModels: []string{"x", "y"}},
-		},
-		CodexKey: []config.CodexKey{
-			{APIKey: "x-new", BaseURL: "http://x-new", ProxyURL: "http://xp-new", Headers: map[string]string{"H": "2"}, ExcludedModels: []string{"x", "y"}},
-		},
-		RemoteManagement: config.RemoteManagement{
-			SecretKey: "",
-		},
-		SDKConfig: config.SDKConfig{
-			RequestLog: true,
-			ProxyURL:   "http://new-proxy",
-			APIKeys:    []string{"keyB"},
-		},
-		OAuthExcludedModels: map[string][]string{"p1": {"b", "c"}, "p2": {"d"}},
-	}
-
-	changes := BuildConfigChangeDetails(oldCfg, newCfg)
-	expectContains(t, changes, "port: 1 -> 2")
-	expectContains(t, changes, "auth-dir: /a -> /b")
-	expectContains(t, changes, "debug: false -> true")
-	expectContains(t, changes, "request-retry: 1 -> 2")
-	expectContains(t, changes, "max-retry-interval: 1 -> 3")
-	expectContains(t, changes, "proxy-url: http://old-proxy -> http://new-proxy")
-	expectContains(t, changes, "api-keys: values updated (count unchanged, redacted)")
-	expectContains(t, changes, "claude[0].base-url: http://c-old -> http://c-new")
-	expectContains(t, changes, "claude[0].proxy-url: http://cp-old -> http://cp-new")
-	expectContains(t, changes, "claude[0].api-key: updated")
-	expectContains(t, changes, "claude[0].headers: updated")
-	expectContains(t, changes, "claude[0].excluded-models: updated (1 -> 2 entries)")
-	expectContains(t, changes, "codex[0].base-url: http://x-old -> http://x-new")
-	expectContains(t, changes, "codex[0].proxy-url: http://xp-old -> http://xp-new")
-	expectContains(t, changes, "codex[0].api-key: updated")
-	expectContains(t, changes, "codex[0].headers: updated")
-	expectContains(t, changes, "codex[0].excluded-models: updated (1 -> 2 entries)")
-	expectContains(t, changes, "oauth-excluded-models[p1]: updated (1 -> 2 entries)")
-	expectContains(t, changes, "oauth-excluded-models[p2]: added (1 entries)")
-	expectContains(t, changes, "remote-management.secret-key: deleted")
-}
-
 func TestFormatProxyURL(t *testing.T) {
 	tests := []struct {
 		name string
@@ -406,54 +210,11 @@ func TestBuildConfigChangeDetails_RemoteManagementSecretUpdated(t *testing.T) {
 	expectContains(t, changes, "remote-management.secret-key: updated")
 }
 
-func TestBuildConfigChangeDetails_CountBranches(t *testing.T) {
-	oldCfg := &config.Config{}
-	newCfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{APIKey: "c"}},
-		CodexKey:  []config.CodexKey{{APIKey: "c"}},
-		XAIKey:    []config.XAIKey{{APIKey: "x"}},
-	}
-
-	changes := BuildConfigChangeDetails(oldCfg, newCfg)
-	expectContains(t, changes, "claude-api-key count: 0 -> 1")
-	expectContains(t, changes, "codex-api-key count: 0 -> 1")
-	expectContains(t, changes, "xai-api-key count: 0 -> 1")
-}
-
 func TestTrimStrings(t *testing.T) {
 	out := trimStrings([]string{" a ", "b", "  c"})
 	if len(out) != 3 || out[0] != "a" || out[1] != "b" || out[2] != "c" {
 		t.Fatalf("unexpected trimmed strings: %v", out)
 	}
-}
-
-func TestBuildConfigChangeDetails_ClaudeNativeToolSearch(t *testing.T) {
-	oldCfg := &config.Config{ClaudeKey: []config.ClaudeKey{{APIKey: "key", BaseURL: "https://gateway.example.com"}}}
-	newCfg := &config.Config{ClaudeKey: []config.ClaudeKey{{APIKey: "key", BaseURL: "https://gateway.example.com", NativeToolSearch: true}}}
-	expectContains(t, BuildConfigChangeDetails(oldCfg, newCfg), "claude[0].native-tool-search: false -> true")
-}
-
-func TestBuildConfigChangeDetails_APIKeyConnectionPool(t *testing.T) {
-	enabled := true
-	maxIdle := 4
-	oldCfg := &config.Config{
-		CodexKey: []config.CodexKey{{APIKey: "k", BaseURL: "https://ollama.com/v1"}},
-	}
-	newCfg := &config.Config{
-		CodexKey: []config.CodexKey{{
-			APIKey:  "k",
-			BaseURL: "https://ollama.com/v1",
-			ConnectionPool: &config.ProxyConnectionPoolConfig{
-				Enabled:             &enabled,
-				IdleConnTimeout:     "300s",
-				MaxIdleConnsPerHost: &maxIdle,
-			},
-		}},
-	}
-	changes := BuildConfigChangeDetails(oldCfg, newCfg)
-	expectContains(t, changes, "codex[0].connection-pool.enabled: <unset> -> true")
-	expectContains(t, changes, `codex[0].connection-pool.idle-conn-timeout: "" -> "300s"`)
-	expectContains(t, changes, "codex[0].connection-pool.max-idle-conns-per-host: <unset> -> 4")
 }
 
 func TestBuildConfigChangeDetails_KVStore(t *testing.T) {

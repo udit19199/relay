@@ -93,7 +93,7 @@ func midSystemAuth() *coreauth.Auth {
 }
 
 func midSystemConfig() *config.Config {
-	return &config.Config{ClaudeKey: []config.ClaudeKey{{APIKey: "key-123"}}}
+	return &config.Config{}
 }
 
 func assertMidSystemRejected(t *testing.T, err error, upstream *midSystemUpstream) {
@@ -288,9 +288,7 @@ func TestClaudeExecutor_ConfirmedNativeLegacyMidSystemMessageForwarded(t *testin
 // locally would also stop failover to another credential or base URL.
 func TestClaudeExecutor_LegacyMidSystemMessageForwardedToThirdPartyGateway(t *testing.T) {
 	upstream := &midSystemUpstream{}
-	ex := NewClaudeExecutor(&config.Config{ClaudeKey: []config.ClaudeKey{{
-		APIKey: "key-123", BaseURL: "https://gateway.example",
-	}}})
+	ex := NewClaudeExecutor(&config.Config{})
 	auth := &coreauth.Auth{Attributes: map[string]string{
 		"api_key": "key-123", "base_url": "https://gateway.example",
 	}}

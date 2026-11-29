@@ -12,7 +12,7 @@ type registrationInterleaveRuntime struct{ onRead func() }
 func (r *registrationInterleaveRuntime) GetClientID() string { r.onRead(); return "" }
 
 func TestModelRegistrationRejectsSupersededPrefix(t *testing.T) {
-	cfg := &config.Config{ClaudeKey: []config.ClaudeKey{{APIKey: "sk-test", Models: []config.ClaudeModel{{Name: "upstream-model", Alias: "alias"}}}}}
+	cfg := &config.Config{}
 	manager := coreauth.NewManager(nil, &coreauth.RoundRobinSelector{}, nil)
 	service := &Service{cfg: cfg, coreManager: manager}
 	reg := GlobalModelRegistry()
@@ -41,7 +41,7 @@ func TestModelRegistrationRejectsSupersededPrefix(t *testing.T) {
 			t.Fatal("new prefix was not registered at the interleave point")
 		}
 	}}
-	auth := &coreauth.Auth{ID: id, Provider: "claude", Prefix: "prefix-old", Status: coreauth.StatusActive, Runtime: runtime, Attributes: map[string]string{"auth_kind": "apikey", "api_key": "sk-test", "config_index": "0"}}
+	auth := &coreauth.Auth{ID: id, Provider: "claude", Prefix: "prefix-old", Status: coreauth.StatusActive, Runtime: runtime, Attributes: map[string]string{"auth_kind": "apikey", "api_key": "sk-test", "model_aliases": `[{"name":"claude-sonnet-4-6","alias":"alias"}]`}}
 	registered, err := manager.Register(t.Context(), auth)
 	if err != nil {
 		t.Fatal(err)
@@ -59,7 +59,7 @@ func TestModelRegistrationRejectsSupersededPrefix(t *testing.T) {
 // request result mutating Generation without changing model-registration
 // inputs does not invalidate an in-flight registration for the same inputs.
 func TestModelRegistrationIgnoresExecutionOnlyGenerationChange(t *testing.T) {
-	cfg := &config.Config{ClaudeKey: []config.ClaudeKey{{APIKey: "sk-test", Models: []config.ClaudeModel{{Name: "upstream-model", Alias: "alias"}}}}}
+	cfg := &config.Config{}
 	manager := coreauth.NewManager(nil, &coreauth.RoundRobinSelector{}, nil)
 	service := &Service{cfg: cfg, coreManager: manager}
 	reg := GlobalModelRegistry()
@@ -74,7 +74,7 @@ func TestModelRegistrationIgnoresExecutionOnlyGenerationChange(t *testing.T) {
 		interleaved = true
 		manager.MarkResult(t.Context(), coreauth.Result{AuthID: id, Provider: "claude", Model: "alias", Success: true})
 	}}
-	auth := &coreauth.Auth{ID: id, Provider: "claude", Prefix: "prefix-current", Status: coreauth.StatusActive, Runtime: runtime, Attributes: map[string]string{"auth_kind": "apikey", "api_key": "sk-test", "config_index": "0"}}
+	auth := &coreauth.Auth{ID: id, Provider: "claude", Prefix: "prefix-current", Status: coreauth.StatusActive, Runtime: runtime, Attributes: map[string]string{"auth_kind": "apikey", "api_key": "sk-test", "model_aliases": `[{"name":"claude-sonnet-4-6","alias":"alias"}]`}}
 	registered, err := manager.Register(t.Context(), auth)
 	if err != nil {
 		t.Fatal(err)
@@ -92,7 +92,7 @@ func TestModelRegistrationIgnoresExecutionOnlyGenerationChange(t *testing.T) {
 // of the same publication invariant: a registration computed before its auth
 // was removed must not republish the client when it finishes afterwards.
 func TestModelRegistrationDoesNotResurrectRemovedAuth(t *testing.T) {
-	cfg := &config.Config{ClaudeKey: []config.ClaudeKey{{APIKey: "sk-test", Models: []config.ClaudeModel{{Name: "upstream-model", Alias: "alias"}}}}}
+	cfg := &config.Config{}
 	manager := coreauth.NewManager(nil, &coreauth.RoundRobinSelector{}, nil)
 	service := &Service{cfg: cfg, coreManager: manager}
 	reg := GlobalModelRegistry()
@@ -110,7 +110,7 @@ func TestModelRegistrationDoesNotResurrectRemovedAuth(t *testing.T) {
 			t.Fatal("removed auth still has registered models at the interleave point")
 		}
 	}}
-	auth := &coreauth.Auth{ID: id, Provider: "claude", Prefix: "prefix-old", Status: coreauth.StatusActive, Runtime: runtime, Attributes: map[string]string{"auth_kind": "apikey", "api_key": "sk-test", "config_index": "0"}}
+	auth := &coreauth.Auth{ID: id, Provider: "claude", Prefix: "prefix-old", Status: coreauth.StatusActive, Runtime: runtime, Attributes: map[string]string{"auth_kind": "apikey", "api_key": "sk-test", "model_aliases": `[{"name":"claude-sonnet-4-6","alias":"alias"}]`}}
 	registered, err := manager.Register(t.Context(), auth)
 	if err != nil {
 		t.Fatal(err)
@@ -129,7 +129,7 @@ func TestModelRegistrationDoesNotResurrectRemovedAuth(t *testing.T) {
 // registration computed from the pre-removal identity must not overwrite the
 // models of the re-registered identity.
 func TestModelRegistrationRejectsPreReregisterSnapshot(t *testing.T) {
-	cfg := &config.Config{ClaudeKey: []config.ClaudeKey{{APIKey: "sk-test", Models: []config.ClaudeModel{{Name: "upstream-model", Alias: "alias"}}}}}
+	cfg := &config.Config{}
 	manager := coreauth.NewManager(nil, &coreauth.RoundRobinSelector{}, nil)
 	service := &Service{cfg: cfg, coreManager: manager}
 	reg := GlobalModelRegistry()
@@ -143,7 +143,7 @@ func TestModelRegistrationRejectsPreReregisterSnapshot(t *testing.T) {
 		}
 		interleaved = true
 		service.applyCoreAuthRemoval(t.Context(), id)
-		fresh := &coreauth.Auth{ID: id, Provider: "claude", Prefix: "prefix-fresh", Status: coreauth.StatusActive, Attributes: map[string]string{"auth_kind": "apikey", "api_key": "sk-test", "config_index": "0"}}
+		fresh := &coreauth.Auth{ID: id, Provider: "claude", Prefix: "prefix-fresh", Status: coreauth.StatusActive, Attributes: map[string]string{"auth_kind": "apikey", "api_key": "sk-test", "model_aliases": `[{"name":"claude-sonnet-4-6","alias":"alias"}]`}}
 		registeredFresh, err := manager.Register(t.Context(), fresh)
 		if err != nil {
 			t.Fatal(err)
@@ -153,7 +153,7 @@ func TestModelRegistrationRejectsPreReregisterSnapshot(t *testing.T) {
 			t.Fatal("fresh prefix was not registered at the interleave point")
 		}
 	}}
-	auth := &coreauth.Auth{ID: id, Provider: "claude", Prefix: "prefix-old", Status: coreauth.StatusActive, Runtime: runtime, Attributes: map[string]string{"auth_kind": "apikey", "api_key": "sk-test", "config_index": "0"}}
+	auth := &coreauth.Auth{ID: id, Provider: "claude", Prefix: "prefix-old", Status: coreauth.StatusActive, Runtime: runtime, Attributes: map[string]string{"auth_kind": "apikey", "api_key": "sk-test", "model_aliases": `[{"name":"claude-sonnet-4-6","alias":"alias"}]`}}
 	registered, err := manager.Register(t.Context(), auth)
 	if err != nil {
 		t.Fatal(err)

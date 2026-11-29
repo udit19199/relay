@@ -102,9 +102,6 @@ func (m *Manager) configuredOAuthAliasRoutes(auth *Auth) []oauthResolvedAliasRou
 		return nil
 	}
 	channel := modelAliasChannel(auth)
-	if channel == "" {
-		return nil
-	}
 	seenAliases := make(map[string]struct{})
 	var routes []oauthResolvedAliasRoute
 	addAlias := func(alias string) {
@@ -131,10 +128,12 @@ func (m *Manager) configuredOAuthAliasRoutes(auth *Auth) []oauthResolvedAliasRou
 	for _, entry := range OAuthModelAliasesFromAttributes(authAttributes(auth)) {
 		addAlias(entry.Alias)
 	}
-	raw := m.oauthModelAlias.Load()
-	if table, _ := raw.(*oauthModelAliasTable); table != nil && table.reverse != nil {
-		for _, entry := range table.reverse[channel] {
-			addAlias(entry.configAlias)
+	if channel != "" {
+		raw := m.oauthModelAlias.Load()
+		if table, _ := raw.(*oauthModelAliasTable); table != nil && table.reverse != nil {
+			for _, entry := range table.reverse[channel] {
+				addAlias(entry.configAlias)
+			}
 		}
 	}
 	return routes
@@ -309,12 +308,12 @@ func (m *Manager) resolveOAuthUpstreamModel(auth *Auth, requestedModel string) s
 }
 
 func (m *Manager) resolveOAuthModelAliasWithResult(auth *Auth, requestedModel string) OAuthModelAliasResult {
+	if result := resolveUpstreamModelFromAliases(OAuthModelAliasesFromAttributes(authAttributes(auth)), requestedModel); result.UpstreamModel != "" {
+		return result
+	}
 	channel := modelAliasChannel(auth)
 	if channel == "" {
 		return OAuthModelAliasResult{}
-	}
-	if result := resolveUpstreamModelFromAliases(OAuthModelAliasesFromAttributes(authAttributes(auth)), requestedModel); result.UpstreamModel != "" {
-		return result
 	}
 	return resolveUpstreamModelFromAliasTable(m, auth, requestedModel, channel)
 }

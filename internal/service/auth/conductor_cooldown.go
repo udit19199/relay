@@ -87,7 +87,6 @@ func (m *Manager) setConfigSnapshotLocked(cfg *internalconfig.Config) bool {
 		}
 		m.mu.Unlock()
 	}
-	m.rebuildAPIKeyModelAliasFromRuntimeConfig()
 	return clearedCooldowns
 }
 

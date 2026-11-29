@@ -293,7 +293,7 @@ func TestApplyOAuthModelAlias_PerAuthOverridesGlobalAlias(t *testing.T) {
 	}
 }
 
-func TestApplyOAuthModelAlias_PerAuthAliasSkipsAPIKey(t *testing.T) {
+func TestApplyOAuthModelAlias_PerAuthAliasAppliesToAPIKey(t *testing.T) {
 	t.Parallel()
 
 	mgr := NewManager(nil, nil, nil)
@@ -309,8 +309,8 @@ func TestApplyOAuthModelAlias_PerAuthAliasSkipsAPIKey(t *testing.T) {
 	}
 
 	resolvedModel := mgr.applyOAuthModelAlias(auth, "gpt-5.5")
-	if resolvedModel != "gpt-5.5" {
-		t.Errorf("applyOAuthModelAlias() model = %q, want %q", resolvedModel, "gpt-5.5")
+	if resolvedModel != "gpt-5.3-codex-spark" {
+		t.Errorf("applyOAuthModelAlias() model = %q, want %q", resolvedModel, "gpt-5.3-codex-spark")
 	}
 }
 

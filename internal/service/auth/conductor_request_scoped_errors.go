@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
-	"strconv"
 	"strings"
 
 	internalconfig "github.com/udit19199/relay/internal/config"
@@ -100,31 +99,6 @@ func extractRequestScopedErrorRules(auth *Auth, cfg *internalconfig.Config) []in
 			}
 		}
 		return nil
-	}
-
-	provider := strings.ToLower(strings.TrimSpace(auth.Provider))
-	index := -1
-	if auth.Attributes != nil {
-		if idxStr, ok := auth.Attributes[AttributeConfigIndex]; ok {
-			if parsed, errIndex := strconv.Atoi(strings.TrimSpace(idxStr)); errIndex == nil && parsed >= 0 {
-				index = parsed
-			}
-		}
-	}
-
-	switch provider {
-	case "claude":
-		if index >= 0 && index < len(cfg.ClaudeKey) {
-			return cfg.ClaudeKey[index].RequestScopedErrors
-		}
-	case "codex":
-		if index >= 0 && index < len(cfg.CodexKey) {
-			return cfg.CodexKey[index].RequestScopedErrors
-		}
-	case "xai":
-		if index >= 0 && index < len(cfg.XAIKey) {
-			return cfg.XAIKey[index].RequestScopedErrors
-		}
 	}
 
 	return nil

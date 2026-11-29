@@ -62,10 +62,6 @@ func (w *Watcher) reloadClients(rescanAuth bool, affectedOAuthProviders []string
 		w.clientsMutex.Unlock()
 	}
 
-	claudeAPIKeyCount, codexAPIKeyCount, xaiAPIKeyCount := BuildAPIKeyClients(cfg)
-	totalAPIKeyClients := claudeAPIKeyCount + codexAPIKeyCount + xaiAPIKeyCount
-	log.Debugf("loaded %d API key clients", totalAPIKeyClients)
-
 	var authFileCount int
 	if rescanAuth {
 		authFileCount = w.loadFileClients(cfg)
@@ -205,7 +201,7 @@ func (w *Watcher) reloadClients(rescanAuth bool, affectedOAuthProviders []string
 		w.authRescanMu.Unlock()
 	}
 
-	totalNewClients := authFileCount + claudeAPIKeyCount + codexAPIKeyCount + xaiAPIKeyCount
+	totalNewClients := authFileCount
 
 	if w.reloadCallback != nil {
 		log.Debugf("triggering server update callback before auth refresh")
@@ -214,13 +210,7 @@ func (w *Watcher) reloadClients(rescanAuth bool, affectedOAuthProviders []string
 
 	w.refreshAuthState(forceAuthRefresh)
 
-	log.Infof("full client load complete - %d clients (%d auth files + %d Claude API keys + %d Codex keys + %d xAI keys)",
-		totalNewClients,
-		authFileCount,
-		claudeAPIKeyCount,
-		codexAPIKeyCount,
-		xaiAPIKeyCount,
-	)
+	log.Infof("full client load complete - %d auth file clients", totalNewClients)
 }
 
 func (w *Watcher) addOrUpdateClient(path string) {
@@ -550,23 +540,6 @@ func (w *Watcher) loadFileClients(cfg *config.Config) int {
 	}
 	log.Debugf("auth directory scan complete - found %d .json files, %d readable", authFileCount, successfulAuthCount)
 	return authFileCount
-}
-
-func BuildAPIKeyClients(cfg *config.Config) (int, int, int) {
-	claudeAPIKeyCount := 0
-	codexAPIKeyCount := 0
-	xaiAPIKeyCount := 0
-
-	if len(cfg.ClaudeKey) > 0 {
-		claudeAPIKeyCount += len(cfg.ClaudeKey)
-	}
-	if len(cfg.CodexKey) > 0 {
-		codexAPIKeyCount += len(cfg.CodexKey)
-	}
-	if len(cfg.XAIKey) > 0 {
-		xaiAPIKeyCount += len(cfg.XAIKey)
-	}
-	return claudeAPIKeyCount, codexAPIKeyCount, xaiAPIKeyCount
 }
 
 func (w *Watcher) persistConfigAsync() {

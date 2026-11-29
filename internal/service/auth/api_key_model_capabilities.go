@@ -4,8 +4,6 @@ import (
 	"maps"
 	"strings"
 
-	internalconfig "github.com/udit19199/relay/internal/config"
-	"github.com/udit19199/relay/internal/modelconfig"
 	"github.com/udit19199/relay/internal/registry"
 	coreexecutor "github.com/udit19199/relay/internal/service/executor"
 	"github.com/udit19199/relay/internal/thinking"
@@ -23,11 +21,7 @@ type apiKeyModelCapabilityRoute struct {
 
 type apiKeyModelCapabilityTable map[string]map[string][]apiKeyModelCapabilityRoute
 
-type apiKeyModelRoutingSnapshot struct {
-	config       *internalconfig.Config
-	aliases      apiKeyModelAliasTable
-	capabilities apiKeyModelCapabilityTable
-}
+type apiKeyModelRoutingSnapshot struct{}
 
 func isConfiguredModelRoutingAuth(auth *Auth) bool {
 	if auth != nil && auth.AuthKind() == AuthKindAPIKey {
@@ -41,11 +35,11 @@ func isConfiguredModelRoutingAuth(auth *Auth) bool {
 
 func (m *Manager) loadAPIKeyModelRouting() *apiKeyModelRoutingSnapshot {
 	if m == nil {
-		return &apiKeyModelRoutingSnapshot{config: &internalconfig.Config{}}
+		return &apiKeyModelRoutingSnapshot{}
 	}
 	snapshot, _ := m.apiKeyModelRouting.Load().(*apiKeyModelRoutingSnapshot)
 	if snapshot == nil {
-		return &apiKeyModelRoutingSnapshot{config: &internalconfig.Config{}}
+		return &apiKeyModelRoutingSnapshot{}
 	}
 	return snapshot
 }
@@ -68,45 +62,6 @@ func ResolvedModelInfo(req coreexecutor.Request) (*registry.ModelInfo, bool) {
 	return ResolvedAPIKeyModelInfo(req)
 }
 
-// CodexAPIKeyModelIsCompat reports whether the selected codex-api-key model has
-// is-compat enabled. When true, Codex MultiAgentV2 agent_message items are converted
-// into portable Responses message/user input for third-party Responses-compatible endpoints.
-func CodexAPIKeyModelIsCompat(cfg *internalconfig.Config, auth *Auth, model string) bool {
-	if cfg == nil || !authProviderIs(auth, "codex") {
-		return false
-	}
-	entry := resolveCodexAPIKeyConfig(cfg, auth)
-	if entry == nil || len(entry.Models) == 0 {
-		return false
-	}
-	requested := strings.TrimSpace(model)
-	if requested == "" {
-		return false
-	}
-	baseModel := strings.TrimSpace(thinking.ParseSuffix(requested).ModelName)
-	if baseModel == "" {
-		baseModel = requested
-	}
-	for i := range entry.Models {
-		name := strings.TrimSpace(entry.Models[i].Name)
-		alias := strings.TrimSpace(entry.Models[i].Alias)
-		if name == "" {
-			name = alias
-		}
-		if alias == "" {
-			alias = name
-		}
-		if name == "" {
-			continue
-		}
-		if strings.EqualFold(name, requested) || strings.EqualFold(name, baseModel) ||
-			strings.EqualFold(alias, requested) || strings.EqualFold(alias, baseModel) {
-			return entry.Models[i].IsCompat
-		}
-	}
-	return false
-}
-
 func (m *Manager) attachResolvedAPIKeyModelInfo(req coreexecutor.Request, auth *Auth, routeModel, upstreamModel string) coreexecutor.Request {
 	return attachResolvedAPIKeyModelInfo(m.loadAPIKeyModelRouting(), req, auth, routeModel, upstreamModel)
 }
@@ -122,15 +77,10 @@ func attachResolvedExecutionModelInfo(routing *apiKeyModelRoutingSnapshot, req c
 }
 
 func attachResolvedAPIKeyModelInfo(routing *apiKeyModelRoutingSnapshot, req coreexecutor.Request, auth *Auth, routeModel, upstreamModel string) coreexecutor.Request {
-	modelInfo, ok := lookupAPIKeyModelCapability(routing, auth, routeModel, upstreamModel)
-	if !ok {
-		modelInfo, ok = lookupUnlistedCodexAPIKeyModelCapability(routing, auth, upstreamModel)
-	}
-	metadataKey := resolvedAPIKeyModelInfoMetadataKey
-	if !ok {
-		modelInfo, ok = lookupCodexOAuthModelCapability(auth, upstreamModel)
-		metadataKey = resolvedCodexOAuthModelInfoMetadataKey
-	}
+	_ = routing
+	_ = routeModel
+	modelInfo, ok := lookupCodexOAuthModelCapability(auth, upstreamModel)
+	metadataKey := resolvedCodexOAuthModelInfoMetadataKey
 	if !ok {
 		_, hadAPIKey := req.Metadata[resolvedAPIKeyModelInfoMetadataKey]
 		_, hadOAuth := req.Metadata[resolvedCodexOAuthModelInfoMetadataKey]
@@ -147,33 +97,6 @@ func attachResolvedAPIKeyModelInfo(routing *apiKeyModelRoutingSnapshot, req core
 	}
 	req.Metadata = metadata
 	return req
-}
-
-func lookupUnlistedCodexAPIKeyModelCapability(routing *apiKeyModelRoutingSnapshot, auth *Auth, upstreamModel string) (*registry.ModelInfo, bool) {
-	if routing == nil || !authProviderIs(auth, "codex") || auth.AuthKind() != AuthKindAPIKey || strings.TrimSpace(upstreamModel) == "" {
-		return nil, false
-	}
-	entry := resolveCodexAPIKeyConfig(routing.config, auth)
-	if entry == nil || auth.Attributes == nil {
-		return nil, false
-	}
-	key := strings.TrimSpace(auth.Attributes[AttributeAPIKey])
-	baseURL := strings.TrimSpace(auth.Attributes["base_url"])
-	if (key == "" && baseURL == "") || !strings.EqualFold(key, strings.TrimSpace(entry.APIKey)) ||
-		(strings.TrimSpace(entry.BaseURL) != "" && !strings.EqualFold(baseURL, strings.TrimSpace(entry.BaseURL))) {
-		return nil, false
-	}
-	for _, configured := range entry.Models {
-		if strings.EqualFold(strings.TrimSpace(configured.Name), strings.TrimSpace(upstreamModel)) || configuredUpstreamFallbackMatches(configured.Name, upstreamModel) {
-			info := modelconfig.ResolveModelInfo(upstreamModel, "codex", configured.Thinking)
-			info.SupportConfigurationUpdate = configured.SupportConfigurationUpdate
-			info.IsCompat = configured.IsCompat
-			return info, true
-		}
-	}
-	info := modelconfig.ResolveModelInfo(upstreamModel, "codex", nil)
-	info.SupportConfigurationUpdate = false
-	return info, true
 }
 
 func lookupCodexOAuthModelCapability(auth *Auth, upstreamModel string) (*registry.ModelInfo, bool) {
@@ -198,129 +121,4 @@ func lookupCodexOAuthModelCapability(auth *Auth, upstreamModel string) (*registr
 		}
 	}
 	return nil, false
-}
-
-func lookupAPIKeyModelCapability(routing *apiKeyModelRoutingSnapshot, auth *Auth, routeModel, upstreamModel string) (*registry.ModelInfo, bool) {
-	if !isConfiguredModelRoutingAuth(auth) || routing == nil {
-		return nil, false
-	}
-	byRoute := routing.capabilities[strings.TrimSpace(auth.ID)]
-	if len(byRoute) == 0 {
-		return nil, false
-	}
-	requestedModel := rewriteModelForAuth(strings.TrimSpace(routeModel), auth)
-	_, candidates := modelAliasLookupCandidates(requestedModel)
-	routes := make([]apiKeyModelCapabilityRoute, 0)
-	for _, candidate := range candidates {
-		routes = append(routes, byRoute[strings.ToLower(strings.TrimSpace(candidate))]...)
-	}
-	selected := strings.TrimSpace(upstreamModel)
-	for _, route := range routes {
-		if strings.EqualFold(strings.TrimSpace(route.upstreamModel), selected) {
-			return route.modelInfo, route.modelInfo != nil
-		}
-	}
-	for _, route := range routes {
-		if configuredUpstreamFallbackMatches(route.upstreamModel, selected) {
-			return route.modelInfo, route.modelInfo != nil
-		}
-	}
-	return nil, false
-}
-
-func configuredUpstreamFallbackMatches(configured, selected string) bool {
-	configuredResult := thinking.ParseSuffix(strings.TrimSpace(configured))
-	if configuredResult.HasSuffix {
-		return false
-	}
-	selectedResult := thinking.ParseSuffix(strings.TrimSpace(selected))
-	return strings.EqualFold(strings.TrimSpace(configuredResult.ModelName), strings.TrimSpace(selectedResult.ModelName))
-}
-
-func compileAPIKeyModelCapabilitiesForAuth(cfg *internalconfig.Config, auth *Auth) map[string][]apiKeyModelCapabilityRoute {
-	if cfg == nil || !isConfiguredModelRoutingAuth(auth) {
-		return nil
-	}
-	out := make(map[string][]apiKeyModelCapabilityRoute)
-	switch strings.ToLower(strings.TrimSpace(auth.Provider)) {
-	case "claude":
-		if entry := resolveClaudeAPIKeyConfig(cfg, auth); entry != nil {
-			compileConfiguredModelCapabilities(out, entry.Models, "claude")
-		}
-	case "codex":
-		if entry := resolveCodexAPIKeyConfig(cfg, auth); entry != nil {
-			for i := range entry.Models {
-				configured := entry.Models[i]
-				info := addConfiguredModelCapability(out, configured.Name, configured.Alias, "codex", configured.Thinking, configured.IsCompat)
-				if info != nil {
-					info.SupportConfigurationUpdate = configured.SupportConfigurationUpdate
-				}
-			}
-		}
-	case "xai":
-		if entry := resolveXAIAPIKeyConfig(cfg, auth); entry != nil {
-			compileConfiguredModelCapabilities(out, entry.Models, "xai")
-		}
-	default:
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
-}
-
-func compileConfiguredModelCapabilities[T interface {
-	GetName() string
-	GetAlias() string
-	GetThinking() *registry.ThinkingSupport
-}](out map[string][]apiKeyModelCapabilityRoute, models []T, modelType string) {
-	for i := range models {
-		isCompat := false
-		if compatModel, okCompat := any(models[i]).(interface{ GetIsCompat() bool }); okCompat {
-			isCompat = compatModel.GetIsCompat()
-		}
-		addConfiguredModelCapability(out, models[i].GetName(), models[i].GetAlias(), modelType, models[i].GetThinking(), isCompat)
-	}
-}
-
-func addConfiguredModelCapability(out map[string][]apiKeyModelCapabilityRoute, name, alias, modelType string, support *registry.ThinkingSupport, isCompat bool) *registry.ModelInfo {
-	name = strings.TrimSpace(name)
-	alias = strings.TrimSpace(alias)
-	if name == "" {
-		name = alias
-	}
-	if alias == "" {
-		alias = name
-	}
-	if name == "" {
-		return nil
-	}
-	modelInfo := modelconfig.ResolveModelInfo(name, modelType, support)
-	modelInfo.IsCompat = isCompat
-	route := apiKeyModelCapabilityRoute{upstreamModel: name, modelInfo: modelInfo}
-	seenKeys := make(map[string]struct{})
-	for _, routeModel := range []string{alias, name} {
-		_, candidates := modelAliasLookupCandidates(routeModel)
-		for _, candidate := range candidates {
-			key := strings.ToLower(strings.TrimSpace(candidate))
-			if key == "" {
-				continue
-			}
-			if _, exists := seenKeys[key]; exists {
-				continue
-			}
-			seenKeys[key] = struct{}{}
-			duplicate := false
-			for _, existing := range out[key] {
-				if strings.EqualFold(existing.upstreamModel, route.upstreamModel) {
-					duplicate = true
-					break
-				}
-			}
-			if !duplicate {
-				out[key] = append(out[key], route)
-			}
-		}
-	}
-	return modelInfo
 }

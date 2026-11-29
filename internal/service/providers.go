@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/udit19199/relay/internal/config"
-	"github.com/udit19199/relay/internal/watcher"
 )
 
 // NewFileTokenClientProvider returns the default token-backed client loader.
@@ -29,7 +28,6 @@ func NewAPIKeyClientProvider() APIKeyClientProvider {
 type apiKeyClientProvider struct{}
 
 func (p *apiKeyClientProvider) Load(ctx context.Context, cfg *config.Config) (*APIKeyClientResult, error) {
-	claudeCount, codexCount, xaiCount := watcher.BuildAPIKeyClients(cfg)
 	if ctx != nil {
 		select {
 		case <-ctx.Done():
@@ -37,9 +35,5 @@ func (p *apiKeyClientProvider) Load(ctx context.Context, cfg *config.Config) (*A
 		default:
 		}
 	}
-	return &APIKeyClientResult{
-		ClaudeKeyCount: claudeCount,
-		CodexKeyCount:  codexCount,
-		XAIKeyCount:    xaiCount,
-	}, nil
+	return &APIKeyClientResult{}, nil
 }

@@ -870,3 +870,41 @@ func TestFileSynthesizerRecordsIncompleteFiles(t *testing.T) {
 		}
 	})
 }
+
+func TestFileSynthesizerAPIKeyProviders(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"claude.json": `{"type":"claude","api_key":" ck ","base_url":" https://claude.example ","priority":7,"label":"main-claude","rebuild_mid_system_message":true,"native_tool_search":true,"headers":{"X-Test":"yes"},"excluded_models":["claude-opus"],"model_aliases":[{"name":"claude-sonnet-4-5","alias":"sonnet"}]}`,
+		"codex.json":  `{"type":"codex","api_key":"codex-key","base_url":"https://codex.example","websockets":true,"alpha_search":true,"disable_codex_cloaking":true}`,
+		"xai.json":    `{"type":"xai","api_key":"xai-key","websockets":true,"email":"x@example.com"}`,
+	}
+	for name, data := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	syn := NewFileSynthesizer()
+	auths, err := syn.Synthesize(&SynthesisContext{AuthDir: dir, Now: time.Now(), IDGenerator: NewStableIDGenerator()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	byProvider := make(map[string]*coreauth.Auth)
+	for _, a := range auths {
+		byProvider[a.Provider] = a
+	}
+	claude := byProvider["claude"]
+	if claude == nil || claude.AuthKind() != coreauth.AuthKindAPIKey || claude.Attributes[coreauth.AttributeAPIKey] != "ck" || claude.Attributes["base_url"] != "https://claude.example" || claude.Label != "main-claude" || claude.Attributes["rebuild_mid_system_message"] != "true" || claude.Attributes["native_tool_search"] != "true" {
+		t.Fatalf("bad claude auth: %#v", claude)
+	}
+	if claude.Attributes["header:X-Test"] != "yes" || len(coreauth.OAuthModelAliasesFromAttributes(claude.Attributes)) != 1 {
+		t.Fatalf("missing claude metadata: %#v", claude)
+	}
+	codex := byProvider["codex"]
+	if codex == nil || codex.Label != "codex-apikey" || codex.Attributes["websockets"] != "true" || codex.Attributes[coreauth.AttributeCodexAlphaSearch] != "true" || codex.Attributes[coreauth.AttributeCodexDisableCloaking] != "true" {
+		t.Fatalf("bad codex auth: %#v", codex)
+	}
+	xai := byProvider["xai"]
+	if xai == nil || xai.Label != "x@example.com" || xai.Attributes["websockets"] != "true" {
+		t.Fatalf("bad xai auth: %#v", xai)
+	}
+}

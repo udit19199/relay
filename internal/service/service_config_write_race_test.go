@@ -18,7 +18,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-func TestPutClaudeKeysConcurrentWithAuthFieldsPatch_Issue6559(t *testing.T) {
+func TestConfigWritesConcurrentWithAuthFieldsPatch_Issue6559(t *testing.T) {
 	authDir := t.TempDir()
 	fileName := "codex-race-6559.json"
 	filePath := filepath.Join(authDir, fileName)
@@ -52,15 +52,6 @@ func TestPutClaudeKeysConcurrentWithAuthFieldsPatch_Issue6559(t *testing.T) {
 		AuthDir: authDir,
 		RemoteManagement: config.RemoteManagement{
 			SecretKey: string(hashedSecret),
-		},
-		ClaudeKey: []config.ClaudeKey{
-			{
-				APIKey:  "sk-initial",
-				BaseURL: "https://claude.example.com/v1",
-				Models: []config.ClaudeModel{
-					{Name: "model-initial", Alias: "alias-initial"},
-				},
-			},
 		},
 	}
 
@@ -123,7 +114,6 @@ func TestPutClaudeKeysConcurrentWithAuthFieldsPatch_Issue6559(t *testing.T) {
 	if _, errRegister := service.coreManager.Register(ctx, auth); errRegister != nil {
 		t.Fatalf("register auth: %v", errRegister)
 	}
-	service.registerConfigAPIKeyAuths(ctx, service.cfg)
 
 	const iterations = 10
 	start := make(chan struct{})
@@ -134,15 +124,15 @@ func TestPutClaudeKeysConcurrentWithAuthFieldsPatch_Issue6559(t *testing.T) {
 		defer wg.Done()
 		<-start
 		for i := 0; i < iterations; i++ {
-			putBody := fmt.Sprintf(`[{"api-key":"sk-%d","base-url":"https://claude.example.com/v1","models":[{"name":"model-%d","alias":"alias-%d"}]}]`, i, i, i)
+			putBody := fmt.Sprintf(`%d`, i%5)
 			rec := httptest.NewRecorder()
-			req := httptest.NewRequest(http.MethodPut, "/v0/management/claude-api-key", strings.NewReader(putBody))
+			req := httptest.NewRequest(http.MethodPut, "/v8/management/config/routing/retry/request-retry", strings.NewReader(putBody))
 			req.RemoteAddr = "127.0.0.1:1234"
 			req.Header.Set("Authorization", "Bearer "+secretKey)
 			req.Header.Set("Content-Type", "application/json")
 			handler.ServeHTTP(rec, req)
 			if rec.Code != http.StatusOK {
-				t.Errorf("PUT claude-api-key failed: status=%d body=%s", rec.Code, rec.Body.String())
+				t.Errorf("PUT request-retry failed: status=%d body=%s", rec.Code, rec.Body.String())
 				return
 			}
 		}
@@ -172,27 +162,15 @@ func TestPutClaudeKeysConcurrentWithAuthFieldsPatch_Issue6559(t *testing.T) {
 	// Ensure the final persisted configuration is reloaded through the watcher pipeline
 	// and verify both the patched auth prefix and final claude key model are registered.
 	service.reloadConfigFromWatcher()
-	service.registerConfigAPIKeyAuths(ctx, service.currentConfig())
 
 	finalPrefixModel := fmt.Sprintf("pfx-%d/gpt-6-astra", iterations-1)
 	if !reg.ClientSupportsModel(authID, finalPrefixModel) {
 		t.Fatalf("expected auth %s to support final prefixed model %q", authID, finalPrefixModel)
 	}
 
-	finalCompatAlias := fmt.Sprintf("alias-%d", iterations-1)
-	foundCompatModel := false
-	for _, a := range service.coreManager.List() {
-		if a != nil && reg.ClientSupportsModel(a.ID, finalCompatAlias) {
-			foundCompatModel = true
-			break
-		}
-	}
-	if !foundCompatModel {
-		t.Fatalf("expected registered claude api-key auth to support final model %q", finalCompatAlias)
-	}
 }
 
-func TestPutClaudeKeysConcurrentWithConfigReloadAndAuthUpdate_Issue6559(t *testing.T) {
+func TestConfigWritesConcurrentWithConfigReloadAndAuthUpdate_Issue6559(t *testing.T) {
 	authDir := t.TempDir()
 	fileName := "codex-reload-race-6559.json"
 	filePath := filepath.Join(authDir, fileName)
@@ -203,8 +181,14 @@ func TestPutClaudeKeysConcurrentWithConfigReloadAndAuthUpdate_Issue6559(t *testi
 		t.Fatalf("write auth file: %v", errWrite)
 	}
 
+	secretKey := "test-secret"
+	hashedSecret, errHash := bcrypt.GenerateFromPassword([]byte(secretKey), bcrypt.MinCost)
+	if errHash != nil {
+		t.Fatalf("bcrypt hash failed: %v", errHash)
+	}
+
 	configPath := filepath.Join(authDir, "config.yaml")
-	if errWrite := os.WriteFile(configPath, []byte("port: 8317\n"), 0o600); errWrite != nil {
+	if errWrite := os.WriteFile(configPath, []byte(fmt.Sprintf("port: 8317\nremote-management:\n  secret-key: %q\n", string(hashedSecret))), 0o600); errWrite != nil {
 		t.Fatalf("write config file: %v", errWrite)
 	}
 
@@ -215,26 +199,11 @@ func TestPutClaudeKeysConcurrentWithConfigReloadAndAuthUpdate_Issue6559(t *testi
 		reg.UnregisterClient(authID)
 	})
 
-	secretKey := "test-secret"
-	hashedSecret, errHash := bcrypt.GenerateFromPassword([]byte(secretKey), bcrypt.MinCost)
-	if errHash != nil {
-		t.Fatalf("bcrypt hash failed: %v", errHash)
-	}
-
 	buildCfg := func(iter int) *config.Config {
 		return &config.Config{
 			AuthDir: authDir,
 			RemoteManagement: config.RemoteManagement{
 				SecretKey: string(hashedSecret),
-			},
-			ClaudeKey: []config.ClaudeKey{
-				{
-					APIKey:  fmt.Sprintf("sk-reload-%d", iter),
-					BaseURL: "https://claude.example.com/v1",
-					Models: []config.ClaudeModel{
-						{Name: fmt.Sprintf("model-reload-%d", iter), Alias: fmt.Sprintf("alias-reload-%d", iter)},
-					},
-				},
 			},
 		}
 	}
@@ -291,15 +260,15 @@ func TestPutClaudeKeysConcurrentWithConfigReloadAndAuthUpdate_Issue6559(t *testi
 		defer wg.Done()
 		<-start
 		for i := 0; i < iterations; i++ {
-			putBody := fmt.Sprintf(`[{"api-key":"sk-%d","base-url":"https://claude.example.com/v1","models":[{"name":"model-%d","alias":"alias-%d"}]}]`, i, i, i)
+			putBody := fmt.Sprintf(`%d`, i%5)
 			rec := httptest.NewRecorder()
-			req := httptest.NewRequest(http.MethodPut, "/v0/management/claude-api-key", strings.NewReader(putBody))
+			req := httptest.NewRequest(http.MethodPut, "/v8/management/config/routing/retry/request-retry", strings.NewReader(putBody))
 			req.RemoteAddr = "127.0.0.1:1234"
 			req.Header.Set("Authorization", "Bearer "+secretKey)
 			req.Header.Set("Content-Type", "application/json")
 			handler.ServeHTTP(rec, req)
 			if rec.Code != http.StatusOK {
-				t.Errorf("PUT claude-api-key failed: status=%d body=%s", rec.Code, rec.Body.String())
+				t.Errorf("PUT request-retry failed: status=%d body=%s", rec.Code, rec.Body.String())
 				return
 			}
 		}
@@ -334,15 +303,4 @@ func TestPutClaudeKeysConcurrentWithConfigReloadAndAuthUpdate_Issue6559(t *testi
 	close(start)
 	wg.Wait()
 
-	finalReloadAlias := fmt.Sprintf("alias-reload-%d", iterations)
-	foundReloadModel := false
-	for _, a := range service.coreManager.List() {
-		if a != nil && reg.ClientSupportsModel(a.ID, finalReloadAlias) {
-			foundReloadModel = true
-			break
-		}
-	}
-	if !foundReloadModel {
-		t.Fatalf("expected registered claude api-key auth to support final reloaded model %q", finalReloadAlias)
-	}
 }

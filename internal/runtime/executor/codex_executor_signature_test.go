@@ -158,21 +158,7 @@ func TestCodexExecutorPreservesReasoningTextForCompatModelInResponsesRequest(t *
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{
-		CodexKey: []config.CodexKey{
-			{
-				APIKey:  "test-api-key",
-				BaseURL: server.URL,
-				Models: []config.CodexModel{
-					{
-						Name:     "DeepSeek-V4.1-Flash",
-						Alias:    "deepseek-v4.1-flash",
-						IsCompat: true,
-					},
-				},
-			},
-		},
-	}
+	cfg := &config.Config{}
 	executor := NewCodexExecutor(cfg)
 	auth := &coreauth.Auth{
 		Provider: "codex",
@@ -189,8 +175,9 @@ func TestCodexExecutorPreservesReasoningTextForCompatModelInResponsesRequest(t *
 		`]}`)
 
 	_, err := executor.Execute(context.Background(), auth, coreexecutor.Request{
-		Model:   "deepseek-v4.1-flash",
-		Payload: payload,
+		Model:    "deepseek-v4.1-flash",
+		Payload:  payload,
+		Metadata: codexCompatResolvedMetadata(),
 	}, coreexecutor.Options{
 		SourceFormat: translatorreg.FromString("openai-response"),
 		Stream:       false,
@@ -225,21 +212,7 @@ func TestCodexExecutorExecuteStreamPreservesReasoningTextForCompatModelInRespons
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{
-		CodexKey: []config.CodexKey{
-			{
-				APIKey:  "test-api-key",
-				BaseURL: server.URL,
-				Models: []config.CodexModel{
-					{
-						Name:     "DeepSeek-V4.1-Flash",
-						Alias:    "deepseek-v4.1-flash",
-						IsCompat: true,
-					},
-				},
-			},
-		},
-	}
+	cfg := &config.Config{}
 	executor := NewCodexExecutor(cfg)
 	auth := &coreauth.Auth{
 		Provider: "codex",
@@ -255,8 +228,9 @@ func TestCodexExecutorExecuteStreamPreservesReasoningTextForCompatModelInRespons
 		`]}`)
 
 	streamResult, err := executor.ExecuteStream(context.Background(), auth, coreexecutor.Request{
-		Model:   "deepseek-v4.1-flash",
-		Payload: payload,
+		Model:    "deepseek-v4.1-flash",
+		Payload:  payload,
+		Metadata: codexCompatResolvedMetadata(),
 	}, coreexecutor.Options{
 		SourceFormat: translatorreg.FromString("openai-response"),
 		Stream:       true,
@@ -293,21 +267,7 @@ func TestCodexExecutorCompactPreservesReasoningTextForCompatModelInResponsesRequ
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{
-		CodexKey: []config.CodexKey{
-			{
-				APIKey:  "test-api-key",
-				BaseURL: server.URL,
-				Models: []config.CodexModel{
-					{
-						Name:     "DeepSeek-V4.1-Flash",
-						Alias:    "deepseek-v4.1-flash",
-						IsCompat: true,
-					},
-				},
-			},
-		},
-	}
+	cfg := &config.Config{}
 	executor := NewCodexExecutor(cfg)
 	auth := &coreauth.Auth{
 		Provider: "codex",
@@ -323,8 +283,9 @@ func TestCodexExecutorCompactPreservesReasoningTextForCompatModelInResponsesRequ
 		`]}`)
 
 	_, err := executor.Execute(context.Background(), auth, coreexecutor.Request{
-		Model:   "deepseek-v4.1-flash",
-		Payload: payload,
+		Model:    "deepseek-v4.1-flash",
+		Payload:  payload,
+		Metadata: codexCompatResolvedMetadata(),
 	}, coreexecutor.Options{
 		SourceFormat: translatorreg.FromString("openai-response"),
 		Alt:          "responses/compact",
@@ -360,21 +321,7 @@ func TestCodexExecutorHonorsAuthoritativeResolvedModelInfoIsCompatFalse(t *testi
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{
-		CodexKey: []config.CodexKey{
-			{
-				APIKey:  "test-api-key",
-				BaseURL: server.URL,
-				Models: []config.CodexModel{
-					{
-						Name:     "gpt-5.4",
-						Alias:    "gpt-5.4-alias",
-						IsCompat: true, // Config says compat, but runtime metadata binds explicit false
-					},
-				},
-			},
-		},
-	}
+	cfg := &config.Config{}
 	executor := NewCodexExecutor(cfg)
 	auth := &coreauth.Auth{
 		Provider: "codex",
@@ -408,76 +355,5 @@ func TestCodexExecutorHonorsAuthoritativeResolvedModelInfoIsCompatFalse(t *testi
 	}
 	if gotSummary := ojson.GetBytes(gotBody, "input.0.summary.0.text").String(); gotSummary != "should be promoted and cleared" {
 		t.Fatalf("summary should have promoted reasoning_text; body=%s", string(gotBody))
-	}
-}
-
-func TestCodexExecutorDisambiguatesConfigIndex(t *testing.T) {
-	var gotBody []byte
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, errRead := io.ReadAll(r.Body)
-		if errRead != nil {
-			t.Fatalf("read body: %v", errRead)
-		}
-		gotBody = body
-		w.Header().Set("Content-Type", "text/event-stream")
-		_, _ = w.Write([]byte("data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"object\":\"response\",\"created_at\":0,\"status\":\"completed\",\"background\":false,\"error\":null}}\n\n"))
-	}))
-	defer server.Close()
-
-	cfg := &config.Config{
-		CodexKey: []config.CodexKey{
-			{
-				APIKey:  "shared-key",
-				BaseURL: server.URL,
-				Models: []config.CodexModel{
-					{Name: "model-a", IsCompat: false},
-				},
-			},
-			{
-				APIKey:  "shared-key",
-				BaseURL: server.URL,
-				Models: []config.CodexModel{
-					{Name: "model-a", IsCompat: true},
-				},
-			},
-		},
-	}
-	executor := NewCodexExecutor(cfg)
-
-	// Auth pointing to index 1 (IsCompat: true)
-	authCompat := &coreauth.Auth{
-		Provider: "codex",
-		Attributes: map[string]string{
-			coreauth.AttributeAuthKind:    coreauth.AuthKindAPIKey,
-			coreauth.AttributeConfigIndex: "1",
-			"base_url":                    server.URL,
-			"api_key":                     "shared-key",
-		},
-		Metadata: map[string]any{
-			"auth_source": coreauth.AuthSourceConfig,
-		},
-	}
-
-	payload := []byte(`{"model":"model-a","input":[` +
-		`{"id":"rs_1","type":"reasoning","summary":[],"content":[{"type":"reasoning_text","text":"keep me"}]}` +
-		`]}`)
-
-	_, err := executor.Execute(context.Background(), authCompat, coreexecutor.Request{
-		Model:   "model-a",
-		Payload: payload,
-	}, coreexecutor.Options{
-		SourceFormat: translatorreg.FromString("openai-response"),
-		Stream:       false,
-	})
-	if err != nil {
-		t.Fatalf("Execute error: %v", err)
-	}
-
-	content := ojson.GetBytes(gotBody, "input.0.content")
-	if !content.Exists() || !content.IsArray() || len(content.Array()) == 0 {
-		t.Fatalf("expected index 1 (IsCompat:true) to preserve content; body=%s", string(gotBody))
-	}
-	if gotText := content.Get("0.text").String(); gotText != "keep me" {
-		t.Fatalf("content text = %q, want keep me", gotText)
 	}
 }

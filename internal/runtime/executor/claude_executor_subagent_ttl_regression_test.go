@@ -30,11 +30,7 @@ func TestClaudeExecutor_SubagentPreserves1hTTLAndExtendedCacheBetaWhenRequested(
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-subagent-preserve-test",
-		}},
-	}
+	cfg := &config.Config{}
 	auth := &coreauth.Auth{
 		ID:       "auth-subagent-preserve-test",
 		Metadata: claudeOAuthTestMetadata(),
@@ -106,11 +102,7 @@ func TestClaudeExecutor_SubagentPreserves1hTTLAndExtendedCacheBetaWhenRequested_
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-subagent-preserve-stream-test",
-		}},
-	}
+	cfg := &config.Config{}
 	auth := &coreauth.Auth{
 		ID:       "auth-subagent-preserve-stream-test",
 		Metadata: claudeOAuthTestMetadata(),
@@ -177,11 +169,7 @@ func TestClaudeExecutor_SubagentWithout1hKeepsDefault5m(t *testing.T) {
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-subagent-5m-test",
-		}},
-	}
+	cfg := &config.Config{}
 	auth := &coreauth.Auth{
 		ID:       "auth-subagent-5m-test",
 		Metadata: claudeOAuthTestMetadata(),
@@ -244,11 +232,7 @@ func TestClaudeExecutor_APIKeySubagentPreserves1hTTLAndInjectsBeta(t *testing.T)
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-api03-subagent-key-test",
-		}},
-	}
+	cfg := &config.Config{}
 	auth := &coreauth.Auth{
 		ID: "auth-subagent-key-test",
 		Attributes: map[string]string{
@@ -309,11 +293,7 @@ func TestClaudeExecutor_APIKeySubagentPreserves1hTTLAndInjectsBeta_Stream(t *tes
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-api03-subagent-stream-key-test",
-		}},
-	}
+	cfg := &config.Config{}
 	auth := &coreauth.Auth{
 		ID: "auth-subagent-stream-key-test",
 		Attributes: map[string]string{

@@ -208,22 +208,11 @@ func LoadConfigOptional(configFile string, optional bool) (*Config, error) {
 
 	cfg.KVStore.Path = strings.TrimSpace(cfg.KVStore.Path)
 
-	// Sanitize API key configuration and migrate legacy entries.
-
-	// Sanitize Codex keys: drop entries without base-url
-	cfg.SanitizeCodexKeys()
-
-	// Sanitize xAI keys: drop entries without base-url
-	cfg.SanitizeXAIKeys()
-
 	// Sanitize Codex header defaults.
 	cfg.SanitizeCodexHeaderDefaults()
 
 	// Sanitize Claude header defaults.
 	cfg.SanitizeClaudeHeaderDefaults()
-
-	// Sanitize Claude key headers
-	cfg.SanitizeClaudeKeys()
 
 	// Normalize OAuth provider model exclusion map.
 	cfg.OAuthExcludedModels = NormalizeOAuthExcludedModels(cfg.OAuthExcludedModels)

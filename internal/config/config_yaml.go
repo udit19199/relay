@@ -282,9 +282,6 @@ func mergeNodePreserve(dst, src *yaml.Node, path ...[]string) {
 			copyNodeShallow(dst, src)
 		}
 		mergeMappingPreserve(dst, src, currentPath)
-		if shouldPruneNestedMappingKeys(currentPath) {
-			pruneMissingMapKeys(dst, src)
-		}
 	case yaml.SequenceNode:
 		// Preserve explicit null style if dst was null and src is empty sequence
 		if dst.Kind == yaml.ScalarNode && dst.Tag == "!!null" && len(src.Content) == 0 {
@@ -802,32 +799,6 @@ func pruneMissingMapKeys(dstMap, srcMap *yaml.Node) {
 			continue
 		}
 		i += 2
-	}
-}
-
-// shouldPruneNestedMappingKeys reports whether keys missing from src should be pruned from dst.
-// This is strictly scoped to credential-nested mappings such as "cloak" and "headers" under
-// known credential sequence paths to prevent stale deleted keys from persisting while leaving
-// all other mappings and root sections unaffected.
-//
-// Credential connection-pool blocks stay out of this list on purpose. Pruning only runs while
-// merging a document from an in-memory Config, and a removed pool sub-key can mean either
-// "delete it" or "inherit the group value" depending on the caller; guessing wrong would silently
-// change pooling for a credential. Hand-edited files and v8 management saves therefore keep a
-// sub-key until the whole block is removed.
-func shouldPruneNestedMappingKeys(path []string) bool {
-	if len(path) < 2 {
-		return false
-	}
-	parent := path[len(path)-2]
-	last := path[len(path)-1]
-	switch parent {
-	case "claude-api-key":
-		return last == "cloak" || last == "headers"
-	case "codex-api-key", "xai-api-key":
-		return last == "headers"
-	default:
-		return false
 	}
 }
 

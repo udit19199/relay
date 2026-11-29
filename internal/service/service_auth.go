@@ -139,7 +139,6 @@ func (s *Service) handleAuthUpdates(ctx context.Context, updates []watcher.AuthU
 
 	registrationCtx := coreauth.WithDeferredAPIKeyModelAliasRebuild(ctx)
 	tasks := make([]modelRegistrationTask, 0, len(updates))
-	needsAliasRebuild := false
 	for _, update := range updates {
 		switch update.Action {
 		case watcher.AuthUpdateActionAdd, watcher.AuthUpdateActionModify:
@@ -150,7 +149,6 @@ func (s *Service) handleAuthUpdates(ctx context.Context, updates []watcher.AuthU
 			if auth == nil {
 				continue
 			}
-			needsAliasRebuild = true
 			authForRegistration := auth
 			expectedGeneration := authForRegistration.Generation
 			expectedDisabled := authForRegistration.Disabled
@@ -202,15 +200,11 @@ func (s *Service) handleAuthUpdates(ctx context.Context, updates []watcher.AuthU
 				}
 			}
 			s.applyCoreAuthRemoval(registrationCtx, id)
-			needsAliasRebuild = true
 		default:
 			log.Debugf("received unknown auth update action: %v", update.Action)
 		}
 	}
 
-	if needsAliasRebuild {
-		s.coreManager.RefreshAPIKeyModelAlias()
-	}
 	locked = false
 	s.authUpdateMu.Unlock()
 	s.runModelRegistrationTasks(registrationCtx, tasks)

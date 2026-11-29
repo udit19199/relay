@@ -1864,8 +1864,10 @@ func TestClaudeExecutor_ExecuteStripsOpenAIEncryptedThinkingBeforeUpstream(t *te
 
 	executor := NewClaudeExecutor(&config.Config{})
 	auth := &coreauth.Auth{Attributes: map[string]string{
-		"api_key":  "key-123",
-		"base_url": server.URL,
+		"api_key":             "key-123",
+		"base_url":            server.URL,
+		"cloak_mode":          "always",
+		"cloak_cache_user_id": "true",
 	}}
 	payload := []byte(`{
 		"messages": [
@@ -3084,21 +3086,12 @@ func TestClaudeExecutor_ReusesUserIDAcrossModelsWhenCacheEnabled(t *testing.T) {
 
 	t.Logf("End-to-end test: Fake HTTP server started at %s", server.URL)
 
-	cacheEnabled := true
-	executor := NewClaudeExecutor(&config.Config{
-		ClaudeKey: []config.ClaudeKey{
-			{
-				APIKey:  "key-123",
-				BaseURL: server.URL,
-				Cloak: &config.CloakConfig{
-					CacheUserID: &cacheEnabled,
-				},
-			},
-		},
-	})
+	executor := NewClaudeExecutor(&config.Config{})
 	auth := &coreauth.Auth{Attributes: map[string]string{
-		"api_key":  "key-123",
-		"base_url": server.URL,
+		"api_key":             "key-123",
+		"base_url":            server.URL,
+		"cloak_mode":          "always",
+		"cloak_cache_user_id": "true",
 	}}
 
 	payload := []byte(`{"messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}]}`)
@@ -5560,12 +5553,7 @@ func TestClaudeExecutor_CustomBaseURLAPIKeyDoesNotEnableCCHSigning(t *testing.T)
 	}))
 	defer server.Close()
 
-	executor := NewClaudeExecutor(&config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey:  "key-123",
-			BaseURL: server.URL,
-		}},
-	})
+	executor := NewClaudeExecutor(&config.Config{})
 	auth := &coreauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-123",
 		"base_url": server.URL,
@@ -5637,12 +5625,7 @@ func TestClaudeExecutor_RebuildMidSystemMessageDisabledByDefault(t *testing.T) {
 	}))
 	defer server.Close()
 
-	executor := NewClaudeExecutor(&config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey:  "key-123",
-			BaseURL: server.URL,
-		}},
-	})
+	executor := NewClaudeExecutor(&config.Config{})
 	auth := &coreauth.Auth{Attributes: map[string]string{
 		"api_key":  "key-123",
 		"base_url": server.URL,
@@ -5682,16 +5665,11 @@ func TestClaudeExecutor_RebuildMidSystemMessageOptInMovesSystemMessages(t *testi
 	}))
 	defer server.Close()
 
-	executor := NewClaudeExecutor(&config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey:                  "key-123",
-			BaseURL:                 server.URL,
-			RebuildMidSystemMessage: true,
-		}},
-	})
+	executor := NewClaudeExecutor(&config.Config{})
 	auth := &coreauth.Auth{Attributes: map[string]string{
-		"api_key":  "key-123",
-		"base_url": server.URL,
+		"api_key":                    "key-123",
+		"base_url":                   server.URL,
+		"rebuild_mid_system_message": "true",
 	}}
 	payload := []byte(`{"system":"Top rule","messages":[{"role":"user","content":[{"type":"text","text":"hi"}]},{"role":"system","content":"Mid string rule"},{"role":"assistant","content":[{"type":"text","text":"ok"}]},{"role":"system","content":[{"type":"text","text":"Mid array rule","cache_control":{"type":"ephemeral"}}]},{"role":"user","content":[{"type":"text","text":"continue"}]}],"metadata":{"user_id":"{\"device_id\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"account_uuid\":\"\",\"session_id\":\"11111111-2222-4333-8444-555555555555\"}"}}`)
 	ctx := contextWithGinHeaders(map[string]string{
@@ -5764,9 +5742,7 @@ func TestResolveClaudeWirePolicy(t *testing.T) {
 }
 
 func TestApplyCloaking_Opus55FallbackOnlyForUnconfirmedClients(t *testing.T) {
-	cfg := &config.Config{ClaudeKey: []config.ClaudeKey{{
-		APIKey: "sk-ant-oat-opus55-test", Cloak: &config.CloakConfig{},
-	}}}
+	cfg := &config.Config{}
 	auth := &coreauth.Auth{Attributes: map[string]string{"api_key": "sk-ant-oat-opus55-test"}}
 	for _, tt := range []struct {
 		name      string
@@ -5878,12 +5854,7 @@ func TestClaudeOpus55FallbackReconcilesAfterModelOverride(t *testing.T) {
 }
 
 func TestApplyCloaking_FableInjectsFallbacksAndDisplayUpdates(t *testing.T) {
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-fable-test",
-			Cloak:  &config.CloakConfig{},
-		}},
-	}
+	cfg := &config.Config{}
 	auth := &coreauth.Auth{Attributes: map[string]string{"api_key": "sk-ant-oat-fable-test"}}
 	payload := []byte(`{"model":"claude-fable-5-1","thinking":{"type":"adaptive"},"messages":[{"role":"user","content":"test"}]}`)
 
@@ -5937,12 +5908,7 @@ func TestApplyCloaking_FableInjectsFallbacksAndDisplayUpdates(t *testing.T) {
 }
 
 func TestApplyCloaking_SonnetOmitsReportingOutcomes(t *testing.T) {
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-sonnet-test",
-			Cloak:  &config.CloakConfig{},
-		}},
-	}
+	cfg := &config.Config{}
 	auth := &coreauth.Auth{Attributes: map[string]string{"api_key": "sk-ant-oat-sonnet-test"}}
 	payload := []byte(`{"model":"claude-sonnet-5","messages":[{"role":"user","content":"test"}]}`)
 
@@ -5974,12 +5940,7 @@ func TestApplyCloaking_SonnetOmitsReportingOutcomes(t *testing.T) {
 }
 
 func TestApplyCloaking_NativeClaudeCodeLeavesFableUntouched(t *testing.T) {
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-fable-test",
-			Cloak:  &config.CloakConfig{},
-		}},
-	}
+	cfg := &config.Config{}
 	auth := &coreauth.Auth{Attributes: map[string]string{"api_key": "sk-ant-oat-fable-test"}}
 	originalSystem := "You are a native claude code agent."
 	payload := []byte(`{"model":"claude-fable-5-1","system":"` + originalSystem + `","messages":[{"role":"user","content":"test"}]}`)
@@ -6005,12 +5966,7 @@ func TestApplyCloaking_NativeClaudeCodeLeavesFableUntouched(t *testing.T) {
 }
 
 func TestApplyCloaking_Fable5OmitsFallbacksAndReportingOutcomes(t *testing.T) {
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-fable5-test",
-			Cloak:  &config.CloakConfig{},
-		}},
-	}
+	cfg := &config.Config{}
 	auth := &coreauth.Auth{Attributes: map[string]string{"api_key": "sk-ant-oat-fable5-test"}}
 	payload := []byte(`{"model":"claude-fable-5","messages":[{"role":"user","content":"test"}]}`)
 
@@ -6059,12 +6015,7 @@ func TestClaudeExecutor_TitleHelperWithSystemPromptIsolated(t *testing.T) {
 	defer server.Close()
 
 	payload := []byte(`{"model":"claude-sonnet-5","system":"Return a short title summarizing this conversation","messages":[{"role":"user","content":"test"}]}`)
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-title-test",
-			Cloak:  &config.CloakConfig{},
-		}},
-	}
+	cfg := &config.Config{}
 	auth := &coreauth.Auth{
 		ID:       "auth-title-test",
 		Metadata: claudeOAuthTestMetadata(),
@@ -6110,12 +6061,7 @@ func TestClaudeExecutor_SubagentAndProbeOmit1hCacheTTLAndBeta(t *testing.T) {
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-subagent-cache-test",
-			Cloak:  &config.CloakConfig{},
-		}},
-	}
+	cfg := &config.Config{}
 	auth := &coreauth.Auth{
 		ID:       "auth-subagent-cache-test",
 		Metadata: claudeOAuthTestMetadata(),
@@ -6226,10 +6172,6 @@ func TestClaudeExecutor_PayloadOverrideFableModelLeavesBuiltinsUnchanged(t *test
 	defer server.Close()
 
 	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-payload-fable-test",
-			Cloak:  &config.CloakConfig{},
-		}},
 		Payload: config.PayloadConfig{
 			Override: []config.PayloadRule{{
 				Models: []config.PayloadModelRule{{Name: "claude-fable-5-1"}},
@@ -6282,10 +6224,6 @@ func TestClaudeExecutor_PayloadOverrideNonFableModelDoesNotInjectFableBuiltins(t
 	defer server.Close()
 
 	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-payload-fable-test-2",
-			Cloak:  &config.CloakConfig{},
-		}},
 		Payload: config.PayloadConfig{
 			Override: []config.PayloadRule{{
 				Models: []config.PayloadModelRule{{Name: "claude-sonnet-5"}},
@@ -6340,10 +6278,6 @@ func TestClaudeExecutor_PayloadOverridePreservesExplicitFallbacks(t *testing.T) 
 	defer server.Close()
 
 	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-payload-fable-test-3",
-			Cloak:  &config.CloakConfig{},
-		}},
 		Payload: config.PayloadConfig{
 			Override: []config.PayloadRule{{
 				Models: []config.PayloadModelRule{{Name: "claude-fable-5-1"}},
@@ -6393,10 +6327,6 @@ func TestClaudeExecutor_PayloadUnrelatedRuleLeavesBuiltinFallbacksUnchanged(t *t
 	defer server.Close()
 
 	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-payload-fable-test-4",
-			Cloak:  &config.CloakConfig{},
-		}},
 		Payload: config.PayloadConfig{
 			Override: []config.PayloadRule{
 				// Rule 1: Unrelated rule for gpt-4 has fallbacks
@@ -6454,10 +6384,6 @@ func TestClaudeExecutor_PayloadMaxTokensOverrideDoesNotReclassifyBuiltins(t *tes
 	defer server.Close()
 
 	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-payload-probe-test",
-			Cloak:  &config.CloakConfig{},
-		}},
 		Payload: config.PayloadConfig{
 			Override: []config.PayloadRule{{
 				Models: []config.PayloadModelRule{{Name: "claude-sonnet-5"}},
@@ -6507,10 +6433,6 @@ func TestClaudeExecutor_PayloadFableProbeOverrideKeepsBuiltinAdditions(t *testin
 	defer server.Close()
 
 	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-payload-fable-probe-strip-test",
-			Cloak:  &config.CloakConfig{},
-		}},
 		Payload: config.PayloadConfig{
 			Override: []config.PayloadRule{{
 				Models: []config.PayloadModelRule{{Name: "claude-fable-5-1"}},
@@ -6562,10 +6484,6 @@ func TestClaudeExecutor_PayloadProbeToNormalDoesNotReinitializeBuiltins(t *testi
 	defer server.Close()
 
 	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-payload-declassify-probe-test",
-			Cloak:  &config.CloakConfig{},
-		}},
 		Payload: config.PayloadConfig{
 			Override: []config.PayloadRule{{
 				Models: []config.PayloadModelRule{{Name: "claude-fable-5-1"}},
@@ -6610,12 +6528,7 @@ func TestClaudeExecutor_CallerOwnedDiagnosticsPreservedOnProbe(t *testing.T) {
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-api-caller-diagnostics-test",
-			Cloak:  &config.CloakConfig{Mode: "never"},
-		}},
-	}
+	cfg := &config.Config{}
 	auth := &coreauth.Auth{
 		ID: "auth-caller-diagnostics-test",
 		Attributes: map[string]string{
@@ -6651,10 +6564,6 @@ func TestClaudeExecutor_PayloadOverrideParentThinkingPreventsDisplayUpdates(t *t
 	defer server.Close()
 
 	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-payload-parent-thinking-test",
-			Cloak:  &config.CloakConfig{},
-		}},
 		Payload: config.PayloadConfig{
 			Override: []config.PayloadRule{{
 				Models: []config.PayloadModelRule{{Name: "claude-fable-5-1"}},
@@ -6701,10 +6610,6 @@ func TestClaudeExecutor_PayloadSystemTTLOverrideKeepsBuiltinFableReporting(t *te
 	defer server.Close()
 
 	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-payload-system-ttl-fable-test",
-			Cloak:  &config.CloakConfig{},
-		}},
 		Payload: config.PayloadConfig{
 			Override: []config.PayloadRule{{
 				Models: []config.PayloadModelRule{{Name: "claude-fable-5-1"}},
@@ -6753,10 +6658,6 @@ func TestClaudeExecutor_PayloadSonnetToFableDoesNotAddReporting(t *testing.T) {
 	defer server.Close()
 
 	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-payload-sonnet-to-fable-test",
-			Cloak:  &config.CloakConfig{},
-		}},
 		Payload: config.PayloadConfig{
 			Override: []config.PayloadRule{{
 				Models: []config.PayloadModelRule{{Name: "claude-sonnet-5"}},
@@ -6805,10 +6706,6 @@ func TestClaudeExecutor_PayloadOverrideProbeWithExplicitDiagnosticsPreserved(t *
 	defer server.Close()
 
 	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-probe-explicit-diag-test",
-			Cloak:  &config.CloakConfig{},
-		}},
 		Payload: config.PayloadConfig{
 			Override: []config.PayloadRule{{
 				Models: []config.PayloadModelRule{{Name: "claude-haiku-4-5-20251001"}},
@@ -6857,10 +6754,6 @@ func TestClaudeExecutor_PayloadStringSystemFableWinsReportingBlock(t *testing.T)
 	defer server.Close()
 
 	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-string-system-fable-test",
-			Cloak:  &config.CloakConfig{},
-		}},
 		Payload: config.PayloadConfig{
 			Override: []config.PayloadRule{{
 				Models: []config.PayloadModelRule{{Name: "claude-sonnet-5"}},
@@ -6905,10 +6798,6 @@ func TestClaudeExecutor_PayloadStringSystemMentioningReportingOutcomesStaysExact
 	defer server.Close()
 
 	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-string-system-mention-test",
-			Cloak:  &config.CloakConfig{},
-		}},
 		Payload: config.PayloadConfig{
 			Override: []config.PayloadRule{{
 				Models: []config.PayloadModelRule{{Name: "claude-sonnet-5"}},
@@ -6953,10 +6842,6 @@ func TestClaudeExecutor_PayloadStringSystemWithExactReportingPromptDoesNotDuplic
 	defer server.Close()
 
 	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-string-system-exact-test",
-			Cloak:  &config.CloakConfig{},
-		}},
 		Payload: config.PayloadConfig{
 			Override: []config.PayloadRule{{
 				Models: []config.PayloadModelRule{{Name: "claude-sonnet-5"}},
@@ -7003,10 +6888,6 @@ func TestClaudeExecutor_PayloadFableThinkingAdaptiveToDisabledKeepsBuiltinDispla
 	defer server.Close()
 
 	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-fable-disabled-thinking-test",
-			Cloak:  &config.CloakConfig{},
-		}},
 		Payload: config.PayloadConfig{
 			Override: []config.PayloadRule{{
 				Models: []config.PayloadModelRule{{Name: "claude-fable-5-1"}},
@@ -7057,12 +6938,7 @@ func TestClaudeExecutor_UncloakedProbePreservesCallerBillingTags(t *testing.T) {
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-api03-uncloaked-test",
-			// No CloakConfig, uncloaked request
-		}},
-	}
+	cfg := &config.Config{}
 	auth := &coreauth.Auth{
 		ID: "auth-uncloaked-probe-test",
 		Attributes: map[string]string{
@@ -7101,9 +6977,6 @@ func TestClaudeExecutor_PayloadSonnetToFableDoesNotInjectReporting(t *testing.T)
 	defer server.Close()
 
 	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-sonnet-to-fable-test",
-		}},
 		Payload: config.PayloadConfig{
 			Override: []config.PayloadRule{{
 				Models: []config.PayloadModelRule{{Name: "claude-sonnet-5"}},
@@ -7153,9 +7026,6 @@ func TestClaudeExecutor_PayloadFableToSonnetPreservesBuiltins(t *testing.T) {
 	defer server.Close()
 
 	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-fable-to-sonnet-test",
-		}},
 		Payload: config.PayloadConfig{
 			Override: []config.PayloadRule{{
 				Models: []config.PayloadModelRule{{Name: "claude-fable-5-1"}},
@@ -7205,9 +7075,6 @@ func TestClaudeExecutor_PayloadReplacesSystemOnOriginalFableWithoutReinjection(t
 	defer server.Close()
 
 	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-fable-replace-sys-test",
-		}},
 		Payload: config.PayloadConfig{
 			Override: []config.PayloadRule{{
 				Models: []config.PayloadModelRule{{Name: "claude-fable-5-1"}},
@@ -7252,12 +7119,7 @@ func TestClaudeExecutor_UserTitlePromptWithoutSchemaTreatedAsNormalTurn(t *testi
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-user-title-prompt-test",
-			Cloak:  &config.CloakConfig{},
-		}},
-	}
+	cfg := &config.Config{}
 	auth := &coreauth.Auth{
 		ID:       "auth-user-title-prompt-test",
 		Metadata: claudeOAuthTestMetadata(),
@@ -7312,10 +7174,6 @@ func TestClaudeExecutor_PayloadOverrideRawPreservesExplicitFallbacks(t *testing.
 	defer server.Close()
 
 	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-payload-fable-test-5",
-			Cloak:  &config.CloakConfig{},
-		}},
 		Payload: config.PayloadConfig{
 			OverrideRaw: []config.PayloadRule{{
 				Models: []config.PayloadModelRule{{Name: "claude-fable-5-1"}},
@@ -7367,10 +7225,6 @@ func TestClaudeExecutor_PayloadFilterFallbacksPreservesRemovalOnFable(t *testing
 	defer server.Close()
 
 	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-payload-fable-filter-test",
-			Cloak:  &config.CloakConfig{},
-		}},
 		Payload: config.PayloadConfig{
 			Filter: []config.PayloadFilterRule{{
 				Models: []config.PayloadModelRule{{Name: "claude-fable-5-1"}},
@@ -7416,10 +7270,6 @@ func TestClaudeExecutor_PayloadCustomReportingOutcomesPreservedOnRewrite(t *test
 	defer server.Close()
 
 	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-payload-fable-custom-reporting-test",
-			Cloak:  &config.CloakConfig{},
-		}},
 		Payload: config.PayloadConfig{
 			Override: []config.PayloadRule{{
 				Models: []config.PayloadModelRule{{Name: "claude-fable-5-1"}},
@@ -9738,11 +9588,7 @@ func TestClaudeExecutor_ProbeStripsCaller1hTTLAndBetas(t *testing.T) {
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-probe-ttl-test",
-		}},
-	}
+	cfg := &config.Config{}
 	auth := &coreauth.Auth{
 		ID:       "auth-probe-ttl-test",
 		Metadata: claudeOAuthTestMetadata(),
@@ -9809,11 +9655,7 @@ func TestClaudeExecutor_SubagentPreservesCaller1hTTLAndExtendedCacheBeta(t *test
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-subagent-ttl-test",
-		}},
-	}
+	cfg := &config.Config{}
 	auth := &coreauth.Auth{
 		ID:       "auth-subagent-ttl-test",
 		Metadata: claudeOAuthTestMetadata(),
@@ -9870,11 +9712,7 @@ func TestClaudeExecutor_DisabledThinkingStripsDisplayBeta(t *testing.T) {
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-disabled-thinking-beta-test",
-		}},
-	}
+	cfg := &config.Config{}
 	auth := &coreauth.Auth{
 		ID:       "auth-disabled-thinking-beta-test",
 		Metadata: claudeOAuthTestMetadata(),
@@ -9927,12 +9765,7 @@ func TestClaudeExecutor_CloakModePrefersStoredPrevReqOverCallerFake(t *testing.T
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-oat-cloak-prev-req-test",
-			Cloak:  &config.CloakConfig{},
-		}},
-	}
+	cfg := &config.Config{}
 	auth := &coreauth.Auth{
 		ID:       "auth-cloak-prev-req-test",
 		Metadata: claudeOAuthTestMetadata(),

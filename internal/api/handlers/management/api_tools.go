@@ -622,74 +622,12 @@ func directAPICallTransport() http.RoundTripper {
 	return clone
 }
 
-type apiKeyConfigEntry interface {
-	GetAPIKey() string
-	GetBaseURL() string
-}
-
-func resolveAPIKeyConfig[T apiKeyConfigEntry](entries []T, auth *coreauth.Auth) *T {
-	if auth == nil || len(entries) == 0 {
-		return nil
-	}
-	attrKey, attrBase := "", ""
-	if auth.Attributes != nil {
-		attrKey = strings.TrimSpace(auth.Attributes["api_key"])
-		attrBase = strings.TrimSpace(auth.Attributes["base_url"])
-	}
-	for i := range entries {
-		entry := &entries[i]
-		cfgKey := strings.TrimSpace((*entry).GetAPIKey())
-		cfgBase := strings.TrimSpace((*entry).GetBaseURL())
-		if attrKey != "" && attrBase != "" {
-			if strings.EqualFold(cfgKey, attrKey) && strings.EqualFold(cfgBase, attrBase) {
-				return entry
-			}
-			continue
-		}
-		if attrKey != "" && strings.EqualFold(cfgKey, attrKey) {
-			if cfgBase == "" || strings.EqualFold(cfgBase, attrBase) {
-				return entry
-			}
-		}
-		if attrKey == "" && attrBase != "" && strings.EqualFold(cfgBase, attrBase) {
-			return entry
-		}
-	}
-	if attrKey != "" {
-		for i := range entries {
-			entry := &entries[i]
-			if strings.EqualFold(strings.TrimSpace((*entry).GetAPIKey()), attrKey) {
-				return entry
-			}
-		}
-	}
-	return nil
-}
-
 func proxyURLFromAPIKeyConfig(cfg *config.Config, auth *coreauth.Auth) string {
-	if cfg == nil || auth == nil {
+	_ = cfg
+	if auth == nil {
 		return ""
 	}
-	authKind, _ := auth.AccountInfo()
-	if !strings.EqualFold(strings.TrimSpace(authKind), "api_key") {
-		return ""
-	}
-
-	switch strings.ToLower(strings.TrimSpace(auth.Provider)) {
-	case "claude":
-		if entry := resolveAPIKeyConfig(cfg.ClaudeKey, auth); entry != nil {
-			return strings.TrimSpace(entry.ProxyURL)
-		}
-	case "codex":
-		if entry := resolveAPIKeyConfig(cfg.CodexKey, auth); entry != nil {
-			return strings.TrimSpace(entry.ProxyURL)
-		}
-	case "xai":
-		if entry := resolveAPIKeyConfig(cfg.XAIKey, auth); entry != nil {
-			return strings.TrimSpace(entry.ProxyURL)
-		}
-	}
-	return ""
+	return strings.TrimSpace(auth.ProxyURL)
 }
 
 func buildProxyTransport(proxyStr string) *http.Transport {

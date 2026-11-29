@@ -46,30 +46,12 @@ func TestServiceRun_WatcherReloadConcurrentWithStartupModelRegistration_Issue658
 		SDKConfig: config.SDKConfig{},
 		Port:      port,
 		AuthDir:   authDir,
-		ClaudeKey: []config.ClaudeKey{
-			{
-				APIKey:  "sk-startup",
-				BaseURL: "https://claude.example.com/v1",
-				Models: []config.ClaudeModel{
-					{Name: "model-initial", Alias: "alias-initial"},
-				},
-			},
-		},
 	}
 
 	updatedCfg := &config.Config{
 		SDKConfig: config.SDKConfig{},
 		Port:      port,
 		AuthDir:   authDir,
-		ClaudeKey: []config.ClaudeKey{
-			{
-				APIKey:  "sk-startup",
-				BaseURL: "https://claude.example.com/v1",
-				Models: []config.ClaudeModel{
-					{Name: "model-updated", Alias: "alias-updated"},
-				},
-			},
-		},
 		OAuthModelAlias: map[string][]config.OAuthModelAlias{
 			"codex": {
 				{Name: "gpt-6-astra", Alias: "astra-aliased", Fork: true},
@@ -251,19 +233,6 @@ func TestServiceRun_WatcherReloadConcurrentWithStartupModelRegistration_Issue658
 	if !reg.ClientSupportsModel(secondAuthID, "acct2/astra-aliased") {
 		t.Fatalf("expected secondAuthID %q to support aliased prefixed model %q from updatedCfg", secondAuthID, "acct2/astra-aliased")
 	}
-	foundUpdatedCompat := false
-	for _, a := range service.coreManager.List() {
-		if a != nil && reg.ClientSupportsModel(a.ID, "alias-updated") {
-			foundUpdatedCompat = true
-		}
-		if a != nil && reg.ClientSupportsModel(a.ID, "alias-initial") {
-			t.Fatalf("expected stale startup model alias-initial to not overwrite updatedCfg on %q", a.ID)
-		}
-	}
-	if !foundUpdatedCompat {
-		t.Fatal("expected registered api-key auth to support alias-updated from updatedCfg")
-	}
-
 	stopRun()
 }
 
@@ -288,22 +257,6 @@ func TestRegisterModelsForAuthBatch_ConcurrentCommitConfigUpdateRace_Issue6583(t
 			OAuthSettings: map[string][]config.OAuthModelSetting{
 				"codex": {
 					{Name: "gpt-6-astra", MaxContextLength: 128000},
-				},
-			},
-			ClaudeKey: []config.ClaudeKey{
-				{
-					APIKey: "sk-claude-race",
-					Models: []config.ClaudeModel{
-						{Name: "claude-opus-4-6", Alias: fmt.Sprintf("claude-alias-%d", aliasSuffix)},
-					},
-				},
-			},
-			XAIKey: []config.XAIKey{
-				{
-					APIKey: "sk-xai-race",
-					Models: []config.XAIModel{
-						{Name: "xai-model", Alias: fmt.Sprintf("xai-alias-%d", aliasSuffix)},
-					},
 				},
 			},
 		}

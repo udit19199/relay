@@ -609,9 +609,6 @@ func isCodexCloakingDisabled(cfg *config.Config, auth *coreauth.Auth) bool {
 			}
 		}
 	}
-	if entry := resolveCodexKeyConfig(cfg, auth); entry != nil && entry.DisableCodexCloaking != nil {
-		return *entry.DisableCodexCloaking
-	}
 	if cfg != nil && cfg.Codex.DisableCodexCloaking {
 		return true
 	}

@@ -5,8 +5,7 @@ import (
 	"strings"
 )
 
-// Claude fingerprint profile values for ClaudeKey.FingerprintProfile and for the
-// matching auth-file / auth-attribute field. This is the single source of truth:
+// Claude fingerprint profile values for the auth-file / auth-attribute field. This is the single source of truth:
 // the runtime, the config sanitizer and the Management API all resolve a raw
 // value through NormalizeClaudeFingerprintProfile so an operator cannot end up
 // with a value that one layer accepts and another silently ignores.

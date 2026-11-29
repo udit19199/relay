@@ -52,14 +52,6 @@ type APIKeyClientProvider interface {
 
 // APIKeyClientResult is returned by APIKeyClientProvider.Load()
 type APIKeyClientResult struct {
-	// ClaudeKeyCount is the number of Claude API keys loaded
-	ClaudeKeyCount int
-
-	// CodexKeyCount is the number of Codex API keys loaded
-	CodexKeyCount int
-
-	// XAIKeyCount is the number of xAI API keys loaded
-	XAIKeyCount int
 }
 
 // WatcherFactory creates a watcher for configuration and token changes.

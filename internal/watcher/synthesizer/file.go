@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 
 	log "github.com/sirupsen/logrus"
@@ -105,8 +106,16 @@ func synthesizeFileAuths(ctx *SynthesisContext, fullPath string, data []byte) ([
 		return nil, nil
 	}
 	label := provider
-	if email, _ := metadata["email"].(string); email != "" {
-		label = email
+	email, _ := metadata["email"].(string)
+	fileLabel, _ := metadata["label"].(string)
+	apiKey, _ := metadata["api_key"].(string)
+	switch {
+	case strings.TrimSpace(email) != "":
+		label = strings.TrimSpace(email)
+	case strings.TrimSpace(fileLabel) != "":
+		label = strings.TrimSpace(fileLabel)
+	case strings.TrimSpace(apiKey) != "":
+		label = provider + "-apikey"
 	}
 	// Use relative path under authDir as ID to stay consistent with the file-based token store.
 	id := fullPath
@@ -176,6 +185,9 @@ func synthesizeFileAuths(ctx *SynthesisContext, fullPath string, data []byte) ([
 	if provider == openCodeGoProvider {
 		applyOpenCodeGoAttributes(a, metadata)
 	}
+	if provider == "claude" || provider == "codex" || provider == "xai" {
+		applyAPIKeyFileAttributes(a, metadata)
+	}
 	// For codex auth files, extract plan_type from metadata or JWT id_token.
 	if provider == "codex" {
 		if ptRaw, ok := metadata["plan_type"].(string); ok && strings.TrimSpace(ptRaw) != "" {
@@ -197,12 +209,49 @@ const (
 	openCodeGoBaseURL  = "https://opencode.ai/inference/go/v1"
 )
 
+func applyAPIKeyFileAttributes(a *coreauth.Auth, metadata map[string]any) {
+	if a == nil {
+		return
+	}
+	if key, ok := metadata["api_key"].(string); ok && strings.TrimSpace(key) != "" {
+		a.Attributes[coreauth.AttributeAuthKind] = coreauth.AuthKindAPIKey
+		a.Attributes[coreauth.AttributeAPIKey] = strings.TrimSpace(key)
+	}
+	if bu, ok := metadata["base_url"].(string); ok && strings.TrimSpace(bu) != "" {
+		a.Attributes["base_url"] = strings.TrimSpace(bu)
+	}
+	switch a.Provider {
+	case "codex":
+		if ws, ok := metadata["websockets"].(bool); ok && ws {
+			a.Attributes["websockets"] = "true"
+		}
+		if alpha, ok := metadata["alpha_search"].(bool); ok && alpha {
+			a.Attributes[coreauth.AttributeCodexAlphaSearch] = "true"
+		}
+		if dc, ok := metadata["disable_codex_cloaking"].(bool); ok {
+			a.Attributes[coreauth.AttributeCodexDisableCloaking] = strconv.FormatBool(dc)
+		}
+	case "xai":
+		if ws, ok := metadata["websockets"].(bool); ok && ws {
+			a.Attributes["websockets"] = "true"
+		}
+	case "claude":
+		if rm, ok := metadata["rebuild_mid_system_message"].(bool); ok && rm {
+			a.Attributes["rebuild_mid_system_message"] = "true"
+		}
+		if nts, ok := metadata["native_tool_search"].(bool); ok && nts {
+			a.Attributes["native_tool_search"] = "true"
+		}
+	}
+}
+
 // applyOpenCodeGoAttributes lets an OpenCode Go auth file serve inference through
 // the OpenAI-compatible executor bound to provider "opencode-go". Its models are
 // exposed only as "opencode-go/<model>" so they never shadow other providers.
 func applyOpenCodeGoAttributes(a *coreauth.Auth, metadata map[string]any) {
 	if key, ok := metadata["api_key"].(string); ok && strings.TrimSpace(key) != "" {
 		a.Attributes["api_key"] = strings.TrimSpace(key)
+		a.Attributes[coreauth.AttributeAuthKind] = coreauth.AuthKindAPIKey
 	}
 	a.Attributes["base_url"] = openCodeGoBaseURL
 	if bu, ok := metadata["base_url"].(string); ok && strings.TrimSpace(bu) != "" {

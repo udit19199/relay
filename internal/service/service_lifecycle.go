@@ -13,7 +13,6 @@ import (
 	"github.com/udit19199/relay/internal/registry"
 	"github.com/udit19199/relay/internal/runtime/executor"
 	"github.com/udit19199/relay/internal/runtime/executor/helps"
-	coreauth "github.com/udit19199/relay/internal/service/auth"
 	"github.com/udit19199/relay/internal/service/usage"
 )
 
@@ -71,7 +70,6 @@ func (s *Service) Run(ctx context.Context) error {
 		if errLoad := s.coreManager.Load(ctx); errLoad != nil {
 			log.Warnf("failed to load auth store: %v", errLoad)
 		}
-		s.registerConfigAPIKeyAuths(coreauth.WithSkipPersist(ctx), cfg)
 		if errRestoreCooldown := s.coreManager.RestoreCooldownStates(ctx); errRestoreCooldown != nil {
 			log.Warnf("failed to restore cooldown state: %v", errRestoreCooldown)
 		}

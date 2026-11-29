@@ -346,16 +346,12 @@ func TestClaudeExecutor_PromptCacheOptionsMode_Explicit_Cloaked_SuppressesAllAut
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "key-123",
-			Cloak:  &config.CloakConfig{Mode: "always"},
-		}},
-	}
+	cfg := &config.Config{}
 	executor := NewClaudeExecutor(cfg)
 	auth := &coreauth.Auth{Attributes: map[string]string{
-		"api_key":  "key-123",
-		"base_url": server.URL,
+		"api_key":    "key-123",
+		"base_url":   server.URL,
+		"cloak_mode": "always",
 	}}
 
 	originalReq := []byte(`{
@@ -397,16 +393,12 @@ func TestClaudeExecutor_PromptCacheOptionsMode_Explicit_Cloaked_PreservesClientB
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "key-123",
-			Cloak:  &config.CloakConfig{Mode: "always"},
-		}},
-	}
+	cfg := &config.Config{}
 	executor := NewClaudeExecutor(cfg)
 	auth := &coreauth.Auth{Attributes: map[string]string{
-		"api_key":  "key-123",
-		"base_url": server.URL,
+		"api_key":    "key-123",
+		"base_url":   server.URL,
+		"cloak_mode": "always",
 	}}
 
 	originalReq := []byte(`{
@@ -455,16 +447,12 @@ func TestClaudeExecutor_PromptCacheOptionsMode_Explicit_Cloaked_PreservesClientS
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "key-123",
-			Cloak:  &config.CloakConfig{Mode: "always"},
-		}},
-	}
+	cfg := &config.Config{}
 	executor := NewClaudeExecutor(cfg)
 	auth := &coreauth.Auth{Attributes: map[string]string{
-		"api_key":  "key-123",
-		"base_url": server.URL,
+		"api_key":    "key-123",
+		"base_url":   server.URL,
+		"cloak_mode": "always",
 	}}
 
 	originalReq := []byte(`{
@@ -710,16 +698,12 @@ func TestClaudeExecutor_CountTokensUpstream_Cloaked_ExplicitPreservesClientSyste
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "key-123",
-			Cloak:  &config.CloakConfig{Mode: "always"},
-		}},
-	}
+	cfg := &config.Config{}
 	executor := NewClaudeExecutor(cfg)
 	auth := &coreauth.Auth{Attributes: map[string]string{
-		"api_key":  "key-123",
-		"base_url": server.URL,
+		"api_key":    "key-123",
+		"base_url":   server.URL,
+		"cloak_mode": "always",
 	}}
 
 	originalReq := []byte(`{
@@ -788,16 +772,12 @@ func TestClaudeExecutor_PromptCacheOptionsMode_Explicit_Cloaked_LegacyModelPrese
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "key-123",
-			Cloak:  &config.CloakConfig{Mode: "always"},
-		}},
-	}
+	cfg := &config.Config{}
 	executor := NewClaudeExecutor(cfg)
 	auth := &coreauth.Auth{Attributes: map[string]string{
-		"api_key":  "key-123",
-		"base_url": server.URL,
+		"api_key":    "key-123",
+		"base_url":   server.URL,
+		"cloak_mode": "always",
 	}}
 
 	// claude-3-5-haiku-20241022 is in claudeLegacySystemReminderModels, so it uses legacy system reminders
@@ -871,16 +851,12 @@ func TestClaudeExecutor_CountTokensUpstream_Cloaked_LegacyModel_ExplicitPreserve
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "key-123",
-			Cloak:  &config.CloakConfig{Mode: "always"},
-		}},
-	}
+	cfg := &config.Config{}
 	executor := NewClaudeExecutor(cfg)
 	auth := &coreauth.Auth{Attributes: map[string]string{
-		"api_key":  "key-123",
-		"base_url": server.URL,
+		"api_key":    "key-123",
+		"base_url":   server.URL,
+		"cloak_mode": "always",
 	}}
 
 	originalReq := []byte(`{

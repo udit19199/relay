@@ -10,7 +10,6 @@ import (
 	"github.com/udit19199/relay/internal/registry"
 	"github.com/udit19199/relay/internal/runtime/executor/helps"
 	coreauth "github.com/udit19199/relay/internal/service/auth"
-	"github.com/udit19199/relay/internal/watcher/synthesizer"
 )
 
 func (s *Service) currentConfig() *config.Config {
@@ -200,9 +199,6 @@ func (s *Service) applyConfigRuntime(ctx context.Context, commit configCommit, s
 	if errContext := ctx.Err(); errContext != nil {
 		return false
 	}
-	if synthesizeConfigAuths {
-		s.registerConfigAPIKeyAuths(registrationCtx, cfg)
-	}
 	if errContext := ctx.Err(); errContext != nil {
 		return false
 	}
@@ -264,49 +260,4 @@ func (s *Service) reloadConfigFromWatcher() bool {
 		return false
 	}
 	return w.ReloadConfigIfChanged()
-}
-
-func (s *Service) registerConfigAPIKeyAuths(ctx context.Context, cfg *config.Config) {
-	if s == nil || s.coreManager == nil || cfg == nil {
-		return
-	}
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	configSynth := synthesizer.NewConfigSynthesizer()
-	auths, errSynthesize := configSynth.Synthesize(&synthesizer.SynthesisContext{
-		Config:      cfg,
-		Now:         time.Now(),
-		IDGenerator: synthesizer.NewStableIDGenerator(),
-	})
-	if errSynthesize != nil {
-		log.Warnf("failed to synthesize config API key auths: %v", errSynthesize)
-		return
-	}
-
-	registrationCtx := coreauth.WithDeferredAPIKeyModelAliasRebuild(ctx)
-	tasks := make([]modelRegistrationTask, 0, len(auths))
-	needsAliasRebuild := false
-	for _, auth := range auths {
-		if !coreauth.IsConfigAPIKeyAuth(auth) {
-			continue
-		}
-		prepared := s.prepareCoreAuthForModelRegistration(registrationCtx, auth)
-		if prepared == nil {
-			continue
-		}
-		needsAliasRebuild = true
-		authForRegistration := prepared
-		tasks = append(tasks, modelRegistrationTask{
-			phase:    modelRegistrationPhaseConfigAPIKey,
-			category: modelRegistrationCategory(authForRegistration),
-			run: func() {
-				s.completeModelRegistrationForAuth(registrationCtx, authForRegistration)
-			},
-		})
-	}
-	if needsAliasRebuild {
-		s.coreManager.RefreshAPIKeyModelAlias()
-	}
-	s.runModelRegistrationTasks(registrationCtx, tasks)
 }

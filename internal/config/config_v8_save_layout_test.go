@@ -21,7 +21,6 @@ func TestIsV8ConfigLayout(t *testing.T) {
 		{"historical v8", "oauth: {providers: {codex: {response-steering: true}}}\n", true},
 		{"empty v8", "server: {}\n", true},
 		{"latest v8", "upstream: {xai: {inject-x-search: false}}\n", true},
-		{"grouped credentials", "api-keys: {}\n", true},
 		{"partial v8 retry", "request-retry: 3\nrouting: {retry: {max-retry-credentials: 2}}\n", true},
 		{"empty v8 retry", "routing: {retry: {}}\n", true},
 		{"historical client", "providers: {codex: {optimize-multi-agent-v2: true}}\n", true},

@@ -153,17 +153,8 @@ func (s *Server) UpdateClientsContext(ctx context.Context, cfg *config.Config) b
 			return false
 		}
 	}
-	claudeAPIKeyCount := len(cfg.ClaudeKey)
-	codexAPIKeyCount := len(cfg.CodexKey)
-	xaiAPIKeyCount := len(cfg.XAIKey)
-	total := authEntries + claudeAPIKeyCount + codexAPIKeyCount + xaiAPIKeyCount
-	fmt.Printf("server clients and configuration updated: %d clients (%d auth entries + %d Claude API keys + %d Codex keys + %d xAI keys)\n",
-		total,
-		authEntries,
-		claudeAPIKeyCount,
-		codexAPIKeyCount,
-		xaiAPIKeyCount,
-	)
+	fmt.Printf("server clients and configuration updated: %d auth entries\n", authEntries)
+
 	return ctx.Err() == nil
 }
 

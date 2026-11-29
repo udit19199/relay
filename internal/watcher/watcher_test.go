@@ -3,7 +3,6 @@ package watcher
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,22 +16,9 @@ import (
 	authlogin "github.com/udit19199/relay/internal/auth/login"
 	"github.com/udit19199/relay/internal/config"
 	coreauth "github.com/udit19199/relay/internal/service/auth"
-	"github.com/udit19199/relay/internal/watcher/diff"
 	"gopkg.in/yaml.v3"
 )
 
-func TestBuildAPIKeyClientsCounts(t *testing.T) {
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{APIKey: "c1"}},
-		CodexKey:  []config.CodexKey{{APIKey: "c1"}, {APIKey: "c2"}},
-		XAIKey:    []config.XAIKey{{APIKey: "x1"}},
-	}
-
-	claude, codex, xai := BuildAPIKeyClients(cfg)
-	if claude != 1 || codex != 2 || xai != 1 {
-		t.Fatalf("unexpected counts: %d %d %d", claude, codex, xai)
-	}
-}
 func TestNormalizeAuthStripsTemporalFields(t *testing.T) {
 	now := time.Now()
 	auth := &coreauth.Auth{
@@ -64,61 +50,6 @@ func TestMatchProvider(t *testing.T) {
 	}
 	if _, ok := matchProvider("missing", []string{"openai"}); ok {
 		t.Fatal("expected match to fail for unknown provider")
-	}
-}
-
-func TestSnapshotCoreAuths_ConfigAndAuthFiles(t *testing.T) {
-	authDir := t.TempDir()
-	metadata := map[string]any{
-		"type":       "gemini",
-		"email":      "user@example.com",
-		"project_id": "proj-a, proj-b",
-		"proxy_url":  "https://proxy",
-	}
-	authFile := filepath.Join(authDir, "gemini.json")
-	data, err := json.Marshal(metadata)
-	if err != nil {
-		t.Fatalf("failed to marshal metadata: %v", err)
-	}
-	if err = os.WriteFile(authFile, data, 0o644); err != nil {
-		t.Fatalf("failed to write auth file: %v", err)
-	}
-
-	cfg := &config.Config{
-		AuthDir: authDir,
-		ClaudeKey: []config.ClaudeKey{
-			{
-				APIKey:         "claude-key",
-				BaseURL:        "https://claude.example.com",
-				ExcludedModels: []string{"Model-A", "model-b"},
-				Headers:        map[string]string{"X-Req": "1"},
-			},
-		},
-	}
-
-	w := &Watcher{authDir: authDir}
-	w.SetConfig(cfg)
-
-	auths := w.SnapshotCoreAuths()
-	if len(auths) != 1 {
-		t.Fatalf("expected 1 config auth entry, got %d", len(auths))
-	}
-
-	var claudeAPIKeyAuth *coreauth.Auth
-	for _, a := range auths {
-		if a.Provider == "claude" && a.Attributes["api_key"] == "claude-key" {
-			claudeAPIKeyAuth = a
-		}
-	}
-	if claudeAPIKeyAuth == nil {
-		t.Fatal("expected synthesized Claude API key auth")
-	}
-	expectedAPIKeyHash := diff.ComputeExcludedModelsHash([]string{"Model-A", "model-b"})
-	if claudeAPIKeyAuth.Attributes["excluded_models_hash"] != expectedAPIKeyHash {
-		t.Fatalf("expected API key excluded hash %s, got %s", expectedAPIKeyHash, claudeAPIKeyAuth.Attributes["excluded_models_hash"])
-	}
-	if claudeAPIKeyAuth.Attributes["auth_kind"] != "apikey" {
-		t.Fatalf("expected auth_kind=apikey, got %s", claudeAPIKeyAuth.Attributes["auth_kind"])
 	}
 }
 

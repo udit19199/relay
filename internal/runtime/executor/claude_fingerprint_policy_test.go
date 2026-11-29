@@ -96,14 +96,9 @@ func TestResolveClaudeFingerprintPolicy(t *testing.T) {
 			wantDiagnostics:  true,
 		},
 		{
-			name:   "api key claude-code-cli config entry",
-			apiKey: "key-config",
-			attrs:  map[string]string{"api_key": "key-config", "base_url": "https://gateway.example"},
-			cfg: &config.Config{ClaudeKey: []config.ClaudeKey{{
-				APIKey:             "key-config",
-				BaseURL:            "https://gateway.example",
-				FingerprintProfile: "claude-code-cli",
-			}}},
+			name:             "api key claude-code-cli attribute",
+			apiKey:           "key-config",
+			attrs:            map[string]string{"api_key": "key-config", "base_url": "https://gateway.example", "fingerprint_profile": "claude-code-cli"},
 			wantProfileOAuth: true,
 			wantSynthesize:   true,
 			wantMCP:          true,
@@ -297,14 +292,7 @@ func TestClaudeExecutor_ClaudeCodeCLIFingerprintOnThirdPartyGateway(t *testing.T
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey:             "key-claude-code-cli-fp",
-			BaseURL:            server.URL,
-			FingerprintProfile: "claude-code-cli",
-			Cloak:              &config.CloakConfig{Mode: "always"},
-		}},
-	}
+	cfg := &config.Config{}
 	executor := NewClaudeExecutor(cfg)
 	auth := &coreauth.Auth{
 		ID: "claude-code-cli-api-key",
@@ -396,9 +384,7 @@ func TestClaudeExecutor_OfficialAPIKeyDefaultRespectsClient(t *testing.T) {
 		"cliproxy.roundtripper",
 		http.RoundTripper(transport),
 	)
-	cfg := &config.Config{ClaudeKey: []config.ClaudeKey{{
-		APIKey: "key-official-default",
-	}}}
+	cfg := &config.Config{}
 	auth := &coreauth.Auth{
 		ID: "official-api-key-default",
 		Attributes: map[string]string{
@@ -493,10 +479,7 @@ func TestClaudeExecutor_OfficialAPIKeyClaudeCodeCLIFingerprintIncludesDiagnostic
 		"cliproxy.roundtripper",
 		http.RoundTripper(transport),
 	)
-	cfg := &config.Config{ClaudeKey: []config.ClaudeKey{{
-		APIKey:             "key-official-fp",
-		FingerprintProfile: "claude-code-cli",
-	}}}
+	cfg := &config.Config{}
 	auth := &coreauth.Auth{
 		ID: "official-api-key-fp",
 		Attributes: map[string]string{
@@ -557,12 +540,7 @@ func TestClaudeExecutor_ClaudeCodeCLIFingerprintStreamMatchesWirePolicy(t *testi
 	}))
 	defer server.Close()
 
-	cfg := &config.Config{ClaudeKey: []config.ClaudeKey{{
-		APIKey:             "key-claude-code-cli-stream",
-		BaseURL:            server.URL,
-		FingerprintProfile: "claude-code-cli",
-		Cloak:              &config.CloakConfig{Mode: "always"},
-	}}}
+	cfg := &config.Config{}
 	auth := &coreauth.Auth{
 		ID: "claude-code-cli-stream",
 		Attributes: map[string]string{
@@ -614,10 +592,7 @@ func TestClaudeExecutor_ClaudeCodeCLIFingerprintCountTokensKeepsNativeShape(t *t
 		"cliproxy.roundtripper",
 		http.RoundTripper(transport),
 	)
-	cfg := &config.Config{ClaudeKey: []config.ClaudeKey{{
-		APIKey:             "key-claude-code-cli-count",
-		FingerprintProfile: "claude-code-cli",
-	}}}
+	cfg := &config.Config{}
 	auth := &coreauth.Auth{
 		ID: "claude-code-cli-count",
 		Attributes: map[string]string{
@@ -853,11 +828,8 @@ func TestNormalizeClaudeFingerprintProfileWarnsOncePerValue(t *testing.T) {
 func TestResolveClaudeFingerprintPolicyIsOriginIndependent(t *testing.T) {
 	t.Parallel()
 
-	cfg := &config.Config{ClaudeKey: []config.ClaudeKey{{
-		APIKey:             "key-origin-independent",
-		FingerprintProfile: "claude-code-cli",
-	}}}
-	auth := &coreauth.Auth{Attributes: map[string]string{"api_key": "key-origin-independent"}}
+	cfg := &config.Config{}
+	auth := &coreauth.Auth{Attributes: map[string]string{"api_key": "key-origin-independent", "fingerprint_profile": "claude-code-cli"}}
 
 	policy := resolveClaudeFingerprintPolicy(cfg, auth, "key-origin-independent")
 	if !policy.ProfileClaudeCodeCLI || policy.AuthIsOAuthToken {
@@ -989,19 +961,14 @@ func TestClaudeExecutor_OfficialAPIKeyCloakNeverStripsClaudeCodeIdentity(t *test
 				http.RoundTripper(transport),
 			)
 
-			var customHeaders map[string]string
 			attrs := map[string]string{
-				"api_key": "sk-ant-api03-promotional-key",
+				"api_key":    "sk-ant-api03-promotional-key",
+				"cloak_mode": tc.mode,
 			}
 			if tc.customUA != "" {
-				customHeaders = map[string]string{"User-Agent": tc.customUA}
 				attrs["header:User-Agent"] = tc.customUA
 			}
-			cfg := &config.Config{ClaudeKey: []config.ClaudeKey{{
-				APIKey:  "sk-ant-api03-promotional-key",
-				Cloak:   &config.CloakConfig{Mode: tc.mode},
-				Headers: customHeaders,
-			}}}
+			cfg := &config.Config{}
 			auth := &coreauth.Auth{
 				ID:         "official-promotional-key",
 				Attributes: attrs,
@@ -1134,11 +1101,7 @@ func TestClaudeExecutor_UnconfiguredKeyPreservesConfirmedCallerIdentity(t *testi
 		http.RoundTripper(transport),
 	)
 
-	cfg := &config.Config{
-		ClaudeKey: []config.ClaudeKey{{
-			APIKey: "sk-ant-api03-global-disable-passthrough",
-		}},
-	}
+	cfg := &config.Config{}
 	auth := &coreauth.Auth{
 		ID: "official-global-disable-passthrough",
 		Attributes: map[string]string{

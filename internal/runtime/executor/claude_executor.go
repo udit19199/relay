@@ -407,8 +407,7 @@ func (e *ClaudeExecutor) supportsNativeToolSearch(toolSearch bool, auth *coreaut
 	if auth != nil && auth.Attributes != nil && strings.EqualFold(strings.TrimSpace(auth.Attributes["native_tool_search"]), "true") {
 		return true
 	}
-	entry := resolveClaudeKeyConfig(e.cfg, auth)
-	return entry != nil && entry.NativeToolSearch
+	return false
 }
 
 // applyNativeToolSearchFallback removes Codex tool_search from a Responses

@@ -1,10 +1,20 @@
 package diff
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"sort"
 	"strings"
 )
+
+func ComputeExcludedModelsHash(models []string) string {
+	if len(models) == 0 {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(strings.Join(models, "\n")))
+	return hex.EncodeToString(sum[:])
+}
 
 type ExcludedModelsSummary struct {
 	hash  string

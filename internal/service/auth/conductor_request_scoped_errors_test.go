@@ -773,59 +773,6 @@ func TestRequestScopedErrors_CountTokens_StopAndCooldown(t *testing.T) {
 	}
 }
 
-func TestRequestScopedErrors_ResolvedFromManagerConfig(t *testing.T) {
-
-	cfg := &internalconfig.Config{
-		ClaudeKey: []internalconfig.ClaudeKey{
-			{
-				APIKey: "sk-ant-test",
-				RequestScopedErrors: []internalconfig.RequestScopedErrorRule{
-					{
-						Status: 400,
-						Match:  []string{"from_config_rule"},
-						Action: "stop",
-					},
-				},
-			},
-		},
-	}
-	m := NewManager(nil, nil, nil)
-	m.SetConfig(cfg)
-
-	auth1 := &Auth{
-		ID:         "auth-config-resolve-1",
-		Provider:   "claude",
-		Status:     StatusActive,
-		Attributes: map[string]string{AttributeConfigIndex: "0", "priority": "10"},
-	}
-	reg := registry.GetGlobalRegistry()
-	reg.RegisterClient(auth1.ID, "claude", []*registry.ModelInfo{{ID: "claude-3"}})
-	t.Cleanup(func() {
-		reg.UnregisterClient(auth1.ID)
-	})
-
-	if _, err := m.Register(context.Background(), auth1); err != nil {
-		t.Fatalf("register auth1: %v", err)
-	}
-
-	execClaude := &mockCustomErrorExecutor{
-		identifier: "claude",
-		executeFn: func(ctx context.Context, auth *Auth, req coreexecutor.Request, opts coreexecutor.Options) (coreexecutor.Response, error) {
-			return coreexecutor.Response{}, customStatusError{code: 400, msg: "from_config_rule occurred"}
-		},
-	}
-	m.RegisterExecutor(execClaude)
-
-	_, errExec1 := m.Execute(context.Background(), []string{"claude"}, coreexecutor.Request{Model: "claude-3"}, coreexecutor.Options{})
-	if errExec1 == nil {
-		t.Fatal("expected error, got nil")
-	}
-	a1, _ := m.GetByID("auth-config-resolve-1")
-	if a1.Unavailable || !a1.NextRetryAfter.IsZero() {
-		t.Fatal("expected auth1 not to be in cooldown when resolved from manager config")
-	}
-}
-
 func TestRequestScopedErrors_NonMatching_FallsBackToDefault(t *testing.T) {
 
 	m := NewManager(nil, nil, nil)
