@@ -207,12 +207,20 @@ extension RelayAccount {
 /// OpenCode Go takes an API key.
 public enum RelayProvider: String, CaseIterable, Sendable {
     case claude
+    case xai
+    case codex
+    case devin
     case openCodeGo = "opencode-go"
 
     public var displayName: String {
         switch self {
         case .claude: "Claude"
+        case .xai: "xAI"
+        case .codex: "Codex"
+        case .devin: "Devin"
         case .openCodeGo: "OpenCode Go"
         }
     }
+
+    public var usesAPIKey: Bool { self == .openCodeGo }
 }

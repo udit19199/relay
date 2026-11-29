@@ -1,19 +1,19 @@
 # AGENTS.md
 
-Go 1.26+ proxy server providing OpenAI/Claude/Codex compatible APIs with OAuth and round-robin load balancing, plus its native macOS notch app in `macos/`.
+Go 1.26+ proxy server providing OpenAI/Claude/Codex compatible APIs with OAuth and round-robin load balancing, plus its native macOS menu-bar app in `macos/`.
 
 ## Repository
 - GitHub: https://github.com/udit19199/relay (Go module `github.com/udit19199/relay`). Started as a fork of https://github.com/router-for-me/CLIProxyAPI; upstream is never merged. Take ideas from upstream fixes and rewrite them here.
-- One repo for both parts: the Go proxy (everything outside `macos/`) and the Swift notch app (`macos/`). The former `sidekick` repo's history is merged into `macos/`.
+- One repo for both parts: the Go proxy (everything outside `macos/`) and the Swift menu-bar app (`macos/`). The former `sidekick` repo's history is merged into `macos/`.
 
-## Notch app (`macos/`)
-- Native Swift/AppKit, macOS only. The notch island is the only interface: it lists Relay's accounts with 5-hour and weekly usage, adds accounts through Relay's browser OAuth, and removes credentials. Relay serves every account at once, so the app never switches accounts or writes credential files.
-- The only contract between the two parts is Relay's management API at `127.0.0.1:8317`: `GET`/`DELETE /v0/management/auth-files`, `POST /v0/management/quota/fetch`, `*-auth-url`, `get-auth-status`, `oauth-session`. Go code never imports or launches Swift code, and the reverse. Keep these routes working; the app depends on them.
+## Menu-bar app (`macos/`)
+- Native SwiftUI/AppKit, macOS only. The menu-bar app is the control panel: it lists accounts with usage or provider status, adds all five providers, enables/disables accounts, resets cooldowns, and removes credentials. Relay serves every enabled account at once, so the app never switches accounts or writes credential files.
+- The only contract between the two parts is Relay's management API at `127.0.0.1:8317`: `GET`/`POST`/`DELETE /v8/management/credentials`, `PATCH /v8/management/credentials/status`, `POST /v8/management/credentials/quota/fetch`, `/v8/management/oauth/*`, and `POST /v8/management/routing/cooldown/reset`. Go code never imports or launches Swift code, and the reverse. Keep these routes working; the app depends on them.
 - OpenCode Go is a first-class account type: an auth file with `"type": "opencode-go"` and `"api_key"`. Relay fetches its rolling/weekly/monthly limits natively (`opencode_go_quota.go`) and serves inference through the OpenAI-compatible executor against `https://opencode.ai/inference/go/v1` (the synthesizer sets `base_url`, `api_key`, `User-Agent: relay`, `X-Opencode-Session: $CPA-SESSION-ID` which OpenCode Go requires, and prefix `opencode-go`; no config block). Models are discovered from `/models` on load and hourly (`internal/service/opencode_go_models.go`, last list kept on failure) and exposed only as `opencode-go/<model>`, so catalog entries like Claude models never shadow the native providers.
 - The app reads the management key from `~/.relay/management.key` (0600). It must match `remote-management.secret-key` in `~/.relay/config.yaml`.
 - `macos/Sources/RelayCore` holds the Relay API client and usage mapping only. Small concrete types; no protocol layers, no Keychain, no daemon, no menu-bar item.
-- Verify with `cd macos && swift build`, then package and install: `macos/scripts/package-local-app.sh`, replace `/Applications/Relay.app` with the built bundle, relaunch, and compare the island's numbers with `auth-files`.
-- `macos/` is GPL-3.0-or-later as a whole (MIT app sources plus GPL island code; see `macos/README.md`). The Go proxy stays MIT.
+- Verify with `cd macos && swift build`, then package and install: `macos/scripts/package-local-app.sh`, replace `/Applications/Relay.app` with the built bundle, relaunch, and compare the panel's accounts and numbers with `auth-files`.
+- `macos/` is MIT. The old GPL island implementation was removed; the historical GPL license text may remain only as documentation. The Go proxy stays MIT.
 
 ## Commands
 ```bash
@@ -71,7 +71,7 @@ go build -trimpath -ldflags "-s -w" -o test-output ./cmd/relay && rm test-output
 - Endpoints under the `/v0/management` base URL are deprecated and no longer maintained. For any feature changes, do not modify endpoints under `/v0/management` unless necessary to fix compilation errors. Exception: `/v0/management/quota/fetch` is the notch app's only quota route, so providers add their live readings there.
 
 ## Decisions
-- Product bar: do very few things reliably, with a notch-app sign-in flow under 10 seconds and a small, clean codebase that a user's coding agent can inspect and modify.
+- Product bar: do very few things reliably, with a menu-bar sign-in flow under 10 seconds and a small, clean codebase that a user's coding agent can inspect and modify.
 - Scope: Claude, Grok (xAI), Codex, Devin and OpenCode Go only, with credentials as files in `~/.relay/auths` (API-key accounts are JSON files beside the OAuth ones). Removed: Meta, media routes (images, video, speech, TTS), Google providers (Antigravity, Gemini, Vertex, AI Studio), Kimi, Home, LAN discovery, TUI, Postgres, git and S3 storage, plugins, localhost response compression, selling-access machinery, generic openai-compatibility config, config-based API keys, and single-value server knobs (TLS, host, allow-remote, body limit).
 - Routing: round-robin within priority tiers. Session affinity is always on (1 hour TTL, subagent inheritance) within the highest available tier, and a recovered higher-priority tier immediately beats an existing lower-tier binding (except `rebind-on: never`). The intended rule is that an account is chosen by when its limit resets, nothing else; main does not match that yet.
 - Cursor is linked through the Grok sign-in (`relay accounts add xai`), never through Cursor's private API.
@@ -81,11 +81,10 @@ go build -trimpath -ldflags "-s -w" -o test-output ./cmd/relay && rm test-output
 - Runs from LaunchAgent `com.relay.proxy`; binary `~/.local/bin/relay`; config `~/.relay/`; app `/Applications/Relay.app`.
 - New build: `go build -trimpath -ldflags "-s -w" -o ~/.local/bin/relay.new ./cmd/relay`, move it over `~/.local/bin/relay`, then `launchctl bootout gui/$(id -u)/com.relay.proxy` and `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.relay.proxy.plist`. A plain `kickstart -k` fails with OS_REASON_CODESIGNING; keep the previous binary.
 - Test requests must use a model name from `/v1/models`. A retired name returns "not found", Relay stops using that model on the account for about 12 hours, and `relay status` shows it "limited". Clear it with `POST /v8/management/routing/cooldown/reset {"auth_index": ...}` (the v0 `reset-quota` route does not work). `routing.cooldown.save-cooldown-status: true` keeps cooldowns across restarts.
-- Relay probes a blocked Claude account every 12 minutes (`internal/service/auth/quota_probe.go`) and reads live usage through `POST /v0/management/quota/fetch`. Known gap: usage fetched for the notch app never unblocks an account, so an early reset waits for the next probe.
-- Claude weekly limit: read `Anthropic-Ratelimit-Unified-7d-Utilization` by exact window name, never by substring (`...-7d_oi-...` is a smaller scoped allowance). The island shows % left; Claude's page shows % used.
+- Relay probes a blocked Claude account every 12 minutes (`internal/service/auth/quota_probe.go`) and reads live usage through `POST /v0/management/quota/fetch`. Known gap: usage fetched for the menu-bar app never unblocks an account, so an early reset waits for the next probe.
+- Claude weekly limit: read `Anthropic-Ratelimit-Unified-7d-Utilization` by exact window name, never by substring (`...-7d_oi-...` is a smaller scoped allowance). The app shows % left; Claude's page shows % used.
 - A Claude auth URL started through the API (`GET /v0/management/anthropic-auth-url` without `is_webui=true`) does not open the 54545 forwarder; pass the code to `http://127.0.0.1:8317/anthropic/callback?code=...&state=...`.
 
-## Notch app preferences
-- Island totals are pooled: 5H/WK is the average of every enabled Claude account; a passed reset counts as full; an account at 0% weekly adds 0 to the 5-hour pool until its weekly reset. OpenCode Go shows blue and Claude orange; the total stays Claude-only.
-- Limits are hidden after the island collapses by default, the open island stays short, and there is no "+N% in time" hint. Limit resets are handled automatically, never checked by hand.
-- Check open and close animations frame by frame (60 fps ffmpeg avfoundation recording) before calling motion done.
+## Menu-bar app preferences
+- Menu-bar totals are pooled: 5H/WK is the average of every enabled Claude account; a passed reset counts as full; an account at 0% weekly adds 0 to the 5-hour pool until its weekly reset. OpenCode Go shows blue and Claude orange; the menu-bar percent stays Claude-only.
+- The collapsed menu-bar item is percent text only. Limit resets are handled automatically, never checked by hand.

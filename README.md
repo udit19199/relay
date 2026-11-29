@@ -9,7 +9,7 @@ plan in the fallback order you set.
 
 You don't set it up by hand: you ask your coding agent to, and it uses Relay's
 command line (`relay setup`, `relay status`, `relay doctor`). An optional app
-in the Mac's notch shows what is left.
+in the Mac menu bar shows what is left.
 
 Relay is a personal project built on top of
 [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI). Most of the proxy is
@@ -53,7 +53,7 @@ flowchart LR
    account as cooling down and retries on another one. When every account of
    that provider is out, a fallback chain moves the request to the next plan,
    for example from Claude to OpenCode Go.
-4. Relay reads the limit headers on every response. The notch app shows them.
+4. Relay reads the limit headers on every response. The menu-bar app shows them.
 
 ## Accounts
 
@@ -197,23 +197,21 @@ export OPENAI_BASE_URL=http://127.0.0.1:8317/v1
 export OPENAI_API_KEY=<client_key>
 ```
 
-The notch app is optional. Build it with
+The menu-bar app is optional. Build it with
 `cd macos && ./scripts/package-local-app.sh` and copy
 `.build/release/Relay.app` to `/Applications`.
 
 ## Notch app
 
-The notch app talks to Relay only through its management API on
+The menu-bar app talks to Relay only through its management API on
 `127.0.0.1:8317`. It never reads or writes credential files itself.
 
-- The island shows the pooled 5-hour and weekly limit left across your Claude
+- The menu bar shows the pooled 5-hour limit left across your Claude
   accounts. Hover to open it and see each account with its reset time.
 - OpenCode Go has its own section with its rolling, weekly, and monthly limits.
 - Add Account opens Relay's browser sign-in. Remove deletes the credential from
   Relay, which cuts off every tool using it.
 
-On a Mac without a notch it shows as a small floating capsule at the top of the
-screen.
 
 ## Before you use it
 
@@ -234,10 +232,10 @@ Relay would not exist without these projects:
   translation, the provider sign-ins, account rotation, the 429 retry, and the
   management API all come from it. Relay's git history keeps their commits.
 - **[Codex Account Switcher](https://github.com/liuzhao1225/codex-account-switcher)**
-  by liuzhao1225 (MIT). The notch app started as a fork of this Mac app, and
+  by liuzhao1225 (MIT). The menu bar app started as a fork of this Mac app, and
   its history is merged into `macos/`.
 - **[vorssaint-utils](https://github.com/vorssaint/vorssaint-utils)** by
-  Vorssaint (GPL-3.0-or-later). The notch shape and island placement code is
+  Vorssaint (GPL-3.0-or-later). The old menu bar implementation used
   copied from it; those files carry its license header.
 
 What Relay adds on top:
@@ -248,7 +246,7 @@ What Relay adds on top:
   model aliases.
 - OpenCode Go as a built-in account: limits, model list, and requests, with no
   extra config block.
-- The notch app rebuilt as a client of the proxy: pooled limits across
+- The Mac app rebuilt as a menu-bar client of the proxy: pooled limits across
   accounts, per-account resets, adding and removing accounts.
 - Google providers and Antigravity turned off.
 
@@ -256,6 +254,6 @@ I wrote Relay with coding agents doing a lot of the typing, under my direction.
 
 ## License
 
-The proxy is MIT licensed, see [LICENSE](LICENSE). The notch app in `macos/`
+The proxy is MIT licensed, see [LICENSE](LICENSE). The menu bar app in `macos/`
 is GPL-3.0-or-later as a whole, because it includes GPL code from
 vorssaint-utils. See [macos/README.md](macos/README.md#license).

@@ -1,20 +1,19 @@
-# Relay notch UI
+# Relay menu-bar UI
 
-The Mac notch island is the only interface. It lists Relay's accounts with
-per-account 5-hour and weekly usage, adds accounts through Relay's browser
-OAuth, and removes credentials. Relay (the Go proxy in this repo) serves
-every account concurrently, so there is no account switching here: nothing
-closes, swaps, or rewrites credential files.
+The Mac menu-bar app is the control panel for Relay. Its collapsed menu-bar
+text shows the pooled Claude 5-hour percent when Relay has usage data. The
+panel lists every account, adds accounts, enables or disables accounts,
+resets cooldowns, and removes credentials. Relay serves every enabled
+account at once, so there is no account switching.
 
 ## Use
 
 1. Relay runs at `127.0.0.1:8317` (LaunchAgent `com.relay.proxy`).
-2. Launch Relay. It appears around the Mac's camera notch, or as a
-   floating capsule on a Mac without one.
-3. Expand the island to see accounts and usage. Add Account signs in
-   through the browser; the account appears when Relay saves it.
+2. Launch Relay. It appears as percent text in the menu bar.
+3. Open the panel to see accounts and usage. Add Account signs in through
+   the browser; xAI uses a device code shown in the panel.
 
-Relay talks to Relay's management API with the key in
+The app talks to Relay's management API with the key in
 `~/.relay/management.key` (0600). That value must match
 `remote-management.secret-key` in `~/.relay/config.yaml`.
 
@@ -34,9 +33,7 @@ The app bundle is written to `.build/release/Relay.app`.
 
 ## License
 
-Same mix as before the merge: the app sources are MIT, see
-[LICENSE](LICENSE); the notch island implementation copied from the
-Vorssaint experiment is GPL-3.0-or-later, see
-[LICENSE-GPL-3.0-or-later](LICENSE-GPL-3.0-or-later) and the SPDX headers
-in the covered files. The combined Relay app is distributed under
-GPL-3.0-or-later. The local app bundle includes both license texts.
+The app sources are MIT, see [LICENSE](LICENSE). The combined Relay app is
+now MIT as well. `LICENSE-GPL-3.0-or-later` remains only as the license text
+for removed historical island code; no GPL island implementation is in the
+current app.

@@ -66,7 +66,7 @@ public struct RelayClient: Sendable {
     // quota signals, so one call returns accounts and usage together.
     public func listAccounts() async throws -> [RelayAccount] {
         struct Response: Decodable { var files: [RelayAccount]? }
-        let response: Response = try await request(method: "GET", path: "/v0/management/auth-files")
+        let response: Response = try await request(method: "GET", path: "/v8/management/credentials")
         // Claude accounts first (they share the total row), then other providers.
         return (response.files ?? []).sorted {
             let leftClaude = $0.provider == RelayProvider.claude.rawValue
@@ -77,19 +77,25 @@ public struct RelayClient: Sendable {
         }
     }
 
+    public func startSignIn(provider: RelayProvider) async throws -> SignInStart {
+        struct Body: Encodable { var provider: String }
+        let response: SignInStart = try await request(
+            method: "POST", path: "/v8/management/oauth/auth-url",
+            body: JSONEncoder().encode(Body(provider: provider.rawValue))
+        )
+        guard response.url != nil, !response.state.isEmpty else { throw RelayError.malformedResponse }
+        return response
+    }
+
     public func startClaudeSignIn() async throws -> (url: URL, state: String) {
-        struct Response: Decodable { var url: String?; var state: String?; var error: String? }
-        let response: Response = try await request(method: "GET", path: "/v0/management/anthropic-auth-url")
-        if let error = response.error, !error.isEmpty { throw RelayError.serverMessage(error) }
-        guard let urlString = response.url, let url = URL(string: urlString),
-              let state = response.state, !state.isEmpty
-        else { throw RelayError.malformedResponse }
-        return (url, state)
+        let start = try await startSignIn(provider: .claude)
+        guard let url = start.url else { throw RelayError.malformedResponse }
+        return (url, start.state)
     }
 
     public func pollAddAccount(state: String) async throws -> AddAccountStatus {
         let response: StatusResponse = try await request(
-            method: "GET", path: "/v0/management/get-auth-status",
+            method: "GET", path: "/v8/management/oauth/status",
             query: [URLQueryItem(name: "state", value: state)]
         )
         switch response.status {
@@ -103,7 +109,7 @@ public struct RelayClient: Sendable {
 
     public func cancelAddAccount(state: String) async {
         let _: StatusResponse? = try? await request(
-            method: "DELETE", path: "/v0/management/oauth-session",
+            method: "DELETE", path: "/v8/management/oauth/session",
             query: [URLQueryItem(name: "state", value: state)]
         )
     }
@@ -111,7 +117,7 @@ public struct RelayClient: Sendable {
     public func removeAccount(name: String) async throws {
         struct Body: Encodable { var name: String }
         let response: StatusResponse = try await request(
-            method: "DELETE", path: "/v0/management/auth-files",
+            method: "DELETE", path: "/v8/management/credentials",
             body: JSONEncoder().encode(Body(name: name))
         )
         if response.status != "ok" {
@@ -122,10 +128,28 @@ public struct RelayClient: Sendable {
     /// Saves a credential file in Relay's auth directory; Relay loads it on its own.
     public func uploadAuthFile(name: String, json: Data) async throws {
         let response: StatusResponse = try await request(
-            method: "POST", path: "/v0/management/auth-files",
+            method: "POST", path: "/v8/management/credentials",
             query: [URLQueryItem(name: "name", value: name)], body: json
         )
         if response.status != "ok" { throw RelayError.serverMessage(response.error ?? "Relay did not save the account") }
+    }
+
+    public func setAccountDisabled(name: String, disabled: Bool) async throws {
+        struct Body: Encodable { var name: String; var disabled: Bool }
+        let response: StatusResponse = try await request(
+            method: "PATCH", path: "/v8/management/credentials/status",
+            body: JSONEncoder().encode(Body(name: name, disabled: disabled))
+        )
+        if let error = response.error, !error.isEmpty { throw RelayError.serverMessage(error) }
+    }
+
+    public func resetCooldown(authIndex: String) async throws {
+        struct Body: Encodable { var auth_index: String }
+        let response: StatusResponse = try await request(
+            method: "POST", path: "/v8/management/routing/cooldown/reset",
+            body: JSONEncoder().encode(Body(auth_index: authIndex))
+        )
+        if let error = response.error, !error.isEmpty { throw RelayError.serverMessage(error) }
     }
 
     // Relay's quota endpoint: OpenCode Go reports rolling, weekly and monthly
@@ -137,7 +161,7 @@ public struct RelayClient: Sendable {
         struct Group: Decodable { var buckets: [Bucket]? }
         struct Response: Decodable { var groups: [Group]? }
         let response: Response = try await request(
-            method: "POST", path: "/v0/management/quota/fetch",
+            method: "POST", path: "/v8/management/credentials/quota/fetch",
             body: JSONEncoder().encode(Body(auth_index: authIndex))
         )
         var windows: [String: (percent: Int, resetsAt: Date)] = [:]
@@ -202,6 +226,18 @@ public struct RelayClient: Sendable {
             }
             throw RelayError.requestFailed(http.statusCode)
         }
+    }
+}
+
+public struct SignInStart: Decodable, Sendable, Equatable {
+    public let url: URL?
+    public let state: String
+    public let flow: String?
+    public let userCode: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case url, state, flow
+        case userCode = "user_code"
     }
 }
 

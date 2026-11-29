@@ -171,28 +171,32 @@ open class AccountController {
         }
     }
 
-    // Opens Relay's OAuth URL in the browser; call openURL with the result,
-    // then the poll below completes the flow and refreshes the list.
-    public func beginClaudeSignIn() async -> URL? {
+    // Starts a provider sign-in. Browser flows open the returned URL; device
+    // flows also carry a user code to show in the panel.
+    public func beginSignIn(provider: RelayProvider) async -> SignInStart? {
         guard !isMutating, !isAddingAccount else { return nil }
         visibleError = nil
         isAddingAccount = true
         do {
-            let (url, state) = try await client.startClaudeSignIn()
-            addingState = state
+            let start = try await client.startSignIn(provider: provider)
+            addingState = start.state
             addAccountTask = Task { [weak self] in
                 guard let self else { return }
-                await self.pollAddAccount(state: state)
+                await self.pollAddAccount(state: start.state)
                 self.isAddingAccount = false
                 self.addingState = nil
                 self.addAccountTask = nil
             }
-            return url
+            return start
         } catch {
             isAddingAccount = false
             showError(error)
             return nil
         }
+    }
+
+    public func beginClaudeSignIn() async -> URL? {
+        await beginSignIn(provider: .claude)?.url
     }
 
     /// Saves an OpenCode Go key in Relay, then checks it by reading its usage.
@@ -263,6 +267,31 @@ open class AccountController {
             try? await Task.sleep(for: .seconds(2))
         }
         showError(RelayError.serverMessage("Sign-in timed out after 5 minutes. Try again."))
+    }
+
+    public func setAccountDisabled(id: String, disabled: Bool) async {
+        guard let account = accounts.first(where: { $0.id == id }), !isMutating else { return }
+        isMutating = true
+        defer { isMutating = false }
+        do {
+            try await client.setAccountDisabled(name: account.name, disabled: disabled)
+            await refreshAccounts()
+        } catch {
+            showError(error)
+        }
+    }
+
+    public func resetCooldown(id: String) async {
+        guard let account = accounts.first(where: { $0.id == id }), !isMutating else { return }
+        isMutating = true
+        defer { isMutating = false }
+        do {
+            try await client.resetCooldown(authIndex: account.authIndex)
+            await refreshAccounts()
+            refreshWeeklyUsage()
+        } catch {
+            showError(error)
+        }
     }
 
     public func removeAccount(id: String) async {

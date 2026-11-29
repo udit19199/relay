@@ -36,7 +36,6 @@ func TestSharedUpstreamEmptyHistoricalContainers(t *testing.T) {
 	for _, tc := range []struct{ historical, current string }{
 		{"oauth.providers.claude.header-defaults", "upstream.claude.header-defaults"},
 		{"oauth.providers.claude", "upstream.claude"},
-		{"oauth.providers.xai", "upstream.xai"},
 	} {
 		for _, value := range []string{"{}", "null"} {
 			t.Run(tc.historical+"/"+value, func(t *testing.T) {

@@ -1,30 +1,30 @@
 // SPDX-License-Identifier: MIT
 import RelayCore
-import AppKit
+import SwiftUI
 
 @main
-@MainActor
-enum RelayApp {
-    static func main() {
-        let application = NSApplication.shared
-        let delegate = RelayAppDelegate()
-        application.delegate = delegate
-        application.setActivationPolicy(.accessory)
-        application.run()
+struct RelayApp: App {
+    @StateObject private var model: AppModel
+
+    init() {
+        _model = StateObject(wrappedValue: AppModel.live())
     }
-}
 
-@MainActor
-final class RelayAppDelegate: NSObject, NSApplicationDelegate {
-    private var model: AppModel?
-    private var islandPanelController: DynamicIslandPanelController?
+    var body: some Scene {
+        MenuBarExtra {
+            MenuPanelView(model: model)
+                .frame(width: 430, height: 540)
+                .task { await model.startBackgroundUsageRefresh() }
+        } label: {
+            Text(menuTitle)
+        }
+        .menuBarExtraStyle(.window)
+    }
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        let model = AppModel.live()
-        let controller = DynamicIslandPanelController(model: model)
-        self.model = model
-        islandPanelController = controller
-        controller.show()
-        Task { await model.startBackgroundUsageRefresh() }
+    private var menuTitle: String {
+        let pool = model.pooledUsage(at: Date())
+        if let percent = pool.fiveHour?.remainingPercent { return "\(percent)%" }
+        if let percent = pool.weekly?.remainingPercent { return "\(percent)%" }
+        return "Relay"
     }
 }
