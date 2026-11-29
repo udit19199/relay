@@ -161,7 +161,7 @@ public struct RelayClient: Sendable {
         struct Group: Decodable { var buckets: [Bucket]? }
         struct Response: Decodable { var groups: [Group]? }
         let response: Response = try await request(
-            method: "POST", path: "/v8/management/credentials/quota/fetch",
+            method: "POST", path: "/v0/management/quota/fetch",
             body: JSONEncoder().encode(Body(auth_index: authIndex))
         )
         var windows: [String: (percent: Int, resetsAt: Date)] = [:]

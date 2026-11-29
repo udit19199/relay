@@ -8,8 +8,9 @@ holds no provider tokens and writes no credential files directly.
 - List accounts: `GET /v8/management/credentials` -> `files[]` with
   provider, name, auth index, disabled/unavailable state, and passive quota
   signals.
-- Usage per account: `POST /v8/management/credentials/quota/fetch` with
-  `auth_index` for providers with live quota support.
+- Usage per account: `POST /v0/management/quota/fetch` with
+  `auth_index` for providers with live quota support. This quota route has no
+  v8 replacement yet.
 - Add account: `POST /v8/management/oauth/auth-url` with `provider`; browser
   providers return `url` and `state`, while xAI also returns `flow: device`
   and normally `user_code`.
