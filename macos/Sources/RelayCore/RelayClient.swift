@@ -166,8 +166,10 @@ public struct RelayClient: Sendable {
         )
         var windows: [String: (percent: Int, resetsAt: Date)] = [:]
         for bucket in (response.groups ?? []).flatMap({ $0.buckets ?? [] }) {
-            guard let name = bucket.window, let fraction = bucket.remainingFraction,
-                  let resetsAt = bucket.resetTime.flatMap(RelayResetTime.parse) else { continue }
+            guard let name = bucket.window, let fraction = bucket.remainingFraction else { continue }
+            // Providers omit the reset time for a full window. Treat that as
+            // already reset; a partial window without a reset time is unusable.
+            guard let resetsAt = bucket.resetTime.flatMap(RelayResetTime.parse) ?? (fraction >= 1 ? Date() : nil) else { continue }
             windows[name] = (min(100, max(0, Int((fraction * 100).rounded()))), resetsAt)
         }
         guard let weekly = windows["weekly"] else { throw RelayError.malformedResponse }
