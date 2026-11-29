@@ -23,8 +23,8 @@ struct RelayApp: App {
 
     private var menuTitle: String {
         let pool = model.pooledUsage(at: Date())
-        if let percent = pool.fiveHour?.remainingPercent { return "\(percent)%" }
-        if let percent = pool.weekly?.remainingPercent { return "\(percent)%" }
+        let percents = [pool.fiveHour?.remainingPercent, pool.weekly?.remainingPercent].compactMap { $0 }
+        if let percent = percents.min() { return "\(percent)%" }
         return "Relay"
     }
 }

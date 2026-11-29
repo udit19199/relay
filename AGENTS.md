@@ -87,4 +87,4 @@ go build -trimpath -ldflags "-s -w" -o test-output ./cmd/relay && rm test-output
 
 ## Menu-bar app preferences
 - Menu-bar totals are pooled: 5H/WK is the average of every enabled Claude account; a passed reset counts as full; an account at 0% weekly adds 0 to the 5-hour pool until its weekly reset. OpenCode Go shows blue and Claude orange; the menu-bar percent stays Claude-only.
-- The collapsed menu-bar item is percent text only. Limit resets are handled automatically, never checked by hand.
+- The collapsed menu-bar item is the lower pooled Claude percent across the 5-hour and weekly windows. Limit resets are handled automatically, never checked by hand.
