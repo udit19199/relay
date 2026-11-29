@@ -27,6 +27,12 @@ struct MenuPanelView: View {
             }
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .onChange(of: model.isAddingAccount) { _, isAdding in
+            if !isAdding, flow == .oauthWaiting {
+                flow = nil
+                signIn = nil
+            }
+        }
         .confirmationDialog(
             removingAccount.map { "Remove \($0.email ?? $0.providerName)?" } ?? "Remove account",
             isPresented: Binding(get: { removingAccount != nil }, set: { if !$0 { removingAccount = nil } }),
