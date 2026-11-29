@@ -154,7 +154,7 @@ struct MenuPanelView: View {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(code, forType: .string)
                             copiedCode = true
-                            Task {
+                            Task { @MainActor in
                                 try? await Task.sleep(for: .seconds(1.5))
                                 copiedCode = false
                             }
