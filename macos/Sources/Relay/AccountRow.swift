@@ -150,7 +150,6 @@ struct AccountRow: View {
         )
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
-        .animation(.easeOut(duration: 0.12), value: isHovering)
     }
 
     @ViewBuilder
