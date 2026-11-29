@@ -155,7 +155,7 @@ struct AccountRow: View {
 
     @ViewBuilder
     private var usageCells: some View {
-        if account.provider == "xai", usageState.displayedUsage == nil {
+        if !account.usesQuotaEndpoint, usageState.displayedUsage == nil {
             Text("status only")
                 .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(.secondary)
