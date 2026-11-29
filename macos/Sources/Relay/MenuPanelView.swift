@@ -11,6 +11,7 @@ struct MenuPanelView: View {
     @State private var keyError: String?
     @State private var isSavingKey = false
     @State private var removingAccount: RelayAccount?
+    @State private var copiedCode = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -149,9 +150,14 @@ struct MenuPanelView: View {
                         .foregroundStyle(.secondary)
                     HStack {
                         Text(code).font(.title3.monospaced().weight(.semibold))
-                        Button("Copy") {
+                        Button(copiedCode ? "Copied" : "Copy") {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(code, forType: .string)
+                            copiedCode = true
+                            Task {
+                                try? await Task.sleep(for: .seconds(1.5))
+                                copiedCode = false
+                            }
                         }
                     }
                 }
@@ -244,7 +250,7 @@ private struct AccountLine: View {
             ProviderDot(provider: account.provider)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
-                    Text(title).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
+                    Text(title).font(.callout.weight(.medium)).lineLimit(1)
                     if account.disabled || account.unavailable {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .font(.system(size: 9))
@@ -263,10 +269,11 @@ private struct AccountLine: View {
                 Button("Remove Account…", role: .destructive, action: remove)
             } label: {
                 Image(systemName: "ellipsis")
-                    .frame(width: 22, height: 18)
+                    .frame(width: 28, height: 24)
                     .contentShape(Rectangle())
             }
             .menuIndicator(.hidden)
+            .accessibilityLabel("Account actions")
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 7)
