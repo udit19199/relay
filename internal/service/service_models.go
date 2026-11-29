@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/udit19199/relay/internal/config"
@@ -105,7 +107,7 @@ func (s *Service) registerModelsForAuthWithConfig(ctx context.Context, cfg *conf
 		}
 		models = applyExcludedModels(models, excluded)
 	case "xai":
-		models = registry.GetXAIModels()
+		models = xAIModelsForAuth(a, registry.GetXAIModels())
 		models = applyExcludedModels(models, excluded)
 	case "devin":
 		models = registry.GetDevinModels()
@@ -140,6 +142,35 @@ func (s *Service) registerModelsForAuthWithConfig(ctx context.Context, cfg *conf
 
 	published = s.unregisterModelsForAuthFenced(a, fence)
 	return published
+}
+
+func xAIModelsForAuth(a *coreauth.Auth, models []*ModelInfo) []*ModelInfo {
+	allowed := []string{"grok-4.7", "grok-4.7-build-fast", "grok-4.6", "grok-4.5"}
+	if xAIUsesOfficialAPI(a) {
+		allowed = []string{"grok-4.7", "grok-4.6", "grok-4.5", "grok-4.3", "grok-4.20-0309-reasoning", "grok-4.20-0309-non-reasoning", "grok-4.20-multi-agent-0309"}
+	}
+	out := make([]*ModelInfo, 0, len(allowed))
+	for _, model := range models {
+		if model != nil && slices.Contains(allowed, model.ID) {
+			out = append(out, model)
+		}
+	}
+	return out
+}
+
+func xAIUsesOfficialAPI(a *coreauth.Auth) bool {
+	if a == nil {
+		return true
+	}
+	if raw := strings.TrimSpace(a.Attributes["using_api"]); raw != "" {
+		if parsed, err := strconv.ParseBool(raw); err == nil {
+			return parsed
+		}
+	}
+	if raw := strings.TrimSpace(a.Attributes["auth_kind"]); raw != "" {
+		return !strings.EqualFold(raw, "oauth")
+	}
+	return true
 }
 
 func (s *Service) reconcileRegisteredModelStates(ctx context.Context, auth *coreauth.Auth) {
