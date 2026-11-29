@@ -9,6 +9,24 @@ enum UsageTable {
     static let spacing: CGFloat = 10
 }
 
+struct UsageTableHeader: View {
+    var body: some View {
+        HStack(spacing: UsageTable.spacing) {
+            Spacer(minLength: 0)
+            label("5-HOUR")
+            label("WEEKLY")
+        }
+        .padding(.horizontal, 10)
+    }
+
+    private func label(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 9, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .frame(width: UsageTable.windowWidth, alignment: .leading)
+    }
+}
+
 /// Total across every account, the first line of the table.
 struct PoolTableRow: View {
     let pool: PooledUsage
@@ -68,6 +86,12 @@ struct AccountRow: View {
             return usage.isBlocked(at: now) ? account.statusSummary : nil
         }
         return usageState.refreshError
+    }
+
+    private var statusOnlyText: String {
+        if account.disabled { return "disabled · no meter" }
+        if account.unavailable { return "limited · no meter" }
+        return "active · no meter"
     }
 
     private var monthly: (percent: Int, resetsAt: Date)? {
@@ -155,7 +179,7 @@ struct AccountRow: View {
     @ViewBuilder
     private var usageCells: some View {
         if !account.usesQuotaEndpoint, usageState.displayedUsage == nil {
-            Text("status only")
+            Text(statusOnlyText)
                 .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(.secondary)
                 .frame(width: UsageTable.windowWidth * 2 + UsageTable.spacing, alignment: .trailing)
@@ -217,7 +241,9 @@ struct UsageCell: View {
             Text(percent.map { "\($0)%" } ?? "—")
                 .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
                 .foregroundStyle(UsageTint.color(for: percent))
-                .frame(width: 36, alignment: .leading)
+                .lineLimit(1)
+                .minimumScaleFactor(0.9)
+                .frame(width: 42, alignment: .leading)
             if let detail {
                 Text(detail)
                     .font(.system(size: 10.5, weight: .medium).monospacedDigit())

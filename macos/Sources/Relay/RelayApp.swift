@@ -15,7 +15,6 @@ struct RelayApp: App {
     var body: some Scene {
         MenuBarExtra {
             MenuPanelView(model: model)
-                .frame(width: 430, height: 540)
         } label: {
             Text(menuTitle)
         }
