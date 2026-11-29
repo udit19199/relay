@@ -7,14 +7,15 @@ struct RelayApp: App {
     @StateObject private var model: AppModel
 
     init() {
-        _model = StateObject(wrappedValue: AppModel.live())
+        let appModel = AppModel.live()
+        _model = StateObject(wrappedValue: appModel)
+        Task { await appModel.startBackgroundUsageRefresh() }
     }
 
     var body: some Scene {
         MenuBarExtra {
             MenuPanelView(model: model)
                 .frame(width: 430, height: 540)
-                .task { await model.startBackgroundUsageRefresh() }
         } label: {
             Text(menuTitle)
         }
