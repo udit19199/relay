@@ -297,7 +297,7 @@ func (h *Handler) SetPostAuthPersistHook(hook coreauth.PostAuthHook) {
 
 // Middleware enforces access control for management endpoints.
 // All requests (local and remote) require a valid management key.
-// Additionally, remote access requires allow-remote-management=true.
+// Remote access requires MANAGEMENT_PASSWORD; localhost uses the configured key or local password.
 func (h *Handler) Middleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Header("X-CPA-VERSION", buildinfo.Version)
@@ -342,18 +342,11 @@ func (h *Handler) AuthenticateManagementKey(clientIP string, localClient bool, p
 
 	h.mu.Lock()
 	cfg := h.cfg
-	var (
-		allowRemote bool
-		secretHash  string
-	)
+	var secretHash string
 	if cfg != nil {
-		allowRemote = cfg.RemoteManagement.AllowRemote
 		secretHash = cfg.RemoteManagement.SecretKey
 	}
 	h.mu.Unlock()
-	if h.allowRemoteOverride {
-		allowRemote = true
-	}
 	envSecret := h.envSecret
 
 	now := time.Now()
@@ -371,7 +364,7 @@ func (h *Handler) AuthenticateManagementKey(clientIP string, localClient bool, p
 	}
 	h.attemptsMu.Unlock()
 
-	if !localClient && !allowRemote {
+	if !localClient && !h.allowRemoteOverride {
 		return false, http.StatusForbidden, "remote management disabled"
 	}
 

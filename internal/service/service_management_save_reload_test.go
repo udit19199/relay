@@ -64,7 +64,7 @@ func newIssue6631Harness(t *testing.T) *issue6631Harness {
 		t.Fatal(errHash)
 	}
 	configPath := filepath.Join(dir, "config.yaml")
-	raw := fmt.Sprintf("port: 8317\nauth-dir: %q\ndebug: false\nrequest-retry: 3\nmax-retry-interval: 0\nremote-management:\n  allow-remote: true\n  secret-key: %q\n", filepath.ToSlash(authDir), string(hashedKey))
+	raw := fmt.Sprintf("port: 8317\nauth-dir: %q\ndebug: false\nrequest-retry: 3\nmax-retry-interval: 0\nremote-management:\n  secret-key: %q\n", filepath.ToSlash(authDir), string(hashedKey))
 	if errWrite := os.WriteFile(configPath, []byte(raw), 0o600); errWrite != nil {
 		t.Fatal(errWrite)
 	}
@@ -138,6 +138,7 @@ func (h *issue6631Harness) put(path, value string) {
 	h.t.Helper()
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPut, "/v0/management/"+path, strings.NewReader(`{"value":`+value+`}`))
+	request.RemoteAddr = "127.0.0.1:1234"
 	request.Header.Set("Authorization", "Bearer "+issue6631ManagementKey)
 	request.Header.Set("Content-Type", "application/json")
 	h.handler.ServeHTTP(recorder, request)

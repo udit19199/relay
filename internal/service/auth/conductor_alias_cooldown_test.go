@@ -14,9 +14,7 @@ import (
 
 func TestManagerAliasQuotaFailoverWithUnobservedTargetModel(t *testing.T) {
 	for name, newSelector := range map[string]func() Selector{
-		"round-robin":          func() Selector { return &RoundRobinSelector{} },
-		"weighted-round-robin": func() Selector { return &RoundRobinSelector{} },
-		"fill-first":           func() Selector { return &RoundRobinSelector{} },
+		"round-robin": func() Selector { return &RoundRobinSelector{} },
 	} {
 		for _, path := range []string{"select", "execute", "stream"} {
 			t.Run(name+"/"+path, func(t *testing.T) {

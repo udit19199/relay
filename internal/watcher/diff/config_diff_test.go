@@ -78,8 +78,7 @@ func TestBuildConfigChangeDetails(t *testing.T) {
 		Port:    8080,
 		AuthDir: "/tmp/auth-old",
 		RemoteManagement: config.RemoteManagement{
-			AllowRemote: false,
-			SecretKey:   "old",
+			SecretKey: "old",
 		},
 		OAuthExcludedModels: map[string][]string{
 			"providerA": {"m1"},
@@ -91,8 +90,7 @@ func TestBuildConfigChangeDetails(t *testing.T) {
 		AuthDir: "/tmp/auth-new",
 		Codex:   config.CodexConfig{DisableCodexCloaking: true},
 		RemoteManagement: config.RemoteManagement{
-			AllowRemote: true,
-			SecretKey:   "new",
+			SecretKey: "new",
 		},
 		OAuthExcludedModels: map[string][]string{
 			"providerA": {"m1", "m2"},
@@ -104,7 +102,6 @@ func TestBuildConfigChangeDetails(t *testing.T) {
 
 	expectContains(t, details, "port: 8080 -> 9090")
 	expectContains(t, details, "auth-dir: /tmp/auth-old -> /tmp/auth-new")
-	expectContains(t, details, "remote-management.allow-remote: false -> true")
 	expectContains(t, details, "remote-management.secret-key: updated")
 	expectContains(t, details, "codex.disable-codex-cloaking: false -> true")
 	expectContains(t, details, "oauth-excluded-models[providera]: updated (1 -> 2 entries)")
@@ -314,8 +311,7 @@ func TestBuildConfigChangeDetails_AllBranches(t *testing.T) {
 			{APIKey: "x-old", BaseURL: "http://x-old", ProxyURL: "http://xp-old", Headers: map[string]string{"H": "1"}, ExcludedModels: []string{"x"}},
 		},
 		RemoteManagement: config.RemoteManagement{
-			AllowRemote: false,
-			SecretKey:   "old",
+			SecretKey: "old",
 		},
 		SDKConfig: config.SDKConfig{
 			RequestLog: false,
@@ -337,8 +333,7 @@ func TestBuildConfigChangeDetails_AllBranches(t *testing.T) {
 			{APIKey: "x-new", BaseURL: "http://x-new", ProxyURL: "http://xp-new", Headers: map[string]string{"H": "2"}, ExcludedModels: []string{"x", "y"}},
 		},
 		RemoteManagement: config.RemoteManagement{
-			AllowRemote: true,
-			SecretKey:   "",
+			SecretKey: "",
 		},
 		SDKConfig: config.SDKConfig{
 			RequestLog: true,
@@ -368,7 +363,6 @@ func TestBuildConfigChangeDetails_AllBranches(t *testing.T) {
 	expectContains(t, changes, "codex[0].excluded-models: updated (1 -> 2 entries)")
 	expectContains(t, changes, "oauth-excluded-models[p1]: updated (1 -> 2 entries)")
 	expectContains(t, changes, "oauth-excluded-models[p2]: added (1 entries)")
-	expectContains(t, changes, "remote-management.allow-remote: false -> true")
 	expectContains(t, changes, "remote-management.secret-key: deleted")
 }
 

@@ -37,10 +37,6 @@ server:
 
 # Management API settings
 management:
-  # Whether to allow remote (non-localhost) management access.
-  # When false, only localhost can access management endpoints (a key is still required).
-  allow-remote: false
-
   # Management key. If a plaintext value is provided here, it will be hashed on startup.
   # All management requests (even from localhost) require this key.
   # Leave empty to disable the Management API entirely (404 for /v0/management and /v8/management routes).
@@ -699,7 +695,6 @@ observability:
 # Old spellings shown for reference:
 #   port: 8317                       # now server.port
 #   remote-management:               # now management
-#     allow-remote: false
 #     secret-key: ""
 #   api-keys: ["your-api-key-1"]      # now access.api-keys
 #   request-retry: 3                 # now routing.retry.request-retry

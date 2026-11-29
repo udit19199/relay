@@ -396,7 +396,7 @@ access:
 	})
 
 	t.Run("v8 management chunked body exceeding limit returns 413", func(t *testing.T) {
-		rawCfg := "config-version: 8\nserver:\n  max-request-body-bytes: 32\nmanagement:\n  allow-remote: true\n  secret-key: mgmt-secret\n"
+		rawCfg := "config-version: 8\nserver:\n  max-request-body-bytes: 32\nmanagement:\n  secret-key: mgmt-secret\n"
 		cfgMgmt := parseTestServerConfigYAML(t, rawCfg)
 		srvMgmt := newTestServerWithConfig(t, cfgMgmt)
 		if errWrite := os.WriteFile(srvMgmt.configFilePath, []byte(rawCfg), 0o600); errWrite != nil {
@@ -411,6 +411,7 @@ access:
 			{http.MethodPut, "/v8/management/config"},
 		} {
 			reqMgmt := httptest.NewRequest(endpoint.method, endpoint.path, io.NopCloser(strings.NewReader(`{"version":"`+strings.Repeat("v", 128)+`"}`)))
+			reqMgmt.RemoteAddr = "127.0.0.1:1234"
 			reqMgmt.ContentLength = -1
 			reqMgmt.Header.Set("Authorization", "Bearer mgmt-secret")
 			reqMgmt.Header.Set("Content-Type", "application/json")

@@ -15,9 +15,7 @@ import (
 
 func TestManagerSessionAffinityAliasCooldownPreservesSelection(t *testing.T) {
 	for strategy, newFallback := range map[string]func() Selector{
-		"round-robin":          func() Selector { return &RoundRobinSelector{} },
-		"weighted-round-robin": func() Selector { return &RoundRobinSelector{} },
-		"fill-first":           func() Selector { return &RoundRobinSelector{} },
+		"round-robin": func() Selector { return &RoundRobinSelector{} },
 	} {
 		for _, mode := range []string{"no-session", "explicit-session", "lcp"} {
 			for _, path := range []string{"select", "execute", "stream"} {

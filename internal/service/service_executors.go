@@ -10,24 +10,6 @@ import (
 	coreauth "github.com/udit19199/relay/internal/service/auth"
 )
 
-func (s *Service) hasNativeOpenAICompatExecutorConfig(a *coreauth.Auth, providerKey string, cfg *config.Config) bool {
-	if a == nil {
-		return false
-	}
-	if a.Attributes != nil {
-		if strings.TrimSpace(a.Attributes["base_url"]) != "" {
-			return true
-		}
-		if strings.TrimSpace(a.Attributes["compat_name"]) != "" {
-			return true
-		}
-	}
-	if strings.EqualFold(strings.TrimSpace(a.Provider), "openai-compatibility") {
-		return true
-	}
-	return false
-}
-
 func (s *Service) ensureExecutorsForAuth(a *coreauth.Auth) {
 	s.ensureExecutorsForAuthWithContext(context.Background(), a, false)
 }
@@ -74,16 +56,12 @@ func baselineExecutorAuths() []*coreauth.Auth {
 		"claude",
 		"xai",
 		"devin",
-		"openai-compatibility",
 	}
 	auths := make([]*coreauth.Auth, 0, len(providers))
 	for _, provider := range providers {
 		auth := &coreauth.Auth{
 			ID:       provider,
 			Provider: provider,
-		}
-		if provider == "openai-compatibility" {
-			auth.Attributes = map[string]string{"compat_name": "openai-compatibility"}
 		}
 		auths = append(auths, auth)
 	}
@@ -155,28 +133,26 @@ func (s *Service) registerExecutorForAuth(a *coreauth.Auth, forceReplace bool) {
 	default:
 		providerKey := strings.ToLower(strings.TrimSpace(a.Provider))
 		if providerKey == "" {
-			providerKey = "openai-compatibility"
+			return
 		}
-		s.registerOpenAICompatProviderExecutor(providerKey, a, cfg, forceReplace, true)
+		s.registerOpenAICompatProviderExecutor(providerKey, a, cfg, forceReplace)
 	}
 }
 
-// registerOpenAICompatProviderExecutor binds a native OpenAI-compat executor, optionally
-// When respectNonOwned is true, an existing non-owned executor is preserved unless it is a
-// bare OpenAI-compat executor that can be replaced during re-registration.
-func (s *Service) registerOpenAICompatProviderExecutor(providerKey string, auth *coreauth.Auth, cfg *config.Config, forceReplace bool, respectNonOwned bool) {
+// registerOpenAICompatProviderExecutor binds a native OpenAI-compat executor.
+func (s *Service) registerOpenAICompatProviderExecutor(providerKey string, auth *coreauth.Auth, cfg *config.Config, forceReplace bool) {
 	if s == nil || s.coreManager == nil {
 		return
 	}
 	providerKey = strings.ToLower(strings.TrimSpace(providerKey))
 	if providerKey == "" {
-		providerKey = "openai-compatibility"
+		return
 	}
 	compatExecutor := executor.NewOpenAICompatExecutor(providerKey, cfg)
 	nextExecutor := coreauth.ProviderExecutor(compatExecutor)
 	if !forceReplace {
 		if existingExecutor, hasExecutor := s.coreManager.Executor(providerKey); hasExecutor {
-			if shouldKeepExistingOpenAICompatExecutor(s, existingExecutor, nextExecutor, cfg, respectNonOwned) {
+			if shouldKeepExistingOpenAICompatExecutor(s, existingExecutor, nextExecutor, cfg) {
 				return
 			}
 		}
@@ -184,21 +160,12 @@ func (s *Service) registerOpenAICompatProviderExecutor(providerKey string, auth 
 	s.coreManager.RegisterExecutor(nextExecutor)
 }
 
-func shouldKeepExistingOpenAICompatExecutor(s *Service, existing, next coreauth.ProviderExecutor, cfg *config.Config, respectNonOwned bool) bool {
+func shouldKeepExistingOpenAICompatExecutor(s *Service, existing, next coreauth.ProviderExecutor, cfg *config.Config) bool {
 	if existing == nil || next == nil {
 		return false
 	}
 	if cfgHolder, ok := existing.(interface{ UsesConfig(*config.Config) bool }); ok && !cfgHolder.UsesConfig(cfg) {
 		return false
-	}
-	_, existingBare := existing.(*executor.OpenAICompatExecutor)
-	_, nextBare := next.(*executor.OpenAICompatExecutor)
-	if existingBare && nextBare {
-		return true
-	}
-	if !respectNonOwned {
-		// Historical openai-compatibility path only short-circuits bare native executors.
-		return existingBare
 	}
 	return true
 }

@@ -173,7 +173,6 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *acc
 	}
 
 	engine.Use(corsMiddleware())
-	engine.Use(responseCompressionMiddleware())
 	openai.SetResponsesWebsocketCompressionEnabled(cfg.Codex.WebsocketCompressionEnabled())
 	s.exampleAPIKeySafeModeActive.Store(s.exampleAPIKeySafeModeRequired(cfg))
 	// Save initial YAML snapshot

@@ -36,7 +36,7 @@ func TestPutClaudeKeysConcurrentWithAuthFieldsPatch_Issue6559(t *testing.T) {
 	}
 
 	configPath := filepath.Join(authDir, "config.yaml")
-	initialYAML := fmt.Sprintf("port: 8317\nauth-dir: %q\nremote-management:\n  allow-remote: true\n  secret-key: %q\n", filepath.ToSlash(authDir), string(hashedSecret))
+	initialYAML := fmt.Sprintf("port: 8317\nauth-dir: %q\nremote-management:\n  secret-key: %q\n", filepath.ToSlash(authDir), string(hashedSecret))
 	if errWrite := os.WriteFile(configPath, []byte(initialYAML), 0o600); errWrite != nil {
 		t.Fatalf("write config file: %v", errWrite)
 	}
@@ -51,8 +51,7 @@ func TestPutClaudeKeysConcurrentWithAuthFieldsPatch_Issue6559(t *testing.T) {
 	cfg := &config.Config{
 		AuthDir: authDir,
 		RemoteManagement: config.RemoteManagement{
-			SecretKey:   string(hashedSecret),
-			AllowRemote: true,
+			SecretKey: string(hashedSecret),
 		},
 		ClaudeKey: []config.ClaudeKey{
 			{
@@ -138,6 +137,7 @@ func TestPutClaudeKeysConcurrentWithAuthFieldsPatch_Issue6559(t *testing.T) {
 			putBody := fmt.Sprintf(`[{"api-key":"sk-%d","base-url":"https://claude.example.com/v1","models":[{"name":"model-%d","alias":"alias-%d"}]}]`, i, i, i)
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodPut, "/v0/management/claude-api-key", strings.NewReader(putBody))
+			req.RemoteAddr = "127.0.0.1:1234"
 			req.Header.Set("Authorization", "Bearer "+secretKey)
 			req.Header.Set("Content-Type", "application/json")
 			handler.ServeHTTP(rec, req)
@@ -155,6 +155,7 @@ func TestPutClaudeKeysConcurrentWithAuthFieldsPatch_Issue6559(t *testing.T) {
 			patchBody := fmt.Sprintf(`{"name":%q,"prefix":"pfx-%d"}`, fileName, i)
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodPatch, "/v0/management/auth-files/fields", strings.NewReader(patchBody))
+			req.RemoteAddr = "127.0.0.1:1234"
 			req.Header.Set("Authorization", "Bearer "+secretKey)
 			req.Header.Set("Content-Type", "application/json")
 			handler.ServeHTTP(rec, req)
@@ -224,8 +225,7 @@ func TestPutClaudeKeysConcurrentWithConfigReloadAndAuthUpdate_Issue6559(t *testi
 		return &config.Config{
 			AuthDir: authDir,
 			RemoteManagement: config.RemoteManagement{
-				SecretKey:   string(hashedSecret),
-				AllowRemote: true,
+				SecretKey: string(hashedSecret),
 			},
 			ClaudeKey: []config.ClaudeKey{
 				{
@@ -294,6 +294,7 @@ func TestPutClaudeKeysConcurrentWithConfigReloadAndAuthUpdate_Issue6559(t *testi
 			putBody := fmt.Sprintf(`[{"api-key":"sk-%d","base-url":"https://claude.example.com/v1","models":[{"name":"model-%d","alias":"alias-%d"}]}]`, i, i, i)
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodPut, "/v0/management/claude-api-key", strings.NewReader(putBody))
+			req.RemoteAddr = "127.0.0.1:1234"
 			req.Header.Set("Authorization", "Bearer "+secretKey)
 			req.Header.Set("Content-Type", "application/json")
 			handler.ServeHTTP(rec, req)
@@ -311,6 +312,7 @@ func TestPutClaudeKeysConcurrentWithConfigReloadAndAuthUpdate_Issue6559(t *testi
 			patchBody := fmt.Sprintf(`{"name":%q,"prefix":"pfx-%d"}`, fileName, i)
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodPatch, "/v0/management/auth-files/fields", strings.NewReader(patchBody))
+			req.RemoteAddr = "127.0.0.1:1234"
 			req.Header.Set("Authorization", "Bearer "+secretKey)
 			req.Header.Set("Content-Type", "application/json")
 			handler.ServeHTTP(rec, req)

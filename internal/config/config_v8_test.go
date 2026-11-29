@@ -12,6 +12,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 	logtest "github.com/sirupsen/logrus/hooks/test"
+	"golang.org/x/crypto/bcrypt"
 	"gopkg.in/yaml.v3"
 )
 
@@ -147,7 +148,6 @@ func TestV8KeyInheritance(t *testing.T) {
 			raw := "request-retry: 9\napi-keys:\n  " + provider + ":\n" + `    - name: shared
       base-url: https://example.invalid
       priority: 7
-      prefix: group
       proxy-url: direct
       headers: {X-Group: yes}
       models: [{name: model, alias: alias}]
@@ -821,18 +821,19 @@ func TestV8LegacyNullRouting(t *testing.T) {
 
 func TestV8SecretHashResolvesReferences(t *testing.T) {
 	const secret = "test-management-reference-secret"
+	const overrideSecret = "test-management-override-secret"
 	for _, tc := range []struct {
-		name        string
-		raw         string
-		path        string
-		allowRemote bool
+		name      string
+		raw       string
+		path      string
+		plaintext string
 	}{
-		{"v8 alias", "defaults: &management\n  secret-key: " + secret + "\n  allow-remote: true\nmanagement: *management\nother: *management\n", "management", true},
-		{"v8 merge", "defaults: &management\n  secret-key: " + secret + "\n  allow-remote: true\nmanagement: {<<: *management, allow-remote: false}\nother: *management\n", "management", false},
-		{"v8 scalar alias", "password: &password " + secret + "\nmanagement: {secret-key: *password, allow-remote: true}\n", "management", true},
-		{"v8 root merge", "defaults: &root\n  management: {secret-key: " + secret + ", allow-remote: true}\n<<: *root\n", "management", true},
-		{"v8 wins legacy", "remote-management: {secret-key: stale-secret, allow-remote: false}\ndefaults: &management {secret-key: " + secret + ", allow-remote: true}\nmanagement: *management\n", "management", true},
-		{"legacy alias", "defaults: &management\n  secret-key: " + secret + "\n  allow-remote: true\nremote-management: *management\nother: *management\n", "remote-management", true},
+		{"v8 alias", "defaults: &management\n  secret-key: " + secret + "\nmanagement: *management\nother: *management\n", "management", secret},
+		{"v8 merge", "defaults: &management\n  secret-key: " + secret + "\nmanagement: {<<: *management, secret-key: " + overrideSecret + "}\nother: *management\n", "management", overrideSecret},
+		{"v8 scalar alias", "password: &password " + secret + "\nmanagement: {secret-key: *password}\n", "management", secret},
+		{"v8 root merge", "defaults: &root\n  management: {secret-key: " + secret + "}\n<<: *root\n", "management", secret},
+		{"v8 wins legacy", "remote-management: {secret-key: stale-secret}\ndefaults: &management {secret-key: " + secret + "}\nmanagement: *management\n", "management", secret},
+		{"legacy alias", "defaults: &management\n  secret-key: " + secret + "\nremote-management: *management\nother: *management\n", "remote-management", secret},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "config.yaml")
@@ -843,6 +844,9 @@ func TestV8SecretHashResolvesReferences(t *testing.T) {
 			cfg, err := LoadConfig(path)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if errCompare := bcrypt.CompareHashAndPassword([]byte(cfg.RemoteManagement.SecretKey), []byte(tc.plaintext)); errCompare != nil {
+				t.Fatalf("effective management secret does not hash %q: %v", tc.plaintext, errCompare)
 			}
 			saved, err := os.ReadFile(path)
 			if err != nil {
@@ -857,7 +861,7 @@ func TestV8SecretHashResolvesReferences(t *testing.T) {
 			if stored == nil || stored.Value != cfg.RemoteManagement.SecretKey || !looksLikeBcrypt(stored.Value) {
 				t.Fatal("effective management secret was not hashed at the correct path")
 			}
-			if cfg.RemoteManagement.AllowRemote != tc.allowRemote || cfg.Port != 8317 || !strings.Contains(string(saved), "# Keep this comment") {
+			if cfg.Port != 8317 || !strings.Contains(string(saved), "# Keep this comment") {
 				t.Fatal("hashing changed unrelated settings or comments")
 			}
 			if other := yamlPath(effective, "other.secret-key"); other != nil && other.Value != secret {
@@ -871,7 +875,7 @@ func TestV8SecretHashResolvesReferences(t *testing.T) {
 				t.Fatal(err)
 			}
 			second, err := os.ReadFile(path)
-			if err != nil || string(second) != string(saved) || reloaded.RemoteManagement.SecretKey != cfg.RemoteManagement.SecretKey || reloaded.RemoteManagement.AllowRemote != tc.allowRemote {
+			if err != nil || string(second) != string(saved) || reloaded.RemoteManagement.SecretKey != cfg.RemoteManagement.SecretKey {
 				t.Fatalf("second load changed the persisted hash or settings: %v", err)
 			}
 		})

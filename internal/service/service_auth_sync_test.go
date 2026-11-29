@@ -880,8 +880,7 @@ func TestEndToEndStatusPatch_RestoresModelsThroughServerPipeline(t *testing.T) {
 			APIKeys: []string{"test-key"},
 		},
 		RemoteManagement: config.RemoteManagement{
-			SecretKey:   string(hashedSecret),
-			AllowRemote: true,
+			SecretKey: string(hashedSecret),
 		},
 	}
 
@@ -923,6 +922,7 @@ func TestEndToEndStatusPatch_RestoresModelsThroughServerPipeline(t *testing.T) {
 	// 1. Confirm models exist before disabling
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/v0/management/auth-files/models?name="+fileName, nil)
+	req.RemoteAddr = "127.0.0.1:1234"
 	req.Header.Set("Authorization", "Bearer test-secret")
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -938,6 +938,7 @@ func TestEndToEndStatusPatch_RestoresModelsThroughServerPipeline(t *testing.T) {
 	// 2. Disable credential via PATCH /v0/management/auth-files/status
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPatch, "/v0/management/auth-files/status", strings.NewReader(`{"name":"`+fileName+`","disabled":true}`))
+	req.RemoteAddr = "127.0.0.1:1234"
 	req.Header.Set("Authorization", "Bearer test-secret")
 	req.Header.Set("Content-Type", "application/json")
 	handler.ServeHTTP(rec, req)
@@ -948,6 +949,7 @@ func TestEndToEndStatusPatch_RestoresModelsThroughServerPipeline(t *testing.T) {
 	// 3. Confirm GET /v0/management/auth-files/models returns empty list immediately
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/v0/management/auth-files/models?name="+fileName, nil)
+	req.RemoteAddr = "127.0.0.1:1234"
 	req.Header.Set("Authorization", "Bearer test-secret")
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -961,6 +963,7 @@ func TestEndToEndStatusPatch_RestoresModelsThroughServerPipeline(t *testing.T) {
 	// 4. Re-enable credential via PATCH /v0/management/auth-files/status
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPatch, "/v0/management/auth-files/status", strings.NewReader(`{"name":"`+fileName+`","disabled":false}`))
+	req.RemoteAddr = "127.0.0.1:1234"
 	req.Header.Set("Authorization", "Bearer test-secret")
 	req.Header.Set("Content-Type", "application/json")
 	handler.ServeHTTP(rec, req)
@@ -971,6 +974,7 @@ func TestEndToEndStatusPatch_RestoresModelsThroughServerPipeline(t *testing.T) {
 	// 5. Confirm models are synchronously restored immediately without restart
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/v0/management/auth-files/models?name="+fileName, nil)
+	req.RemoteAddr = "127.0.0.1:1234"
 	req.Header.Set("Authorization", "Bearer test-secret")
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -1381,8 +1385,7 @@ func TestEndToEndAuthFileReplacement_RestoresModelsInV1ModelsWithoutRestart(t *t
 			APIKeys: []string{"test-key"},
 		},
 		RemoteManagement: config.RemoteManagement{
-			SecretKey:   string(hashedSecret),
-			AllowRemote: true,
+			SecretKey: string(hashedSecret),
 		},
 	}
 
@@ -1505,6 +1508,7 @@ func TestEndToEndAuthFileReplacement_RestoresModelsInV1ModelsWithoutRestart(t *t
 
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/v0/management/auth-files", &body)
+	req.RemoteAddr = "127.0.0.1:1234"
 	req.Header.Set("Authorization", "Bearer test-secret")
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	handler.ServeHTTP(rec, req)
@@ -1565,8 +1569,7 @@ func TestEndToEndAuthFilePatch_RestoresModelsInV1ModelsWithoutRestart(t *testing
 			APIKeys: []string{"test-key"},
 		},
 		RemoteManagement: config.RemoteManagement{
-			SecretKey:   string(hashedSecret),
-			AllowRemote: true,
+			SecretKey: string(hashedSecret),
 		},
 	}
 
@@ -1657,6 +1660,7 @@ func TestEndToEndAuthFilePatch_RestoresModelsInV1ModelsWithoutRestart(t *testing
 	patchBody := fmt.Sprintf(`{"name":%q,"access_token":"token-fresh","id_token":%q}`, fileName, teamIDToken)
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPatch, "/v0/management/auth-files/fields", strings.NewReader(patchBody))
+	req.RemoteAddr = "127.0.0.1:1234"
 	req.Header.Set("Authorization", "Bearer test-secret")
 	req.Header.Set("Content-Type", "application/json")
 	handler.ServeHTTP(rec, req)

@@ -230,7 +230,7 @@ func TestSaveConfigPreserveComments_ClaudeCloakRemovedWhenNil(t *testing.T) {
 func TestSaveConfigPreserveComments_HeadersPrunedAndNonTargetMappingsPreserved(t *testing.T) {
 	configPath := filepath.Join(t.TempDir(), "config.yaml")
 	initialYAML := `remote-management:
-  allow-remote: true
+  secret-key: existing-management-key
 claude-api-key:
   - api-key: sk-ant-test
     headers:
@@ -243,7 +243,7 @@ claude-api-key:
 
 	cfg := &Config{
 		RemoteManagement: RemoteManagement{
-			AllowRemote: true,
+			SecretKey: "existing-management-key",
 		},
 		ClaudeKey: []ClaudeKey{
 			{
@@ -274,7 +274,7 @@ claude-api-key:
 	}
 
 	// Non-target root mapping (remote-management) must be preserved
-	if !strings.Contains(savedText, "allow-remote: true") {
-		t.Errorf("saved YAML lost 'allow-remote: true'; got:\n%s", savedText)
+	if !strings.Contains(savedText, "secret-key: existing-management-key") {
+		t.Errorf("saved YAML lost 'secret-key: existing-management-key'; got:\n%s", savedText)
 	}
 }

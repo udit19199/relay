@@ -178,7 +178,6 @@ func createConfig(p paths, port int) error {
 	}
 	config := fmt.Sprintf(`config-version: 8
 server:
-  host: "127.0.0.1"
   port: %d
 access:
   api-keys:

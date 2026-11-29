@@ -259,8 +259,6 @@ func (cfg *Config) EffectiveKVStorePath() string {
 
 // RemoteManagement holds management API configuration under 'remote-management'.
 type RemoteManagement struct {
-	// AllowRemote toggles remote (non-localhost) access to management API.
-	AllowRemote bool `yaml:"allow-remote"`
 	// SecretKey is the management key (plaintext or bcrypt hashed). YAML key intentionally 'secret-key'.
 	SecretKey string `yaml:"secret-key"`
 }
