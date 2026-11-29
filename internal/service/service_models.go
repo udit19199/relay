@@ -167,8 +167,21 @@ func xAIUsesOfficialAPI(a *coreauth.Auth) bool {
 			return parsed
 		}
 	}
+	if raw, ok := a.Metadata["using_api"]; ok {
+		switch value := raw.(type) {
+		case bool:
+			return value
+		case string:
+			if parsed, err := strconv.ParseBool(strings.TrimSpace(value)); err == nil {
+				return parsed
+			}
+		}
+	}
 	if raw := strings.TrimSpace(a.Attributes["auth_kind"]); raw != "" {
 		return !strings.EqualFold(raw, "oauth")
+	}
+	if raw, ok := a.Metadata["auth_kind"].(string); ok && strings.TrimSpace(raw) != "" {
+		return !strings.EqualFold(strings.TrimSpace(raw), "oauth")
 	}
 	return true
 }
