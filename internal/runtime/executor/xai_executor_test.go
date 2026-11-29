@@ -176,7 +176,7 @@ func TestXAIExecutorExecuteShapesResponsesRequest(t *testing.T) {
 	}))
 	defer server.Close()
 
-	exec := NewXAIExecutor(&config.Config{XAI: config.XAIConfig{InjectXSearch: true}})
+	exec := NewXAIExecutor(&config.Config{})
 	auth := &coreauth.Auth{
 		ID:       "xai-auth",
 		Provider: "xai",
@@ -250,22 +250,18 @@ func TestXAIExecutorExecuteShapesResponsesRequest(t *testing.T) {
 		t.Fatalf("input.2 exists, want consecutive reasoning item merged; body=%s", string(gotBody))
 	}
 	tools := ojson.GetBytes(gotBody, "tools").Array()
-	if len(tools) != 7 {
-		t.Fatalf("tools length = %d, want 7; body=%s", len(tools), string(gotBody))
+	if len(tools) != 6 {
+		t.Fatalf("tools length = %d, want 6; body=%s", len(tools), string(gotBody))
 	}
 	foundAutomationUpdate := false
 	foundNamespaceCustom := false
-	foundXSearch := false
 	for i, tool := range tools {
 		toolType := tool.Get("type").String()
 		if toolType == "image_generation" {
 			t.Fatalf("tools.%d.type = image_generation, want removed; body=%s", i, string(gotBody))
 		}
-		if toolType != "function" && toolType != "web_search" && toolType != "x_search" {
-			t.Fatalf("tools.%d.type = %q, want function, web_search, or x_search; body=%s", i, toolType, string(gotBody))
-		}
-		if toolType == "x_search" {
-			foundXSearch = true
+		if toolType != "function" && toolType != "web_search" {
+			t.Fatalf("tools.%d.type = %q, want function or web_search; body=%s", i, toolType, string(gotBody))
 		}
 		if toolType == "function" && !tool.Get("parameters").Exists() {
 			t.Fatalf("tools.%d.parameters missing for xAI function tool; body=%s", i, string(gotBody))
@@ -296,9 +292,6 @@ func TestXAIExecutorExecuteShapesResponsesRequest(t *testing.T) {
 	if !foundNamespaceCustom {
 		t.Fatalf("namespace custom tool was not moved to top-level tools; body=%s", string(gotBody))
 	}
-	if !foundXSearch {
-		t.Fatalf("native x_search tool was not injected; body=%s", string(gotBody))
-	}
 	if got := ojson.GetBytes(gotBody, "tool_choice.tools.0.name").String(); got != "codex_app__automation_update" {
 		t.Fatalf("tool_choice.tools.0.name = %q, want codex_app__automation_update; body=%s", got, string(gotBody))
 	}
@@ -308,22 +301,10 @@ func TestXAIExecutorExecuteShapesResponsesRequest(t *testing.T) {
 	if got := ojson.GetBytes(gotBody, "tool_choice.tools.1.name").String(); got != "lookup" {
 		t.Fatalf("tool_choice.tools.1.name = %q, want lookup; body=%s", got, string(gotBody))
 	}
-	if got := ojson.GetBytes(gotBody, "tool_choice.tools.2.type").String(); got != "x_search" {
-		t.Fatalf("tool_choice.tools.2.type = %q, want x_search; body=%s", got, string(gotBody))
-	}
 	for _, tool := range ojson.GetBytes(gotBody, "tool_choice.tools").Array() {
 		if tool.Get("type").String() == "web_search" {
 			t.Fatalf("web_search must not remain in allowed_tools: %s", string(gotBody))
 		}
-	}
-	xSearchAllowedCount := 0
-	for _, tool := range ojson.GetBytes(gotBody, "tool_choice.tools").Array() {
-		if tool.Get("type").String() == "x_search" {
-			xSearchAllowedCount++
-		}
-	}
-	if xSearchAllowedCount != 1 {
-		t.Fatalf("allowed_tools x_search count = %d, want 1; body=%s", xSearchAllowedCount, string(gotBody))
 	}
 	foundEncryptedReasoningInclude := false
 	for _, include := range ojson.GetBytes(gotBody, "include").Array() {
@@ -934,152 +915,6 @@ func TestXAIExecutorExecuteStreamAcceptsResponseIncomplete(t *testing.T) {
 	}
 }
 
-func TestXAIExecutorPrepareHonorsInjectXSearchConfig(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name        string
-		cfg         *config.Config
-		wantXSearch bool
-	}{
-		{name: "default disabled", cfg: &config.Config{}, wantXSearch: false},
-		{name: "explicitly enabled", cfg: &config.Config{XAI: config.XAIConfig{InjectXSearch: true}}, wantXSearch: true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			exec := NewXAIExecutor(tt.cfg)
-			prepared, errPrepare := exec.prepareResponsesRequest(context.Background(), coreexecutor.Request{
-				Model: "grok-4.5",
-				Payload: []byte(`{
-					"model":"grok-4.5",
-					"input":"search the web",
-					"tools":[{"type":"function","name":"web_search","parameters":{"type":"object"}}],
-					"tool_choice":{"type":"allowed_tools","tools":[{"type":"function","name":"web_search"}]}
-				}`),
-			}, coreexecutor.Options{
-				SourceFormat: translatorreg.FormatOpenAIResponse,
-				Stream:       false,
-			}, false)
-			if errPrepare != nil {
-				t.Fatalf("prepareResponsesRequest() error = %v", errPrepare)
-			}
-
-			wantXSearchCount := 0
-			if tt.wantXSearch {
-				wantXSearchCount = 1
-			}
-			tools := ojson.GetBytes(prepared.body, "tools").Array()
-			if len(tools) != 1+wantXSearchCount {
-				t.Fatalf("tools length = %d, want %d; body=%s", len(tools), 1+wantXSearchCount, prepared.body)
-			}
-			if got := tools[0].Get("name").String(); got != "clientfn_web_search" {
-				t.Fatalf("client web_search tool missing or not aliased; body=%s", prepared.body)
-			}
-			xSearchTools := 0
-			for _, tool := range tools {
-				if tool.Get("type").String() == "x_search" {
-					xSearchTools++
-				}
-			}
-			if xSearchTools != wantXSearchCount {
-				t.Fatalf("x_search tools = %d, want %d; body=%s", xSearchTools, wantXSearchCount, prepared.body)
-			}
-
-			xSearchAllowed := 0
-			for _, tool := range ojson.GetBytes(prepared.body, "tool_choice.tools").Array() {
-				if tool.Get("type").String() == "x_search" {
-					xSearchAllowed++
-				}
-			}
-			if xSearchAllowed != wantXSearchCount {
-				t.Fatalf("allowed x_search tools = %d, want %d; body=%s", xSearchAllowed, wantXSearchCount, prepared.body)
-			}
-			if prepared.filterInternalXSearch != tt.wantXSearch {
-				t.Fatalf("filterInternalXSearch = %t, want %t", prepared.filterInternalXSearch, tt.wantXSearch)
-			}
-		})
-	}
-}
-
-func TestEnsureXAINativeXSearchTool(t *testing.T) {
-	t.Parallel()
-
-	// Missing tools array: inject a top-level x_search tool.
-	out := ensureXAINativeXSearchTool([]byte(`{"model":"grok-4.5","input":"hi"}`))
-	tools := ojson.GetBytes(out, "tools").Array()
-	if len(tools) != 1 {
-		t.Fatalf("tools length = %d, want 1; body=%s", len(tools), out)
-	}
-	if got := tools[0].Get("type").String(); got != "x_search" {
-		t.Fatalf("tools.0.type = %q, want x_search; body=%s", got, out)
-	}
-
-	// Existing tools without x_search: append once.
-	out = ensureXAINativeXSearchTool([]byte(`{"tools":[{"type":"web_search"},{"type":"function","name":"lookup","parameters":{"type":"object"}}]}`))
-	tools = ojson.GetBytes(out, "tools").Array()
-	if len(tools) != 3 {
-		t.Fatalf("tools length = %d, want 3; body=%s", len(tools), out)
-	}
-	if got := tools[2].Get("type").String(); got != "x_search" {
-		t.Fatalf("tools.2.type = %q, want x_search; body=%s", got, out)
-	}
-
-	// Already present: leave body unchanged (no duplicate).
-	in := []byte(`{"tools":[{"type":"function","name":"lookup","parameters":{"type":"object"}},{"type":"x_search"}]}`)
-	out = ensureXAINativeXSearchTool(in)
-	tools = ojson.GetBytes(out, "tools").Array()
-	if len(tools) != 2 {
-		t.Fatalf("tools length = %d, want 2; body=%s", len(tools), out)
-	}
-	xSearchCount := 0
-	for _, tool := range tools {
-		if tool.Get("type").String() == "x_search" {
-			xSearchCount++
-		}
-	}
-	if xSearchCount != 1 {
-		t.Fatalf("x_search count = %d, want 1; body=%s", xSearchCount, out)
-	}
-
-	// allowed_tools without x_search: append once so Grok may select it.
-	out = ensureXAINativeXSearchTool([]byte(`{
-		"tools":[{"type":"function","name":"lookup","parameters":{"type":"object"}}],
-		"tool_choice":{"type":"allowed_tools","tools":[{"type":"function","name":"lookup"}]}
-	}`))
-	if got := ojson.GetBytes(out, "tools.1.type").String(); got != "x_search" {
-		t.Fatalf("tools.1.type = %q, want x_search; body=%s", got, out)
-	}
-	if got := ojson.GetBytes(out, "tool_choice.tools.1.type").String(); got != "x_search" {
-		t.Fatalf("tool_choice.tools.1.type = %q, want x_search; body=%s", got, out)
-	}
-
-	// allowed_tools already lists x_search: do not duplicate.
-	out = ensureXAINativeXSearchTool([]byte(`{
-		"tools":[{"type":"web_search"},{"type":"x_search"}],
-		"tool_choice":{"type":"allowed_tools","tools":[{"type":"web_search"},{"type":"x_search"}]}
-	}`))
-	tools = ojson.GetBytes(out, "tools").Array()
-	if len(tools) != 2 {
-		t.Fatalf("tools length = %d, want 2; body=%s", len(tools), out)
-	}
-	allowed := ojson.GetBytes(out, "tool_choice.tools").Array()
-	if len(allowed) != 2 {
-		t.Fatalf("tool_choice.tools length = %d, want 2; body=%s", len(allowed), out)
-	}
-	xSearchAllowed := 0
-	for _, tool := range allowed {
-		if tool.Get("type").String() == "x_search" {
-			xSearchAllowed++
-		}
-	}
-	if xSearchAllowed != 1 {
-		t.Fatalf("allowed_tools x_search count = %d, want 1; body=%s", xSearchAllowed, out)
-	}
-}
-
 func TestXAIExecutorPrepareNormalizesClaudeWebSearchToolChoice(t *testing.T) {
 	t.Parallel()
 
@@ -1421,10 +1256,10 @@ func TestXAIExecutorPrepareRewritesImageGenerationAllowedToolsToRequired(t *test
 	}
 }
 
-func TestXAIExecutorPrepareForcedImageGenerationDropsOtherToolsAndSkipsXSearchInject(t *testing.T) {
+func TestXAIExecutorPrepareForcedImageGenerationDropsOtherTools(t *testing.T) {
 	t.Parallel()
 
-	exec := NewXAIExecutor(&config.Config{XAI: config.XAIConfig{InjectXSearch: true}})
+	exec := NewXAIExecutor(&config.Config{})
 	prepared, err := exec.prepareResponsesRequest(context.Background(), coreexecutor.Request{
 		Model: "grok-4.6",
 		Payload: []byte(`{
@@ -1554,10 +1389,10 @@ func TestXAIExecutorPrepareRewritesWebSearchAllowedToolsToRequired(t *testing.T)
 	}
 }
 
-func TestXAIExecutorPrepareForcedWebSearchDropsOtherToolsAndSkipsXSearchInject(t *testing.T) {
+func TestXAIExecutorPrepareForcedWebSearchDropsOtherTools(t *testing.T) {
 	t.Parallel()
 
-	exec := NewXAIExecutor(&config.Config{XAI: config.XAIConfig{InjectXSearch: true}})
+	exec := NewXAIExecutor(&config.Config{})
 	prepared, err := exec.prepareResponsesRequest(context.Background(), coreexecutor.Request{
 		Model: "grok-4.6",
 		Payload: []byte(`{
@@ -1661,10 +1496,10 @@ func TestXAIExecutorPrepareStripsWebSearchFromMixedAllowedTools(t *testing.T) {
 	}
 }
 
-func TestXAIExecutorPrepareDropsOrphanedToolChoiceBeforeXSearchInject(t *testing.T) {
+func TestXAIExecutorPrepareDropsOrphanedToolChoice(t *testing.T) {
 	t.Parallel()
 
-	exec := NewXAIExecutor(&config.Config{XAI: config.XAIConfig{InjectXSearch: true}})
+	exec := NewXAIExecutor(&config.Config{})
 	prepared, err := exec.prepareResponsesRequest(context.Background(), coreexecutor.Request{
 		Model: "grok-4.5",
 		// image_generation is stripped by normalizeXAITools; without pruning, the
@@ -1684,11 +1519,8 @@ func TestXAIExecutorPrepareDropsOrphanedToolChoiceBeforeXSearchInject(t *testing
 	}
 
 	tools := ojson.GetBytes(prepared.body, "tools").Array()
-	if len(tools) != 1 {
-		t.Fatalf("tools length = %d, want 1; body=%s", len(tools), prepared.body)
-	}
-	if got := tools[0].Get("type").String(); got != "x_search" {
-		t.Fatalf("tools.0.type = %q, want x_search; body=%s", got, prepared.body)
+	if len(tools) != 0 {
+		t.Fatalf("tools length = %d, want 0; body=%s", len(tools), prepared.body)
 	}
 	if ojson.GetBytes(prepared.body, "tool_choice").Exists() {
 		t.Fatalf("orphaned image_generation tool_choice must not reach upstream: %s", prepared.body)
@@ -1928,72 +1760,6 @@ func TestXAIExecutorPrepareResponsesRequestAddsObjectTypeToRootUnionBranches(t *
 				t.Fatalf("oneOf constraints changed: %s", parameters.Raw)
 			}
 		})
-	}
-}
-
-func TestXAIExecutorPrepareAllowedToolsSyncsInjectedXSearch(t *testing.T) {
-	t.Parallel()
-
-	exec := NewXAIExecutor(&config.Config{XAI: config.XAIConfig{InjectXSearch: true}})
-	prepared, err := exec.prepareResponsesRequest(context.Background(), coreexecutor.Request{
-		Model: "grok-4.5",
-		// Only image_generation remains after client filtering of tool_search-like
-		// tools is not relevant here: normalizeXAITools drops image_generation and
-		// we inject x_search, while allowed_tools must be rewritten so Grok can
-		// choose the injected tool and not a deleted one.
-		Payload: []byte(`{
-			"model":"grok-4.5",
-			"input":"search X",
-			"tools":[{"type":"image_generation"},{"type":"function","name":"lookup","parameters":{"type":"object"}}],
-			"tool_choice":{"type":"allowed_tools","tools":[
-				{"type":"image_generation"},
-				{"type":"function","name":"lookup"}
-			]}
-		}`),
-	}, coreexecutor.Options{
-		SourceFormat: translatorreg.FormatOpenAIResponse,
-		Stream:       false,
-	}, false)
-	if err != nil {
-		t.Fatalf("prepareResponsesRequest() error = %v", err)
-	}
-
-	tools := ojson.GetBytes(prepared.body, "tools").Array()
-	if len(tools) != 2 {
-		t.Fatalf("tools length = %d, want 2; body=%s", len(tools), prepared.body)
-	}
-	foundLookup := false
-	foundXSearch := false
-	for _, tool := range tools {
-		switch tool.Get("type").String() {
-		case "function":
-			if tool.Get("name").String() == "lookup" {
-				foundLookup = true
-			}
-		case "x_search":
-			foundXSearch = true
-		case "image_generation":
-			t.Fatalf("image_generation must be removed; body=%s", prepared.body)
-		}
-	}
-	if !foundLookup || !foundXSearch {
-		t.Fatalf("expected lookup + x_search tools; body=%s", prepared.body)
-	}
-
-	allowed := ojson.GetBytes(prepared.body, "tool_choice.tools").Array()
-	if len(allowed) != 2 {
-		t.Fatalf("tool_choice.tools length = %d, want 2; body=%s", len(allowed), prepared.body)
-	}
-	if got := allowed[0].Get("name").String(); got != "lookup" {
-		t.Fatalf("tool_choice.tools.0.name = %q, want lookup; body=%s", got, prepared.body)
-	}
-	if got := allowed[1].Get("type").String(); got != "x_search" {
-		t.Fatalf("tool_choice.tools.1.type = %q, want x_search; body=%s", got, prepared.body)
-	}
-	for _, tool := range allowed {
-		if tool.Get("type").String() == "image_generation" {
-			t.Fatalf("orphaned image_generation choice leaked: %s", prepared.body)
-		}
 	}
 }
 
@@ -3301,7 +3067,7 @@ func TestXAIExecutorExecuteStreamFiltersToolSearchTool(t *testing.T) {
 	}))
 	defer server.Close()
 
-	exec := NewXAIExecutor(&config.Config{XAI: config.XAIConfig{InjectXSearch: true}})
+	exec := NewXAIExecutor(&config.Config{})
 	auth := &coreauth.Auth{
 		Provider:   "xai",
 		Attributes: map[string]string{"base_url": server.URL},
@@ -3330,8 +3096,8 @@ func TestXAIExecutorExecuteStreamFiltersToolSearchTool(t *testing.T) {
 		t.Fatalf("retained patch was not actually bridged: %s", output)
 	}
 	tools := ojson.GetBytes(gotBody, "tools").Array()
-	if len(tools) != 7 {
-		t.Fatalf("tools length = %d, want 7; body=%s", len(tools), string(gotBody))
+	if len(tools) != 6 {
+		t.Fatalf("tools length = %d, want 6; body=%s", len(tools), string(gotBody))
 	}
 	if ojson.GetBytes(gotBody, "input.0.content").Exists() {
 		t.Fatalf("input.0.content exists, want removed; body=%s", string(gotBody))
@@ -3353,7 +3119,6 @@ func TestXAIExecutorExecuteStreamFiltersToolSearchTool(t *testing.T) {
 	}
 	foundAutomationUpdate := false
 	foundNamespaceCustom := false
-	foundXSearch := false
 	for i, tool := range tools {
 		toolType := tool.Get("type").String()
 		if toolType == "image_generation" {
@@ -3376,9 +3141,6 @@ func TestXAIExecutorExecuteStreamFiltersToolSearchTool(t *testing.T) {
 		case "codex_app__namespace_custom":
 			foundNamespaceCustom = true
 		}
-		if toolType == "x_search" {
-			foundXSearch = true
-		}
 		if toolType == "web_search" {
 			if tool.Get("external_web_access").Exists() {
 				t.Fatalf("tools.%d.external_web_access exists, want removed; body=%s", i, string(gotBody))
@@ -3393,9 +3155,6 @@ func TestXAIExecutorExecuteStreamFiltersToolSearchTool(t *testing.T) {
 	}
 	if !foundNamespaceCustom {
 		t.Fatalf("namespace custom tool was not moved to top-level tools; body=%s", string(gotBody))
-	}
-	if !foundXSearch {
-		t.Fatalf("native x_search tool was not injected; body=%s", string(gotBody))
 	}
 }
 
@@ -4124,51 +3883,6 @@ func TestRestoreXAINamespaceToolCalls_FoldModePreservesNonDispatcherArgumentsDon
 	}
 }
 
-func TestPrepareResponsesRequest_CapsAt200WithInjectXSearch(t *testing.T) {
-	// 20 namespaces with 10 tools each = 200 tools.
-	// With InjectXSearch = true, total count = 201 > 200, so it must fold into 20 dispatchers + 1 x_search = 21 tools!
-	var nsList []string
-	for i := 0; i < 20; i++ {
-		var childTools []string
-		for j := 0; j < 10; j++ {
-			childTools = append(childTools, fmt.Sprintf(`{"type":"function","name":"tool_%d","parameters":{"type":"object"}}`, j))
-		}
-		nsList = append(nsList, fmt.Sprintf(`{"type":"namespace","name":"mcp__app_%d","tools":[%s]}`, i, strings.Join(childTools, ",")))
-	}
-	payload := []byte(fmt.Sprintf(`{"model":"grok-4.6","tools":[%s],"input":[{"role":"user","content":"hi"}]}`, strings.Join(nsList, ",")))
-
-	exec := NewXAIExecutor(&config.Config{
-		XAI: config.XAIConfig{InjectXSearch: true},
-	})
-	prepared, err := exec.prepareResponsesRequestTo(context.Background(), coreexecutor.Request{
-		Model:   "grok-4.6",
-		Payload: payload,
-	}, coreexecutor.Options{
-		SourceFormat: translatorreg.FormatOpenAIResponse,
-	}, false, translatorreg.FormatOpenAIResponse)
-	if err != nil {
-		t.Fatalf("prepareResponsesRequestTo error = %v", err)
-	}
-
-	tools := ojson.GetBytes(prepared.body, "tools").Array()
-	if len(tools) > 200 {
-		t.Fatalf("prepared tools length = %d, want <= 200", len(tools))
-	}
-	if len(tools) != 21 {
-		t.Fatalf("prepared tools length = %d, want 21 (20 dispatchers + 1 x_search); body=%s", len(tools), string(prepared.body))
-	}
-	hasXSearch := false
-	for _, tool := range tools {
-		if tool.Get("type").String() == "x_search" {
-			hasXSearch = true
-			break
-		}
-	}
-	if !hasXSearch {
-		t.Fatalf("x_search tool was not preserved; body=%s", string(prepared.body))
-	}
-}
-
 func TestRestoreXAINamespaceToolCalls_FlattenModePreservesNameInArgumentsDone(t *testing.T) {
 	// In flatten mode (<= 200), refs isDispatcher = false
 	refs := map[string]xaiNamespaceToolRef{
@@ -4400,7 +4114,7 @@ func TestXAIShouldFoldNamespaceTools_DeduplicatesAcrossAdditionalTools(t *testin
 	ns := fmt.Sprintf(`{"type":"namespace","name":"mcp__app","tools":[%s]}`, strings.Join(childTools, ","))
 	body := []byte(fmt.Sprintf(`{"tools":[%s],"input":[{"type":"additional_tools","role":"developer","tools":[%s]},{"role":"user","content":"hi"}]}`, ns, ns))
 
-	if xaiShouldFoldNamespaceTools(body, false) {
+	if xaiShouldFoldNamespaceTools(body) {
 		t.Fatalf("xaiShouldFoldNamespaceTools should be false when 120 + 120 overlapping tools deduplicate to 120 (<= %d)", xaiMaxTools)
 	}
 	out := promoteXAIAdditionalTools(normalizeXAITools(body))
@@ -4419,7 +4133,7 @@ func TestXAIShouldFoldNamespaceTools_DeduplicatesAcrossAdditionalTools(t *testin
 	histNS := fmt.Sprintf(`{"type":"namespace","name":"clock","tools":[{"type":"function","name":"sleep","description":"history sleep","parameters":{"type":"object"}},{"type":"function","name":"alarm","description":"history alarm","parameters":{"type":"object"}}]},{"type":"namespace","name":"mcp__extra","tools":[%s]}`, strings.Join(extraTools, ","))
 	foldBody := []byte(fmt.Sprintf(`{"tools":[%s,%s],"input":[{"type":"additional_tools","role":"developer","tools":[%s]},{"role":"user","content":"hi"}]}`, topNS, ns, histNS))
 
-	if !xaiShouldFoldNamespaceTools(foldBody, false) {
+	if !xaiShouldFoldNamespaceTools(foldBody) {
 		t.Fatalf("xaiShouldFoldNamespaceTools should be true when unique flattened tools > %d", xaiMaxTools)
 	}
 	foldedOut := promoteXAIAdditionalTools(normalizeXAITools(foldBody))

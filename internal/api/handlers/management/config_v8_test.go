@@ -284,7 +284,7 @@ func TestV8MigrationReloadSnapshotMatchesDisk(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "config.yaml")
-			if err := os.WriteFile(path, []byte("codex: {disable-codex-cloaking: true}\nxai: {inject-x-search: true}\n"), 0600); err != nil {
+			if err := os.WriteFile(path, []byte("codex: {disable-codex-cloaking: true}\n"), 0600); err != nil {
 				t.Fatal(err)
 			}
 			cfg, err := config.LoadConfig(path)
@@ -311,7 +311,7 @@ func TestV8MigrationReloadSnapshotMatchesDisk(t *testing.T) {
 					t.Fatal("reload snapshot has different OAuth scope from the saved file")
 				}
 				api := snapshot.ForAPIKey()
-				if !api.Codex.DisableCodexCloaking || !api.XAI.InjectXSearch {
+				if !api.Codex.DisableCodexCloaking {
 					t.Fatal("reload snapshot applied the wrong API-key configuration")
 				}
 				if tc.migrated {

@@ -391,7 +391,6 @@ func TestV8MigrationPreservesEmptyLegacyContainers(t *testing.T) {
 		{"codex-header-defaults", "oauth.providers.codex.header-defaults"},
 		{"claude", "upstream.claude"},
 		{"claude-header-defaults", "upstream.claude.header-defaults"},
-		{"xai", "upstream.xai"},
 	} {
 		for _, empty := range []string{"{}", "null"} {
 			t.Run(section.old+"/"+empty, func(t *testing.T) {

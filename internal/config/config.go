@@ -51,9 +51,6 @@ type Config struct {
 	// ProxyPoolGeneration fences obsolete runtime snapshots from the shared transport cache.
 	ProxyPoolGeneration uint64 `yaml:"-" json:"-"`
 
-	// XAI configures provider-wide xAI request behavior.
-	XAI XAIConfig `yaml:"xai" json:"xai"`
-
 	// Codex configures provider-wide Codex request behavior.
 	Codex CodexConfig `yaml:"codex" json:"codex"`
 

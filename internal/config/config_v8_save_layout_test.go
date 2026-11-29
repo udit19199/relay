@@ -20,7 +20,7 @@ func TestIsV8ConfigLayout(t *testing.T) {
 		{"declared v8", "config-version: 8\nrequest-retry: 3\n", true},
 		{"historical v8", "oauth: {providers: {codex: {response-steering: true}}}\n", true},
 		{"empty v8", "server: {}\n", true},
-		{"latest v8", "upstream: {xai: {inject-x-search: false}}\n", true},
+		{"latest v8", "upstream: {codex: {response-steering: false}}\n", true},
 		{"partial v8 retry", "request-retry: 3\nrouting: {retry: {max-retry-credentials: 2}}\n", true},
 		{"empty v8 retry", "routing: {retry: {}}\n", true},
 		{"historical client", "providers: {codex: {optimize-multi-agent-v2: true}}\n", true},
@@ -42,7 +42,7 @@ func TestV0SaveUpgradesHistoricalV8Layout(t *testing.T) {
 	for _, version := range []string{"", "config-version: 8\n"} {
 		t.Run(version, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "config.yaml")
-			raw := version + "# Preserve provider settings\noauth: {providers: {codex: {response-steering: true, header-defaults: {user-agent: oauth-agent}}, xai: {inject-x-search: true}}}\n"
+			raw := version + "# Preserve provider settings\noauth: {providers: {codex: {response-steering: true, header-defaults: {user-agent: oauth-agent}}}}\n"
 			if err := os.WriteFile(file, []byte(raw), 0600); err != nil {
 				t.Fatal(err)
 			}
@@ -66,10 +66,10 @@ func TestV0SaveUpgradesHistoricalV8Layout(t *testing.T) {
 				t.Fatal(err)
 			}
 			root := doc.Content[0]
-			if yamlPath(root, "upstream.codex.response-steering") == nil || yamlPath(root, "upstream.xai.inject-x-search") == nil || yamlPath(root, "server.port").Value != "8318" {
+			if yamlPath(root, "upstream.codex.response-steering") == nil || yamlPath(root, "server.port").Value != "8318" {
 				t.Fatal("v0 save did not restore canonical provider fields and updated port")
 			}
-			if !cfg.ForAPIKey().Codex.ResponseSteering || !cfg.ForAPIKey().XAI.InjectXSearch || cfg.ForAPIKey().CodexHeaderDefaults.UserAgent != "" {
+			if !cfg.ForAPIKey().Codex.ResponseSteering || cfg.ForAPIKey().CodexHeaderDefaults.UserAgent != "" {
 				t.Fatal("v0 save changed shared/OAuth scope or runtime-only state")
 			}
 			if !strings.Contains(string(data), "# Preserve provider settings") {

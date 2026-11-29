@@ -49,7 +49,6 @@ var v8SharedPaths = []configPath{
 	{"oauth.providers.claude.header-defaults.timeout", "upstream.claude.header-defaults.timeout"},
 	{"oauth.providers.claude.header-defaults.timezone", "upstream.claude.header-defaults.timezone"},
 	{"oauth.providers.claude.header-defaults.stabilize-device-profile", "upstream.claude.header-defaults.stabilize-device-profile"},
-	{"oauth.providers.xai.inject-x-search", "upstream.xai.inject-x-search"},
 }
 
 var v8Aliases = append(append([]configPath(nil), v8ClientPaths...), v8SharedPaths...)
@@ -57,7 +56,6 @@ var v8Aliases = append(append([]configPath(nil), v8ClientPaths...), v8SharedPath
 var v8SharedStructPaths = []configPath{
 	{"oauth.providers.claude.header-defaults", "upstream.claude.header-defaults"},
 	{"oauth.providers.claude", "upstream.claude"},
-	{"oauth.providers.xai", "upstream.xai"},
 }
 
 func buildV8Paths() []configPath {
@@ -84,7 +82,6 @@ func buildV8Paths() []configPath {
 		{"codex", "oauth.providers.codex"}, {"codex-header-defaults", "oauth.providers.codex.header-defaults"},
 		{"claude", "upstream.claude"},
 		{"claude-header-defaults", "upstream.claude.header-defaults"},
-		{"xai", "upstream.xai"},
 		{"debug", "observability.logs.debug"}, {"request-log", "observability.logs.request-log"},
 		{"pprof", "observability.pprof"},
 	}

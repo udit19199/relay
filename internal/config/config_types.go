@@ -67,12 +67,6 @@ type CodexHeaderDefaults struct {
 	BetaFeatures string `yaml:"beta-features" json:"beta-features"`
 }
 
-// XAIConfig configures provider-wide xAI request behavior.
-type XAIConfig struct {
-	// InjectXSearch injects xAI's native x_search tool when the request does not declare it.
-	InjectXSearch bool `yaml:"inject-x-search" json:"inject-x-search"`
-}
-
 // ProxyConnectionPoolConfig configures upstream connection reuse for one api-key
 // credential (group level or per key).
 //

@@ -30,7 +30,6 @@ func TestConfigV8HistoricalFieldPaths(t *testing.T) {
 		{"oauth/providers/claude/header-defaults/timeout", "upstream/claude/header-defaults/timeout", `"300"`},
 		{"oauth/providers/claude/header-defaults/timezone", "upstream/claude/header-defaults/timezone", `"Asia/Shanghai"`},
 		{"oauth/providers/claude/header-defaults/stabilize-device-profile", "upstream/claude/header-defaults/stabilize-device-profile", "true"},
-		{"oauth/providers/xai/inject-x-search", "upstream/xai/inject-x-search", "true"},
 		{"oauth/providers/codex/optimize-multi-agent-v2", "client/codex/optimize-multi-agent-v2", "true"},
 	} {
 		t.Run(tc.historical, func(t *testing.T) {
@@ -94,7 +93,7 @@ func TestConfigV8HistoricalProviderSubtrees(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "config.yaml")
-			raw := "upstream: {codex: {response-steering: true, stream-bootstrap-buffering: true}, xai: {inject-x-search: true}}\noauth: {providers: {codex: {header-defaults: {user-agent: oauth-agent}}}}\nclient: {codex: {optimize-multi-agent-v2: true, enable-apply-patch: true}}\n"
+			raw := "upstream: {codex: {response-steering: true, stream-bootstrap-buffering: true}}\noauth: {providers: {codex: {header-defaults: {user-agent: oauth-agent}}}}\nclient: {codex: {optimize-multi-agent-v2: true, enable-apply-patch: true}}\n"
 			if err := os.WriteFile(file, []byte(raw), 0600); err != nil {
 				t.Fatal(err)
 			}
@@ -127,7 +126,7 @@ func TestConfigV8HistoricalProviderSubtrees(t *testing.T) {
 			if loaded.Codex.ResponseSteering != tc.steering || loaded.Codex.StreamBootstrapBuffering != tc.buffering || loaded.Client.Codex.OptimizeMultiAgentV2 != tc.optimize || loaded.CodexHeaderDefaults.UserAgent != tc.agent {
 				t.Fatal("historical subtree mutation did not preserve replacement/merge semantics")
 			}
-			if !loaded.XAI.InjectXSearch || !loaded.Client.Codex.EnableApplyPatch || loaded.ForAPIKey().CodexHeaderDefaults.UserAgent != "" {
+			if !loaded.Client.Codex.EnableApplyPatch || loaded.ForAPIKey().CodexHeaderDefaults.UserAgent != "" {
 				t.Fatal("historical subtree mutation changed unrelated settings or OAuth scope")
 			}
 			data, err := os.ReadFile(file)
@@ -241,10 +240,10 @@ func TestV0SetterSavesByExistingVersion(t *testing.T) {
 		name, raw string
 		v8        bool
 	}{
-		{"legacy", "request-retry: 3\ncodex: {response-steering: true}\nxai: {inject-x-search: true}\nrouting: {strategy: fill-first}\n", false},
-		{"historical v8", "config-version: 8\noauth: {providers: {codex: {response-steering: true, header-defaults: {user-agent: oauth-agent}}, xai: {inject-x-search: true}}}\n", true},
-		{"unversioned v8", "oauth: {providers: {codex: {response-steering: true}, xai: {inject-x-search: true}}}\n", true},
-		{"latest v8", "config-version: 8\nupstream: {codex: {response-steering: true}, xai: {inject-x-search: true}}\nrouting: {retry: {request-retry: 3}}\n", true},
+		{"legacy", "request-retry: 3\ncodex: {response-steering: true}\nrouting: {strategy: fill-first}\n", false},
+		{"historical v8", "config-version: 8\noauth: {providers: {codex: {response-steering: true, header-defaults: {user-agent: oauth-agent}}}}\n", true},
+		{"unversioned v8", "oauth: {providers: {codex: {response-steering: true}}}\n", true},
+		{"latest v8", "config-version: 8\nupstream: {codex: {response-steering: true}}\nrouting: {retry: {request-retry: 3}}\n", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			file := filepath.Join(t.TempDir(), "config.yaml")
@@ -275,7 +274,7 @@ func TestV0SetterSavesByExistingVersion(t *testing.T) {
 				t.Fatal("v0 migrated a legacy-only file")
 			}
 			loaded, err := config.LoadConfig(file)
-			if err != nil || loaded.RequestRetry != 2 || !loaded.ForAPIKey().Codex.ResponseSteering || !loaded.ForAPIKey().XAI.InjectXSearch || loaded.CodexHeaderDefaults.UserAgent != cfg.CodexHeaderDefaults.UserAgent {
+			if err != nil || loaded.RequestRetry != 2 || !loaded.ForAPIKey().Codex.ResponseSteering || loaded.CodexHeaderDefaults.UserAgent != cfg.CodexHeaderDefaults.UserAgent {
 				t.Fatalf("v0 save changed effective settings: %v", err)
 			}
 		})

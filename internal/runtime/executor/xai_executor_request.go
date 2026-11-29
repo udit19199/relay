@@ -137,8 +137,7 @@ func (e *XAIExecutor) prepareResponsesRequestToDoc(ctx context.Context, req core
 	if errNormalizePatch := helps.NormalizeApplyPatchResponsesRequestDoc(doc, originalPayload); errNormalizePatch != nil {
 		return nil, errNormalizePatch
 	}
-	willInjectXSearch := e.cfg != nil && e.cfg.XAI.InjectXSearch
-	shouldFold := xaiShouldFoldNamespaceToolsDoc(doc, willInjectXSearch)
+	shouldFold := xaiShouldFoldNamespaceToolsDoc(doc)
 	namespaceTools := collectXAINamespaceToolRefsWithFoldDoc(doc, shouldFold)
 	for name, ref := range namespaceTools {
 		if ref.isDispatcher {
@@ -155,8 +154,8 @@ func (e *XAIExecutor) prepareResponsesRequestToDoc(ctx context.Context, req core
 		webSearchAlias = xaiResolveClientWebSearchAliasDoc(doc)
 		aliasXAIClientWebSearchFunctionDoc(doc, webSearchAlias, namespaceTools)
 	}
-	// Drop choices that point at tools removed by normalizeXAITools before any
-	// configured x_search injection, so no surviving choice references a deleted tool.
+	// Drop choices that point at tools removed by normalizeXAITools so no surviving
+	// choice references a deleted tool.
 	normalizeXAINamespaceToolChoiceWithFoldDoc(doc, shouldFold)
 	// Prune before rewriting hosted tool choices so older models that still
 	// strip the tool do not keep a leftover "required" selection.
@@ -164,12 +163,6 @@ func (e *XAIExecutor) prepareResponsesRequestToDoc(ctx context.Context, req core
 	normalizeXAIForcedWebSearchToolChoiceDoc(doc)
 	normalizeXAIForcedImageGenerationToolChoiceDoc(doc)
 	normalizeXAIToolChoiceForToolsDoc(doc)
-	// Skip x_search injection when the request was forced to a hosted tool and
-	// the remaining tools list is only that hosted tool. "required" plus extra
-	// tools would let Grok call x_search instead of the forced hosted tool.
-	if e.cfg != nil && e.cfg.XAI.InjectXSearch && !xaiToolChoiceRequiresHostedToolOnlyAnyDoc(doc) {
-		ensureXAINativeXSearchToolDoc(doc)
-	}
 	clampXAIToolsLimitDoc(doc, xaiMaxTools, namespaceTools)
 	var replayScope xaiReasoningReplayScope
 	replayScope, _, err = applyXAIReasoningReplayCacheRequiredDoc(ctx, from, req, opts, doc)
@@ -586,66 +579,6 @@ func xaiCompareGrokVersion(a, b xaiGrokVersion) int {
 		return 1
 	}
 	return 0
-}
-
-// ensureXAINativeXSearchTool appends {"type":"x_search"} when the final tools
-// list does not already include native X Search. When tool_choice restricts the
-// model to allowed_tools, x_search is also added there (without duplicates) so
-// Grok can select the injected tool. When injection is enabled, HTTP and websocket
-// executors both prepare payloads through prepareResponsesRequestTo, so this runs
-// once before the body is submitted upstream.
-func ensureXAINativeXSearchTool(body []byte) []byte {
-	if !ojson.ValidBytes(body) {
-		return body
-	}
-	doc := ojson.NewDoc(body)
-	if !ensureXAINativeXSearchToolDoc(doc) {
-		return body
-	}
-	return doc.Bytes()
-}
-
-func ensureXAINativeXSearchToolDoc(doc *ojson.Doc) bool {
-	if doc == nil {
-		return false
-	}
-	changed := false
-	if !xaiRequestHasNativeXSearchDoc(doc) {
-		tools := doc.Get("tools")
-		if !tools.Exists() || !tools.IsArray() {
-			if doc.SetRawBytes("tools", []byte(`[{"type":"x_search"}]`)) == nil {
-				changed = true
-			}
-		} else {
-			if doc.SetRawBytes("tools.-1", xaiXSearchToolJSON) == nil {
-				changed = true
-			}
-		}
-	}
-	if ensureXAINativeXSearchAllowedToolsDoc(doc) {
-		changed = true
-	}
-	return changed
-}
-
-func ensureXAINativeXSearchAllowedToolsDoc(doc *ojson.Doc) bool {
-	if doc == nil {
-		return false
-	}
-	choice := doc.Get("tool_choice")
-	if !choice.IsObject() || choice.Get("type").String() != "allowed_tools" {
-		return false
-	}
-	allowed := choice.Get("tools")
-	if !allowed.Exists() || !allowed.IsArray() {
-		return doc.SetRawBytes("tool_choice.tools", []byte(`[{"type":"x_search"}]`)) == nil
-	}
-	for _, tool := range allowed.Array() {
-		if strings.TrimSpace(tool.Get("type").String()) == xaiXSearchToolType {
-			return false
-		}
-	}
-	return doc.SetRawBytes("tool_choice.tools.-1", xaiXSearchToolJSON) == nil
 }
 
 func xaiHasClientWebSearchFunctionDoc(doc *ojson.Doc, namespaceTools map[string]xaiNamespaceToolRef) bool {
@@ -1124,7 +1057,7 @@ func xaiCountFlattenedToolsWithSeen(tools ojson.Result, seenFunctionNames map[st
 	return count
 }
 
-func xaiTotalFlattenedToolsCount(body []byte, willInjectXSearch bool) int {
+func xaiTotalFlattenedToolsCount(body []byte) int {
 	seenFunctionNames := make(map[string]struct{})
 	count := xaiCountFlattenedToolsWithSeen(ojson.GetBytesNoCopy(body, "tools"), seenFunctionNames)
 	input := ojson.GetBytesNoCopy(body, "input")
@@ -1135,13 +1068,10 @@ func xaiTotalFlattenedToolsCount(body []byte, willInjectXSearch bool) int {
 			}
 		}
 	}
-	if willInjectXSearch && !xaiRequestHasNativeXSearch(body) && !xaiToolChoiceRequiresHostedToolOnlyAny(body) {
-		count++
-	}
 	return count
 }
 
-func xaiTotalFlattenedToolsCountDoc(doc *ojson.Doc, willInjectXSearch bool) int {
+func xaiTotalFlattenedToolsCountDoc(doc *ojson.Doc) int {
 	if doc == nil {
 		return 0
 	}
@@ -1155,18 +1085,15 @@ func xaiTotalFlattenedToolsCountDoc(doc *ojson.Doc, willInjectXSearch bool) int 
 			}
 		}
 	}
-	if willInjectXSearch && !xaiRequestHasNativeXSearchDoc(doc) && !xaiToolChoiceRequiresHostedToolOnlyAnyDoc(doc) {
-		count++
-	}
 	return count
 }
 
-func xaiShouldFoldNamespaceTools(body []byte, willInjectXSearch bool) bool {
-	return xaiTotalFlattenedToolsCount(body, willInjectXSearch) > xaiMaxTools
+func xaiShouldFoldNamespaceTools(body []byte) bool {
+	return xaiTotalFlattenedToolsCount(body) > xaiMaxTools
 }
 
-func xaiShouldFoldNamespaceToolsDoc(doc *ojson.Doc, willInjectXSearch bool) bool {
-	return xaiTotalFlattenedToolsCountDoc(doc, willInjectXSearch) > xaiMaxTools
+func xaiShouldFoldNamespaceToolsDoc(doc *ojson.Doc) bool {
+	return xaiTotalFlattenedToolsCountDoc(doc) > xaiMaxTools
 }
 
 func collectXAINamespaceDeclarationsByNameDoc(doc *ojson.Doc) map[string][]ojson.Result {
@@ -1330,7 +1257,7 @@ func buildXAINamespaceDispatcherTool(tool ojson.Result, extraDeclarations ...ojs
 }
 
 func normalizeXAITools(body []byte) []byte {
-	return normalizeXAIToolsWithFold(body, xaiShouldFoldNamespaceTools(body, false))
+	return normalizeXAIToolsWithFold(body, xaiShouldFoldNamespaceTools(body))
 }
 
 func normalizeXAIToolsWithFold(body []byte, shouldFold bool) []byte {
@@ -1696,7 +1623,7 @@ func normalizeXAIToolChoiceForToolsDoc(doc *ojson.Doc) bool {
 // the same names sent in the flattened tools list. xAI does not accept the
 // Responses namespace field on tool choices.
 func normalizeXAINamespaceToolChoice(body []byte) []byte {
-	return normalizeXAINamespaceToolChoiceWithFold(body, xaiShouldFoldNamespaceTools(body, false))
+	return normalizeXAINamespaceToolChoiceWithFold(body, xaiShouldFoldNamespaceTools(body))
 }
 
 func normalizeXAINamespaceToolChoiceWithFold(body []byte, shouldFold bool) []byte {
@@ -1915,7 +1842,7 @@ func qualifyXAINamespaceToolName(namespaceName, toolName string) string {
 }
 
 func collectXAINamespaceToolRefs(body []byte) map[string]xaiNamespaceToolRef {
-	return collectXAINamespaceToolRefsWithFold(body, xaiShouldFoldNamespaceTools(body, false))
+	return collectXAINamespaceToolRefsWithFold(body, xaiShouldFoldNamespaceTools(body))
 }
 
 func collectXAINamespaceToolRefsWithFold(body []byte, shouldFold bool) map[string]xaiNamespaceToolRef {

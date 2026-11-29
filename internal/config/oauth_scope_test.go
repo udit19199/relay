@@ -24,7 +24,7 @@ func TestV8MigrationUpdatesScopeAfterSaving(t *testing.T) {
 			name = "v8"
 		}
 		t.Run(name, func(t *testing.T) {
-			raw := []byte("codex: {disable-codex-cloaking: true, response-steering: true}\nxai: {inject-x-search: true}\n")
+			raw := []byte("codex: {disable-codex-cloaking: true, response-steering: true}\n")
 			path := filepath.Join(t.TempDir(), "config.yaml")
 			if err := os.WriteFile(path, raw, 0600); err != nil {
 				t.Fatal(err)
@@ -45,7 +45,7 @@ func TestV8MigrationUpdatesScopeAfterSaving(t *testing.T) {
 			if !reflect.DeepEqual(cfg.OAuthOnlyFields, disk.OAuthOnlyFields) {
 				t.Fatal("saved config and runtime have different OAuth scopes")
 			}
-			if !cfg.ForAPIKey().Codex.DisableCodexCloaking || !cfg.ForAPIKey().XAI.InjectXSearch {
+			if !cfg.ForAPIKey().Codex.DisableCodexCloaking {
 				t.Fatal("migration lost shared API-key settings")
 			}
 			after := cfg.CloneForRuntime()

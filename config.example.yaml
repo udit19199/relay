@@ -341,10 +341,6 @@ upstream:
     #   anthropic-beta-strip: []   # remove these names from the derived or caller-supplied set, keeping order
     #   anthropic-beta-append: []  # append these names at the end unless already present
 
-  xai:
-    # When true, inject the native x_search tool when the request does not declare it.
-    # The injected tool is also added to tool_choice.allowed_tools when applicable.
-    inject-x-search: false
 
 
 # OAuth/file-backed credentials. Token material stays in the credential store.
