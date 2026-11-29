@@ -299,6 +299,9 @@ private struct AccountLine: View {
                     Text("5h \(five)%").foregroundStyle(UsageTint.color(for: five))
                 }
                 Text("wk \(usage.remainingPercent)%").foregroundStyle(UsageTint.color(for: usage.remainingPercent))
+                if let monthly = usage.monthlyRemainingPercent {
+                    Text("mo \(monthly)%").foregroundStyle(UsageTint.color(for: monthly))
+                }
             }
             .font(.caption.monospacedDigit().weight(.medium))
         } else {

@@ -199,18 +199,19 @@ export OPENAI_API_KEY=<client_key>
 
 The menu-bar app is optional. Build it with
 `cd macos && ./scripts/package-local-app.sh` and copy
-`.build/release/Relay.app` to `/Applications`.
+`.build/out/Products/Release/Relay.app` to `/Applications`.
 
-## Notch app
+## Menu-bar app
 
 The menu-bar app talks to Relay only through its management API on
 `127.0.0.1:8317`. It never reads or writes credential files itself.
 
 - The menu bar shows the lower pooled 5-hour or weekly limit left across your Claude
-  accounts. Hover to open it and see each account with its reset time.
+  accounts. Click it to open the panel and see each account with its reset time.
 - OpenCode Go has its own section with its rolling, weekly, and monthly limits.
-- Add Account opens Relay's browser sign-in. Remove deletes the credential from
-  Relay, which cuts off every tool using it.
+- Add Account starts the right sign-in for Claude, xAI, Codex, Devin, or an
+  OpenCode Go API key. Remove deletes the credential from Relay, which cuts off
+  every tool using it.
 
 
 ## Before you use it
@@ -232,11 +233,11 @@ Relay would not exist without these projects:
   translation, the provider sign-ins, account rotation, the 429 retry, and the
   management API all come from it. Relay's git history keeps their commits.
 - **[Codex Account Switcher](https://github.com/liuzhao1225/codex-account-switcher)**
-  by liuzhao1225 (MIT). The menu bar app started as a fork of this Mac app, and
+  by liuzhao1225 (MIT). The Mac app started as a fork of this app, and
   its history is merged into `macos/`.
 - **[vorssaint-utils](https://github.com/vorssaint/vorssaint-utils)** by
-  Vorssaint (GPL-3.0-or-later). The old menu bar implementation used
-  copied from it; those files carry its license header.
+  Vorssaint (GPL-3.0-or-later). The old notch shape and island placement code
+  was copied from it; that implementation is no longer part of the app.
 
 What Relay adds on top:
 
@@ -254,6 +255,6 @@ I wrote Relay with coding agents doing a lot of the typing, under my direction.
 
 ## License
 
-The proxy is MIT licensed, see [LICENSE](LICENSE). The menu bar app in `macos/`
-is GPL-3.0-or-later as a whole, because it includes GPL code from
-vorssaint-utils. See [macos/README.md](macos/README.md#license).
+The proxy and the current menu-bar app are MIT licensed, see [LICENSE](LICENSE).
+The old notch implementation included GPL code from vorssaint-utils; that
+implementation is no longer part of the app. See [macos/README.md](macos/README.md#license).
