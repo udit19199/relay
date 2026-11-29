@@ -66,7 +66,9 @@ struct AccountRow: View {
     let account: RelayAccount
     let usageState: UsageViewState
     let now: Date
-    var onRemove: (() -> Void)?
+    var onDisable: (() -> Void)? = nil
+    var onReset: (() -> Void)? = nil
+    var onRemove: (() -> Void)? = nil
     @State private var isHovering = false
 
     private var title: String {
@@ -109,10 +111,19 @@ struct AccountRow: View {
                             .accessibilityLabel(warning)
                     }
                     Spacer(minLength: 2)
-                    if let onRemove {
-                        // Always laid out so the row never shifts; shown on hover.
+                    if onDisable != nil || onReset != nil || onRemove != nil {
+                        // Always laid out so the row never shifts.
                         Menu {
-                            Button("Remove Account…", role: .destructive, action: onRemove)
+                            if let onDisable {
+                                Button(account.disabled ? "Enable Account" : "Disable Account", action: onDisable)
+                            }
+                            if let onReset {
+                                Button("Reset Cooldown", action: onReset)
+                            }
+                            if onRemove != nil { Divider() }
+                            if let onRemove {
+                                Button("Remove Account…", role: .destructive, action: onRemove)
+                            }
                         } label: {
                             Image(systemName: "ellipsis")
                                 .font(.system(size: 11, weight: .semibold))
@@ -124,8 +135,7 @@ struct AccountRow: View {
                         .buttonStyle(.plain)
                         .menuIndicator(.hidden)
                         .fixedSize()
-                        .opacity(isHovering ? 1 : 0)
-                        .allowsHitTesting(isHovering)
+                        .opacity(isHovering ? 1 : 0.45)
                         .help("Account actions")
                         .accessibilityLabel("Account actions")
                     }
@@ -163,7 +173,12 @@ struct AccountRow: View {
 
     @ViewBuilder
     private var usageCells: some View {
-        if let stored = usageState.displayedUsage {
+        if account.provider == "xai", usageState.displayedUsage == nil {
+            Text("status only")
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: UsageTable.windowWidth * 2 + UsageTable.spacing, alignment: .trailing)
+        } else if let stored = usageState.displayedUsage {
             let usage = stored.current(at: now)
             if let percent = usage.fiveHourRemainingPercent, let resetsAt = usage.fiveHourResetsAt {
                 cell(percent, resetsAt, includesDate: false)
@@ -202,6 +217,9 @@ struct ProviderDot: View {
         switch provider {
         case "claude": Color(red: 0.85, green: 0.47, blue: 0.34)
         case "opencode-go": Color(red: 0.38, green: 0.62, blue: 0.98)
+        case "xai": Color.primary
+        case "codex": Color(red: 0.45, green: 0.75, blue: 0.45)
+        case "devin": Color(red: 0.62, green: 0.48, blue: 0.9)
         default: .secondary
         }
     }

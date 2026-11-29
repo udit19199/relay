@@ -69,13 +69,13 @@ struct MenuPanelView: View {
                             PoolTableRow(pool: model.pooledUsage(at: context.date), now: context.date)
                         }
                         ForEach(model.accounts) { account in
-                            AccountLine(
+                            AccountRow(
                                 account: account,
                                 usageState: model.usageStates[account.id] ?? .idle,
                                 now: context.date,
-                                disable: { Task { await model.setAccountDisabled(id: account.id, disabled: !account.disabled) } },
-                                reset: { Task { await model.resetCooldown(id: account.id) } },
-                                remove: { removingAccount = account }
+                                onDisable: { Task { await model.setAccountDisabled(id: account.id, disabled: !account.disabled) } },
+                                onReset: { Task { await model.resetCooldown(id: account.id) } },
+                                onRemove: { removingAccount = account }
                             )
                         }
                     }
@@ -235,81 +235,6 @@ private enum AddFlow: Equatable {
     case chooseProvider
     case oauthWaiting
     case openCodeKey
-}
-
-private struct AccountLine: View {
-    let account: RelayAccount
-    let usageState: UsageViewState
-    let now: Date
-    let disable: () -> Void
-    let reset: () -> Void
-    let remove: () -> Void
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            ProviderDot(provider: account.provider)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    Text(title).font(.callout.weight(.medium)).lineLimit(1)
-                    if account.disabled || account.unavailable {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.system(size: 9))
-                            .foregroundStyle(.orange)
-                            .help(account.statusSummary)
-                    }
-                }
-                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer()
-            usageText
-            Menu {
-                Button(account.disabled ? "Enable Account" : "Disable Account", action: disable)
-                Button("Reset Cooldown", action: reset)
-                Divider()
-                Button("Remove Account…", role: .destructive, action: remove)
-            } label: {
-                Image(systemName: "ellipsis")
-                    .frame(width: 28, height: 24)
-                    .contentShape(Rectangle())
-            }
-            .menuIndicator(.hidden)
-            .accessibilityLabel("Account actions")
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 7)
-        .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 8))
-    }
-
-    private var title: String {
-        if let email = account.email, let at = email.firstIndex(of: "@") { return String(email[..<at]) }
-        return account.displayName
-    }
-
-    private var subtitle: String {
-        if account.disabled { return "\(account.providerName) · disabled" }
-        if account.unavailable { return "\(account.providerName) · \(account.statusSummary)" }
-        return account.providerName
-    }
-
-    @ViewBuilder
-    private var usageText: some View {
-        if let usage = usageState.displayedUsage?.current(at: now) {
-            HStack(spacing: 8) {
-                if let five = usage.fiveHourRemainingPercent {
-                    Text("5h \(five)%").foregroundStyle(UsageTint.color(for: five))
-                }
-                Text("wk \(usage.remainingPercent)%").foregroundStyle(UsageTint.color(for: usage.remainingPercent))
-                if let monthly = usage.monthlyRemainingPercent {
-                    Text("mo \(monthly)%").foregroundStyle(UsageTint.color(for: monthly))
-                }
-            }
-            .font(.caption.monospacedDigit().weight(.medium))
-        } else {
-            Text(account.provider == "xai" ? "status only" : "—")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-    }
 }
 
 private struct ErrorBanner: View {
