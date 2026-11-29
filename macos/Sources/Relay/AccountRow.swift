@@ -143,9 +143,12 @@ struct AccountRow: View {
                 meter("Monthly", percent, resetsAt, includesDate: true)
             }
         } else {
-            let help = if case let .unavailable(message) = usageState { message } else { "Usage is loading" }
-            UsageMeterRow(label: "5-hour", percent: nil, detail: nil, help: help)
-            UsageMeterRow(label: "Weekly", percent: nil, detail: nil, help: help)
+            let message = if case let .unavailable(message) = usageState { message } else { "Usage is loading" }
+            Text(message)
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .padding(.leading, 13)
         }
     }
 
@@ -171,10 +174,17 @@ struct UsageMeterRow: View {
                 .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(.secondary)
                 .frame(width: 48, alignment: .leading)
-            ProgressView(value: Double(percent ?? 0), total: 100)
-                .progressViewStyle(.linear)
-                .tint(UsageTint.color(for: percent))
-                .frame(maxWidth: .infinity)
+            if percent == nil {
+                Capsule()
+                    .fill(Color.primary.opacity(0.12))
+                    .frame(height: 5)
+                    .frame(maxWidth: .infinity)
+            } else {
+                ProgressView(value: Double(percent ?? 0), total: 100)
+                    .progressViewStyle(.linear)
+                    .tint(UsageTint.color(for: percent))
+                    .frame(maxWidth: .infinity)
+            }
             Text(percent.map { "\($0)% left" } ?? "—")
                 .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
                 .foregroundStyle(UsageTint.color(for: percent))
@@ -216,7 +226,7 @@ struct ProviderDot: View {
 /// Codex-bar style reset countdowns: how long until this window comes back.
 enum ResetCountdown {
     static func short(until date: Date, now: Date) -> String {
-        guard date > now else { return "refilled" }
+        guard date > now else { return "full" }
         return duration(date.timeIntervalSince(now))
     }
 

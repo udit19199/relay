@@ -94,15 +94,12 @@ struct MenuPanelView: View {
         }
     }
 
-    private var fitsWithoutScrolling: Bool {
-        let rows = model.accounts.reduce(claudeAccounts.count > 1 ? 1 : 0) { count, account in
-            count + (account.usesQuotaEndpoint ? 2 : 1)
-        }
-        return rows <= 5
-    }
-
     private var claudeAccounts: [RelayAccount] {
         model.accounts.filter { $0.provider == RelayProvider.claude.rawValue }
+    }
+
+    private var fitsWithoutScrolling: Bool {
+        model.accounts.count <= 4
     }
 
     private var footer: some View {
