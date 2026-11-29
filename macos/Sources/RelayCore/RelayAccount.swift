@@ -118,7 +118,7 @@ struct LosslessStringValue: Decodable {
 
 extension RelayAccount {
     // Relay passes the upstream error body through as the status message,
-    // often raw JSON. Turn it into one short line for the island.
+    // often raw JSON. Turn it into one short line for the panel.
     public var statusSummary: String {
         if disabled { return "Disabled in Relay" }
         guard let message = statusMessage?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -158,7 +158,7 @@ extension RelayAccount {
         let lowered = Dictionary(uniqueKeysWithValues: quotaSignals.map { ($0.key.lowercased(), $0.value) })
         // Match the whole window component, not a substring: Anthropic also
         // reports scoped windows such as "7d_oi" with their own small allowance,
-        // and dictionary order must not decide which one the island shows.
+        // and dictionary order must not decide which one the panel shows.
         guard let utilKey = lowered.keys.first(where: { key in
             guard let window = Self.windowName(in: key) else { return false }
             return markers.contains(window)

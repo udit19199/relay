@@ -9,24 +9,6 @@ enum UsageTable {
     static let spacing: CGFloat = 10
 }
 
-struct UsageTableHeader: View {
-    var body: some View {
-        HStack(spacing: UsageTable.spacing) {
-            Spacer(minLength: 0)
-            label("5-HOUR")
-            label("WEEKLY")
-        }
-        .padding(.horizontal, 10)
-    }
-
-    private func label(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 9, weight: .semibold))
-            .foregroundStyle(.secondary)
-            .frame(width: UsageTable.windowWidth, alignment: .leading)
-    }
-}
-
 /// Total across every account, the first line of the table.
 struct PoolTableRow: View {
     let pool: PooledUsage

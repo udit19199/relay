@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import Foundation
 
-// Shared account and usage types for the Relay notch UI.
+// Shared account and usage types for the Relay menu-bar UI.
 
 public struct WeeklyUsage: Codable, Equatable, Sendable {
     public let remainingPercent: Int
