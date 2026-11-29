@@ -564,6 +564,15 @@ func highestPriorityAuths(auths []*Auth) []*Auth {
 	return highest
 }
 
+func findAuthByID(auths []*Auth, id string) *Auth {
+	for _, auth := range auths {
+		if auth != nil && auth.ID == id {
+			return auth
+		}
+	}
+	return nil
+}
+
 // Pick selects the next available auth for the provider in a round-robin manner.
 func (s *RoundRobinSelector) Pick(ctx context.Context, provider, model string, opts coreexecutor.Options, auths []*Auth) (*Auth, error) {
 	_ = opts
@@ -928,14 +937,6 @@ func (s *SessionAffinitySelector) Trees() *coresession.InMemorySessionTreeStore 
 	return coresession.NewInMemorySessionTreeStore(0, time.Hour)
 }
 
-// Pick selects an auth with session affinity when possible.
-// Explicit Claude Code, Codex, OpenCode, pi, and request-body session signals
-// are absolute authority. Requests without those signals use the Merkle LCP
-// matcher before retaining the legacy derived/hash fallback behavior.
-//
-// An established binding outranks credential priority: a bound credential that is still
-// available is reused even when a higher-priority credential recovers. Credential priority
-// applies to cold bindings, requests without a session, and genuine bound-credential
 // pickFallback selects through the fallback selector, honoring an existing bound credential.
 func (s *SessionAffinitySelector) pickFallback(ctx context.Context, provider, model string, opts coreexecutor.Options, auths []*Auth, bound *Auth) (*Auth, error) {
 	if bound != nil {
@@ -944,7 +945,16 @@ func (s *SessionAffinitySelector) pickFallback(ctx context.Context, provider, mo
 	return s.fallback.Pick(ctx, provider, model, opts, auths)
 }
 
-// failover, so the fallback selector only ever receives the highest available priority tier.
+// Pick selects an auth with session affinity when possible.
+// Explicit Claude Code, Codex, OpenCode, pi, and request-body session signals
+// are absolute authority. Requests without those signals use the Merkle LCP
+// matcher before retaining the legacy derived/hash fallback behavior.
+//
+// Established bindings stay sticky within the highest available priority tier. When
+// a higher-priority tier recovers, however, credential priority outranks the old
+// lower-tier binding and the session is rebound unless rebind-on is never. Genuine
+// bound-credential failover still uses the fallback selector, which only receives
+// the highest available priority tier.
 //
 // Note: The cache key includes provider, session ID, and model to handle cases where
 // a session uses multiple models (e.g., gemini-2.5-pro and gemini-3-flash-preview)
@@ -1016,6 +1026,10 @@ func (s *SessionAffinitySelector) Pick(ctx context.Context, provider, model stri
 		return nil, err
 	}
 	fallbackAuths := highestPriorityAuths(available)
+	eligibleForAffinity := fallbackAuths
+	if s.rebindOnNever {
+		eligibleForAffinity = available
+	}
 
 	modelKey := canonicalModelKey(model)
 	cacheKey := provider + "::" + primaryID + "::" + modelKey
@@ -1052,12 +1066,22 @@ func (s *SessionAffinitySelector) Pick(ctx context.Context, provider, model stri
 	}
 
 	if cachedAuthID, ok := s.cache.GetAndRefresh(cacheKey); ok {
-		for _, auth := range available {
-			if auth.ID == cachedAuthID {
-				bind(auth.ID, true)
-				entry.Infof("session-affinity: cache hit | session=%s auth=%s provider=%s model=%s", truncateSessionID(primaryID), auth.ID, provider, model)
-				return s.pickFallback(ctx, provider, model, opts, available, auth)
+		if auth := findAuthByID(eligibleForAffinity, cachedAuthID); auth != nil {
+			bind(auth.ID, true)
+			entry.Infof("session-affinity: cache hit | session=%s auth=%s provider=%s model=%s", truncateSessionID(primaryID), auth.ID, provider, model)
+			return s.pickFallback(ctx, provider, model, opts, available, auth)
+		}
+		if !s.rebindOnNever && findAuthByID(available, cachedAuthID) != nil {
+			auth, errReselect := s.pickFallback(ctx, provider, model, opts, fallbackAuths, nil)
+			if errReselect != nil {
+				return nil, errReselect
 			}
+			if auth == nil {
+				return nil, nil
+			}
+			bind(auth.ID, true)
+			entry.Infof("session-affinity: higher-priority tier recovered, reselected | session=%s previous_auth=%s auth=%s provider=%s model=%s", truncateSessionID(primaryID), cachedAuthID, auth.ID, provider, model)
+			return auth, nil
 		}
 		if s.rebindOnNever {
 			bind(cachedAuthID, false)
@@ -1099,38 +1123,35 @@ func (s *SessionAffinitySelector) Pick(ctx context.Context, provider, model stri
 			}
 		}
 		if parentAuthID := s.cache.latestSessionAuth(fallbackID, providers); parentAuthID != "" {
-			for _, auth := range available {
-				if auth.ID == parentAuthID {
-					bind(auth.ID, true)
-					entry.Infof("session-affinity: guardian inherited parent binding | session=%s parent=%s auth=%s provider=%s model=%s", truncateSessionID(primaryID), truncateSessionID(fallbackID), auth.ID, provider, model)
-					return s.pickFallback(ctx, provider, model, opts, available, auth)
-				}
+			if auth := findAuthByID(eligibleForAffinity, parentAuthID); auth != nil {
+				bind(auth.ID, true)
+				entry.Infof("session-affinity: guardian inherited parent binding | session=%s parent=%s auth=%s provider=%s model=%s", truncateSessionID(primaryID), truncateSessionID(fallbackID), auth.ID, provider, model)
+				return s.pickFallback(ctx, provider, model, opts, available, auth)
 			}
 		}
 	}
 
 	if fallbackKey != "" {
 		if cachedAuthID, ok := s.cache.Get(fallbackKey); ok {
-			for _, auth := range available {
-				if auth.ID == cachedAuthID {
-					if !isSubagent || s.subagentAffinity {
-						bind(auth.ID, true)
-						if isFork {
-							entry.Infof("session-affinity: fork cache hit | session=%s parent=%s auth=%s provider=%s model=%s", truncateSessionID(primaryID), truncateSessionID(fallbackID), auth.ID, provider, model)
-						} else {
-							entry.Infof("session-affinity: fallback cache hit | session=%s fallback=%s auth=%s provider=%s model=%s", truncateSessionID(primaryID), truncateSessionID(fallbackID), auth.ID, provider, model)
-						}
-						return s.pickFallback(ctx, provider, model, opts, available, auth)
+			if auth := findAuthByID(eligibleForAffinity, cachedAuthID); auth != nil {
+				if !isSubagent || s.subagentAffinity {
+					bind(auth.ID, true)
+					if isFork {
+						entry.Infof("session-affinity: fork cache hit | session=%s parent=%s auth=%s provider=%s model=%s", truncateSessionID(primaryID), truncateSessionID(fallbackID), auth.ID, provider, model)
+					} else {
+						entry.Infof("session-affinity: fallback cache hit | session=%s fallback=%s auth=%s provider=%s model=%s", truncateSessionID(primaryID), truncateSessionID(fallbackID), auth.ID, provider, model)
 					}
+					return s.pickFallback(ctx, provider, model, opts, available, auth)
 				}
 			}
-			if !isSubagent && !isFork && s.rebindOnNever {
+			cachedAuthAvailable := !s.rebindOnNever && findAuthByID(available, cachedAuthID) != nil
+			if !cachedAuthAvailable && !isSubagent && !isFork && s.rebindOnNever {
 				bind(cachedAuthID, false)
 				errBound := s.unavailableBoundAuthError(ctx, availabilityCandidates, model, cachedAuthID, now)
 				entry.Infof("session-affinity: fallback cache hit but bound auth unavailable, refusing failover | session=%s fallback=%s bound_auth=%s code=%s provider=%s model=%s", truncateSessionID(primaryID), truncateSessionID(fallbackID), cachedAuthID, errBound.Code, provider, model)
 				return nil, errBound
 			}
-			if !isSubagent && !isFork && s.shouldPreserveBindingWhenUnavailable(ctx, availabilityCandidates, model, cachedAuthID, now) {
+			if !cachedAuthAvailable && !isSubagent && !isFork && s.shouldPreserveBindingWhenUnavailable(ctx, availabilityCandidates, model, cachedAuthID, now) {
 				auth, err := s.pickFallback(ctx, provider, model, opts, fallbackAuths, nil)
 				if err != nil {
 					return nil, err
@@ -1193,13 +1214,15 @@ func (s *SessionAffinitySelector) pickLCP(ctx context.Context, provider, model s
 	if errAvailable != nil && !s.rebindOnNever {
 		return nil, true, errAvailable
 	}
+	fallbackAuths := highestPriorityAuths(available)
+	eligibleForAffinity := fallbackAuths
+	if s.rebindOnNever {
+		eligibleForAffinity = available
+	}
 
 	var preservedAuthID string
 	if match, ok := s.matcher.MatchFingerprintsWithContext(namespace, fingerprints, tailFingerprints, envDigest, minPrefixLength); ok {
-		for _, auth := range available {
-			if auth == nil || auth.ID != match.AuthID {
-				continue
-			}
+		if auth := findAuthByID(eligibleForAffinity, match.AuthID); auth != nil {
 			if match.SessionID != "" {
 				opts.Metadata[coreexecutor.LCPAffinitySessionIDMetadataKey] = match.SessionID
 				opts.Metadata[coreexecutor.CanonicalSessionIDMetadataKey] = match.SessionID
@@ -1237,7 +1260,11 @@ func (s *SessionAffinitySelector) pickLCP(ctx context.Context, provider, model s
 			picked, errPick := s.pickFallback(ctx, provider, model, opts, available, auth)
 			return picked, true, errPick
 		}
-		if !match.IsFork && s.rebindOnNever {
+		matchedAuthAvailable := !s.rebindOnNever && findAuthByID(available, match.AuthID) != nil
+		if matchedAuthAvailable {
+			entry.Infof("session-affinity: LCP higher-priority tier recovered, reselecting | session=%s previous_auth=%s provider=%s model=%s", truncateSessionID(match.SessionID), match.AuthID, provider, model)
+		}
+		if !matchedAuthAvailable && !match.IsFork && s.rebindOnNever {
 			if bindRes := s.matcher.BindFingerprintsWithContext(namespace, fingerprints, tailFingerprints, envDigest, minPrefixLength, match.AuthID); bindRes.SessionID != "" {
 				opts.Metadata[coreexecutor.LCPAffinitySessionIDMetadataKey] = bindRes.SessionID
 				opts.Metadata[coreexecutor.CanonicalSessionIDMetadataKey] = bindRes.SessionID
@@ -1265,7 +1292,7 @@ func (s *SessionAffinitySelector) pickLCP(ctx context.Context, provider, model s
 			entry.Infof("session-affinity: LCP cache hit but bound auth unavailable, refusing failover | session=%s bound_auth=%s code=%s provider=%s model=%s", truncateSessionID(match.SessionID), match.AuthID, errBound.Code, provider, model)
 			return nil, true, errBound
 		}
-		if !match.IsFork && s.shouldPreserveBindingWhenUnavailable(ctx, availabilityCandidates, model, match.AuthID, now) {
+		if !matchedAuthAvailable && !match.IsFork && s.shouldPreserveBindingWhenUnavailable(ctx, availabilityCandidates, model, match.AuthID, now) {
 			preservedAuthID = match.AuthID
 		}
 	}
@@ -1273,7 +1300,6 @@ func (s *SessionAffinitySelector) pickLCP(ctx context.Context, provider, model s
 	if errAvailable != nil {
 		return nil, true, errAvailable
 	}
-	fallbackAuths := highestPriorityAuths(available)
 	auth, errPick := s.pickFallback(ctx, provider, model, opts, fallbackAuths, nil)
 	if errPick != nil {
 		return nil, true, errPick

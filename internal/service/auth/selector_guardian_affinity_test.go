@@ -371,13 +371,12 @@ func TestSessionAffinityGuardianCandidateEligibility(t *testing.T) {
 			authA := &Auth{ID: "auth-a", Provider: "codex", Attributes: map[string]string{"priority": "1"}}
 			authB := &Auth{ID: "auth-b", Provider: "codex", Attributes: map[string]string{"priority": "0"}}
 			guardianTestPick(t, selector, "codex", "parent-model", guardianTestOptions("main-thread", ""), []*Auth{authB}, "auth-b")
-			want := "auth-b"
+			want := "auth-a"
 			switch eligibility {
 			case "model_cooldown":
 				authB.ModelStates = map[string]*ModelState{
 					"review-model": {Unavailable: true, NextRetryAfter: time.Now().Add(time.Hour)},
 				}
-				want = "auth-a"
 			}
 			guardianTestPick(t, selector, "codex", "review-model", guardianTestOptions("review-thread", "main-thread"), []*Auth{authA, authB}, want)
 		})

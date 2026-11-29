@@ -13,7 +13,7 @@ import (
 	translatorreg "github.com/udit19199/relay/internal/translator/registry"
 )
 
-func TestManagerSessionAffinityPreservesBindingAcrossHigherPriorityRecovery(t *testing.T) {
+func TestManagerSessionAffinityRebindsOnHigherPriorityRecovery(t *testing.T) {
 	for _, testCase := range []struct {
 		name           string
 		providerSuffix string
@@ -94,8 +94,11 @@ func TestManagerSessionAffinityPreservesBindingAcrossHigherPriorityRecovery(t *t
 			}
 
 			expireSessionAffinityPriorityModelCooldown(t, manager, highID, model)
-			if got := pick(opts); got.ID != lowID {
-				t.Fatalf("binding after higher-priority recovery = %q, want sticky %q", got.ID, lowID)
+			if got := pick(opts); got.ID != highID {
+				t.Fatalf("binding after higher-priority recovery = %q, want recovered %q", got.ID, highID)
+			}
+			if got := pick(opts); got.ID != highID {
+				t.Fatalf("subsequent binding after higher-priority recovery = %q, want recovered %q", got.ID, highID)
 			}
 
 			newSessionOpts := coreexecutor.Options{Metadata: map[string]any{
@@ -116,6 +119,79 @@ func TestManagerSessionAffinityPreservesBindingAcrossHigherPriorityRecovery(t *t
 				t.Fatalf("binding after bound auth became unavailable = %q, want %q", got.ID, highID)
 			}
 		})
+	}
+}
+
+func TestManagerSessionAffinityPreservesBindingWithinSamePriorityTier(t *testing.T) {
+	ctx := context.Background()
+	provider := "affinity-same-priority"
+	model := "affinity-same-priority-model"
+	firstID := provider + "-a-first"
+	secondID := provider + "-b-second"
+
+	manager := NewManager(nil, nil, nil)
+	affinity := NewSessionAffinitySelectorWithConfig(SessionAffinityConfig{
+		Fallback: &RoundRobinSelector{},
+		TTL:      time.Hour,
+	})
+	defer affinity.Stop()
+	manager.SetSelector(affinity)
+	manager.RegisterExecutor(schedulerTestExecutor{provider: provider})
+
+	for _, auth := range []*Auth{
+		{ID: firstID, Provider: provider, Status: StatusActive, Attributes: map[string]string{"priority": "1"}},
+		{ID: secondID, Provider: provider, Status: StatusActive, Attributes: map[string]string{"priority": "1"}},
+	} {
+		if _, errRegister := manager.Register(WithSkipPersist(ctx), auth); errRegister != nil {
+			t.Fatalf("Register(%s): %v", auth.ID, errRegister)
+		}
+		registry.GetGlobalRegistry().RegisterClient(auth.ID, provider, []*registry.ModelInfo{{ID: model}})
+		t.Cleanup(func() { registry.GetGlobalRegistry().UnregisterClient(auth.ID) })
+	}
+
+	opts := coreexecutor.Options{Metadata: map[string]any{
+		coreexecutor.DerivedSessionIDMetadataKey: "same-tier-session",
+	}}
+	pick := func() *Auth {
+		t.Helper()
+		auth, _, errPick := manager.pickNext(ctx, provider, model, opts, nil)
+		if errPick != nil {
+			t.Fatalf("pick: %v", errPick)
+		}
+		if auth == nil {
+			t.Fatal("pick returned nil auth")
+		}
+		return auth
+	}
+
+	if got := pick(); got.ID != firstID {
+		t.Fatalf("cold binding = %q, want %q", got.ID, firstID)
+	}
+	manager.MarkResult(ctx, Result{
+		AuthID:   firstID,
+		Provider: provider,
+		Model:    model,
+		Success:  false,
+		Error:    &Error{HTTPStatus: http.StatusTooManyRequests, Message: "quota"},
+		Options:  opts,
+	})
+	if got := pick(); got.ID != secondID {
+		t.Fatalf("same-tier failover binding = %q, want %q", got.ID, secondID)
+	}
+	manager.MarkResult(ctx, Result{
+		AuthID:   secondID,
+		Provider: provider,
+		Model:    model,
+		Success:  true,
+		Options:  opts,
+	})
+
+	expireSessionAffinityPriorityModelCooldown(t, manager, firstID, model)
+	if got := pick(); got.ID != secondID {
+		t.Fatalf("same-tier binding after recovery = %q, want sticky %q", got.ID, secondID)
+	}
+	if got := pick(); got.ID != secondID {
+		t.Fatalf("subsequent same-tier binding after recovery = %q, want sticky %q", got.ID, secondID)
 	}
 }
 
@@ -207,6 +283,7 @@ func TestManagerSessionAffinityRebindOnQuotaPreservesBindingAcrossTransientFailo
 			ctx := context.Background()
 			provider := "affinity-rebind-quota-" + testCase.providerSuffix
 			model := "affinity-rebind-quota-model"
+			topID := provider + "-top"
 			highID := provider + "-high"
 			lowID := provider + "-low"
 
@@ -222,7 +299,8 @@ func TestManagerSessionAffinityRebindOnQuotaPreservesBindingAcrossTransientFailo
 
 			for _, auth := range []*Auth{
 				{ID: highID, Provider: provider, Status: StatusActive, Attributes: map[string]string{"priority": "1"}},
-				{ID: lowID, Provider: provider, Status: StatusActive, Attributes: map[string]string{"priority": "0"}},
+				{ID: lowID, Provider: provider, Status: StatusActive, Attributes: map[string]string{"priority": "1"}},
+				{ID: topID, Provider: provider, Status: StatusActive, Attributes: map[string]string{"priority": "2"}},
 			} {
 				if _, errRegister := manager.Register(WithSkipPersist(ctx), auth); errRegister != nil {
 					t.Fatalf("Register(%s): %v", auth.ID, errRegister)
@@ -230,6 +308,14 @@ func TestManagerSessionAffinityRebindOnQuotaPreservesBindingAcrossTransientFailo
 				registry.GetGlobalRegistry().RegisterClient(auth.ID, provider, []*registry.ModelInfo{{ID: model}})
 				t.Cleanup(func() { registry.GetGlobalRegistry().UnregisterClient(auth.ID) })
 			}
+
+			manager.MarkResult(ctx, Result{
+				AuthID:   topID,
+				Provider: provider,
+				Model:    model,
+				Success:  false,
+				Error:    &Error{HTTPStatus: http.StatusTooManyRequests, Message: "quota"},
+			})
 
 			opts := coreexecutor.Options{Metadata: map[string]any{
 				coreexecutor.DerivedSessionIDMetadataKey: "stable-session",
@@ -296,7 +382,7 @@ func TestManagerSessionAffinityRebindOnQuotaPreservesBindingAcrossTransientFailo
 				})
 			}
 
-			// Quota failure (429) must rebind to lowID and stay bound after highID recovers.
+			// Quota failure (429) must rebind to lowID and stay bound after the equal-priority highID recovers.
 			manager.MarkResult(ctx, Result{
 				AuthID:   highID,
 				Provider: provider,
@@ -321,7 +407,7 @@ func TestManagerSessionAffinityRebindOnQuotaPreservesBindingAcrossTransientFailo
 				t.Fatalf("binding after quota recovery = %q, want sticky %q", got.ID, lowID)
 			}
 
-			// Auth failure (403) on a new session must also rebind and stay bound.
+			// Auth failure (403) on a new session must also rebind and stay bound within the same priority tier.
 			authFailOpts := coreexecutor.Options{Metadata: map[string]any{
 				coreexecutor.DerivedSessionIDMetadataKey: "auth-error-session",
 			}}
@@ -350,6 +436,14 @@ func TestManagerSessionAffinityRebindOnQuotaPreservesBindingAcrossTransientFailo
 			if got := pick(authFailOpts); got.ID != lowID {
 				t.Fatalf("binding after auth error recovery = %q, want sticky %q", got.ID, lowID)
 			}
+
+			expireSessionAffinityPriorityModelCooldown(t, manager, topID, model)
+			if got := pick(opts); got.ID != topID {
+				t.Fatalf("binding after higher-priority 429 recovery = %q, want recovered %q", got.ID, topID)
+			}
+			if got := pick(opts); got.ID != topID {
+				t.Fatalf("subsequent binding after higher-priority 429 recovery = %q, want recovered %q", got.ID, topID)
+			}
 		})
 	}
 }
@@ -358,6 +452,7 @@ func TestManagerSessionAffinityRebindOnQuotaLCPPreservesBindingAcrossTransientFa
 	ctx := context.Background()
 	provider := "openai"
 	model := "gpt-5"
+	topID := "openai-top"
 	highID := "openai-high"
 	lowID := "openai-low"
 
@@ -373,7 +468,8 @@ func TestManagerSessionAffinityRebindOnQuotaLCPPreservesBindingAcrossTransientFa
 
 	for _, auth := range []*Auth{
 		{ID: highID, Provider: provider, Status: StatusActive, Attributes: map[string]string{"priority": "1"}},
-		{ID: lowID, Provider: provider, Status: StatusActive, Attributes: map[string]string{"priority": "0"}},
+		{ID: lowID, Provider: provider, Status: StatusActive, Attributes: map[string]string{"priority": "1"}},
+		{ID: topID, Provider: provider, Status: StatusActive, Attributes: map[string]string{"priority": "2"}},
 	} {
 		if _, errRegister := manager.Register(WithSkipPersist(ctx), auth); errRegister != nil {
 			t.Fatalf("Register(%s): %v", auth.ID, errRegister)
@@ -381,6 +477,14 @@ func TestManagerSessionAffinityRebindOnQuotaLCPPreservesBindingAcrossTransientFa
 		registry.GetGlobalRegistry().RegisterClient(auth.ID, provider, []*registry.ModelInfo{{ID: model}})
 		t.Cleanup(func() { registry.GetGlobalRegistry().UnregisterClient(auth.ID) })
 	}
+
+	manager.MarkResult(ctx, Result{
+		AuthID:   topID,
+		Provider: provider,
+		Model:    model,
+		Success:  false,
+		Error:    &Error{HTTPStatus: http.StatusTooManyRequests, Message: "quota"},
+	})
 
 	makeTurnOpts := func(payload string) coreexecutor.Options {
 		return coreexecutor.Options{
@@ -430,7 +534,7 @@ func TestManagerSessionAffinityRebindOnQuotaLCPPreservesBindingAcrossTransientFa
 	}
 	manager.MarkResult(ctx, Result{AuthID: highID, Provider: provider, Model: model, Success: true, Options: turn3})
 
-	// Now turn 4 fails on highID with 429 quota, fails over to lowID, and must stay on lowID after highID recovers.
+	// Now turn 4 fails on highID with 429 quota, fails over to equal-priority lowID, and stays on lowID after highID recovers.
 	turn4 := makeTurnOpts(`{"messages":[{"role":"user","content":"turn 1 hello"},{"role":"assistant","content":"hi"},{"role":"user","content":"turn 2 question"},{"role":"assistant","content":"turn 2 answer"},{"role":"user","content":"turn 3 follow-up"},{"role":"assistant","content":"turn 3 answer"},{"role":"user","content":"turn 4 quota"}]}`)
 	got4Attempt1, _, errPick := manager.pickNext(ctx, provider, model, turn4, nil)
 	if errPick != nil || got4Attempt1 == nil || got4Attempt1.ID != highID {
@@ -456,6 +560,13 @@ func TestManagerSessionAffinityRebindOnQuotaLCPPreservesBindingAcrossTransientFa
 	got5, _, errPick := manager.pickNext(ctx, provider, model, turn5, nil)
 	if errPick != nil || got5 == nil || got5.ID != lowID {
 		t.Fatalf("turn 5 pick after quota recovery = %v (err=%v), want sticky %q", got5, errPick, lowID)
+	}
+
+	expireSessionAffinityPriorityModelCooldown(t, manager, topID, model)
+	turn6 := makeTurnOpts(`{"messages":[{"role":"user","content":"turn 1 hello"},{"role":"assistant","content":"hi"},{"role":"user","content":"turn 2 question"},{"role":"assistant","content":"turn 2 answer"},{"role":"user","content":"turn 3 follow-up"},{"role":"assistant","content":"turn 3 answer"},{"role":"user","content":"turn 4 quota"},{"role":"assistant","content":"turn 4 answer"},{"role":"user","content":"turn 5 after quota recovery"},{"role":"assistant","content":"turn 5 answer"},{"role":"user","content":"turn 6 higher priority recovered"}]}`)
+	got6, _, errPick := manager.pickNext(ctx, provider, model, turn6, nil)
+	if errPick != nil || got6 == nil || got6.ID != topID {
+		t.Fatalf("turn 6 pick after higher-priority 429 recovery = %v (err=%v), want recovered %q", got6, errPick, topID)
 	}
 }
 
@@ -610,6 +721,7 @@ func TestManagerExecuteAndStreamRebindOnQuotaEndToEnd(t *testing.T) {
 			ctx := context.Background()
 			provider := "exec-rebind-quota-" + name
 			model := "exec-rebind-quota-model"
+			topID := provider + "-top"
 			highID := provider + "-high"
 			midID := provider + "-mid"
 			lowID := provider + "-low"
@@ -644,8 +756,9 @@ func TestManagerExecuteAndStreamRebindOnQuotaEndToEnd(t *testing.T) {
 
 			for _, auth := range []*Auth{
 				{ID: highID, Provider: provider, Status: StatusActive, Attributes: map[string]string{"priority": "2"}},
-				{ID: midID, Provider: provider, Status: StatusActive, Attributes: map[string]string{"priority": "1"}},
+				{ID: midID, Provider: provider, Status: StatusActive, Attributes: map[string]string{"priority": "2"}},
 				{ID: lowID, Provider: provider, Status: StatusActive, Attributes: map[string]string{"priority": "0"}},
+				{ID: topID, Provider: provider, Status: StatusActive, Attributes: map[string]string{"priority": "3"}},
 			} {
 				if _, errRegister := manager.Register(WithSkipPersist(ctx), auth); errRegister != nil {
 					t.Fatalf("Register(%s): %v", auth.ID, errRegister)
@@ -653,6 +766,14 @@ func TestManagerExecuteAndStreamRebindOnQuotaEndToEnd(t *testing.T) {
 				registry.GetGlobalRegistry().RegisterClient(auth.ID, provider, []*registry.ModelInfo{{ID: model}})
 				t.Cleanup(func() { registry.GetGlobalRegistry().UnregisterClient(auth.ID) })
 			}
+
+			manager.MarkResult(ctx, Result{
+				AuthID:   topID,
+				Provider: provider,
+				Model:    model,
+				Success:  false,
+				Error:    &Error{HTTPStatus: http.StatusTooManyRequests, Message: "quota"},
+			})
 
 			req := coreexecutor.Request{Model: model}
 			opts := coreexecutor.Options{
@@ -711,7 +832,7 @@ func TestManagerExecuteAndStreamRebindOnQuotaEndToEnd(t *testing.T) {
 				t.Fatalf("Execute after stream transient recovery = %q (err=%v), want %q", string(resp.Payload), errExec, highID)
 			}
 
-			// 5. Quota error (429) on highID -> fails over and rebinds to midID permanently.
+			// 5. Quota error (429) on highID -> fails over and rebinds to equal-priority midID.
 			failAuthErr = map[string]error{
 				highID: &Error{HTTPStatus: http.StatusTooManyRequests, Message: "quota"},
 			}
@@ -726,7 +847,13 @@ func TestManagerExecuteAndStreamRebindOnQuotaEndToEnd(t *testing.T) {
 			}
 			resp, errExec = manager.Execute(ctx, []string{provider}, req, opts)
 			if errExec != nil || string(resp.Payload) != midID {
-				t.Fatalf("Execute after quota recovery = %q (err=%v), want sticky %q", string(resp.Payload), errExec, midID)
+				t.Fatalf("Execute after equal-priority quota recovery = %q (err=%v), want sticky %q", string(resp.Payload), errExec, midID)
+			}
+
+			expireSessionAffinityPriorityModelCooldown(t, manager, topID, model)
+			resp, errExec = manager.Execute(ctx, []string{provider}, req, opts)
+			if errExec != nil || string(resp.Payload) != topID {
+				t.Fatalf("Execute after higher-priority 429 recovery = %q (err=%v), want recovered %q", string(resp.Payload), errExec, topID)
 			}
 		})
 	}

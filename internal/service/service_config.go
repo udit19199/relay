@@ -57,8 +57,9 @@ type configCommit struct {
 
 // routingRuntimeState holds the configurable part of credential selection.
 // Session affinity itself is always on with a one-hour binding TTL and subagent
-// inheritance enabled: an established session binding outranks credential
-// priority, which is the right shape for a single-user proxy.
+// inheritance enabled. Bindings stay sticky within the highest available
+// priority tier, while a recovered higher-priority tier takes precedence unless
+// rebind-on is never.
 type routingRuntimeState struct {
 	sessionAffinityRebindOn string
 }
