@@ -28,7 +28,7 @@ struct MenuPanelView: View {
             }
         }
         .background(Color(nsColor: .windowBackgroundColor))
-        .frame(width: 430, height: panelHeight)
+        .frame(width: 430)
         .onChange(of: model.isAddingAccount) { _, isAdding in
             if !isAdding, flow == .oauthWaiting {
                 flow = nil
@@ -52,61 +52,57 @@ struct MenuPanelView: View {
         }
     }
 
+    @ViewBuilder
     private var accountList: some View {
-        ScrollView {
-            TimelineView(.periodic(from: .now, by: 30)) { context in
-                VStack(alignment: .leading, spacing: 8) {
-                    if model.accounts.isEmpty {
-                        Text("No accounts yet")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, 34)
-                        Text("Add an account to see its limits here.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity)
-                    } else {
-                        if model.accounts.contains(where: { $0.usesQuotaEndpoint }) {
-                            UsageTableHeader()
-                        }
-                        if claudeAccounts.count > 1 {
-                            PoolTableRow(pool: model.pooledUsage(at: context.date), now: context.date)
-                        }
-                        ForEach(model.accounts) { account in
-                            AccountRow(
-                                account: account,
-                                usageState: model.usageStates[account.id] ?? .idle,
-                                now: context.date,
-                                onDisable: { Task { await model.setAccountDisabled(id: account.id, disabled: !account.disabled) } },
-                                onReset: { Task { await model.resetCooldown(id: account.id) } },
-                                onRemove: { removingAccount = account }
-                            )
-                        }
+        if fitsWithoutScrolling {
+            accountListContent
+        } else {
+            ScrollView { accountListContent }
+                .frame(height: 500)
+        }
+    }
+
+    private var accountListContent: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            VStack(alignment: .leading, spacing: 8) {
+                if model.accounts.isEmpty {
+                    Text("No accounts yet")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 34)
+                    Text("Add an account to see its limits here.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                } else {
+                    if claudeAccounts.count > 1 {
+                        PoolTableRow(pool: model.pooledUsage(at: context.date), now: context.date)
+                    }
+                    ForEach(model.accounts) { account in
+                        AccountRow(
+                            account: account,
+                            usageState: model.usageStates[account.id] ?? .idle,
+                            now: context.date,
+                            onDisable: { Task { await model.setAccountDisabled(id: account.id, disabled: !account.disabled) } },
+                            onReset: { Task { await model.resetCooldown(id: account.id) } },
+                            onRemove: { removingAccount = account }
+                        )
                     }
                 }
-                .padding(10)
             }
+            .padding(10)
         }
+    }
+
+    private var fitsWithoutScrolling: Bool {
+        let rows = model.accounts.reduce(claudeAccounts.count > 1 ? 1 : 0) { count, account in
+            count + (account.usesQuotaEndpoint ? 2 : 1)
+        }
+        return rows <= 5
     }
 
     private var claudeAccounts: [RelayAccount] {
         model.accounts.filter { $0.provider == RelayProvider.claude.rawValue }
-    }
-
-    private var panelHeight: CGFloat {
-        if let flow {
-            switch flow {
-            case .chooseProvider: return 320
-            case .oauthWaiting: return signIn?.flow == "device" ? 270 : 230
-            case .openCodeKey: return 230
-            }
-        }
-        if model.accounts.isEmpty { return 180 }
-        let rowCount = model.accounts.count + (claudeAccounts.count > 1 ? 1 : 0)
-        let rowHeights = CGFloat(rowCount) * 40 + CGFloat(max(rowCount - 1, 0)) * 8
-        let headerHeight: CGFloat = model.accounts.contains(where: { $0.usesQuotaEndpoint }) ? 20 : 0
-        let errorHeight: CGFloat = model.visibleError == nil ? 0 : 46
-        return min(540, max(190, 20 + headerHeight + rowHeights + 43 + 20 + errorHeight))
     }
 
     private var footer: some View {

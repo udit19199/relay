@@ -2,63 +2,40 @@
 import RelayCore
 import SwiftUI
 
-// Compact usage table: one line per account, a 5-hour and a weekly column,
-// each showing percent left and time until that window resets.
 enum UsageTable {
-    static let windowWidth: CGFloat = 112
     static let spacing: CGFloat = 10
 }
 
-struct UsageTableHeader: View {
-    var body: some View {
-        HStack(spacing: UsageTable.spacing) {
-            Spacer(minLength: 0)
-            label("5-HOUR")
-            label("WEEKLY")
-        }
-        .padding(.horizontal, 10)
-    }
-
-    private func label(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 9, weight: .semibold))
-            .foregroundStyle(.secondary)
-            .frame(width: UsageTable.windowWidth, alignment: .leading)
-    }
-}
-
-/// Total across every account, the first line of the table.
 struct PoolTableRow: View {
     let pool: PooledUsage
     let now: Date
 
     var body: some View {
-        HStack(spacing: UsageTable.spacing) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 ProviderDot(provider: RelayProvider.claude.rawValue)
                 Text("Claude total")
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .lineLimit(1)
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer()
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            cell(pool.fiveHour, includesDate: false)
-            cell(pool.weekly, includesDate: true)
+            meter("5-hour", pool.fiveHour, includesDate: false)
+            meter("Weekly", pool.weekly, includesDate: true)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(10)
         .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
-    private func cell(_ window: PooledWindow?, includesDate: Bool) -> some View {
-        guard let window else { return UsageCell(percent: nil, detail: nil, help: "Unavailable") }
+    private func meter(_ label: String, _ window: PooledWindow?, includesDate: Bool) -> UsageMeterRow {
+        guard let window else { return UsageMeterRow(label: label, percent: nil, detail: "unavailable", help: "Unavailable") }
         if let next = window.nextResetAt, window.nextResetGainPercent > 0 {
-            return UsageCell(
+            return UsageMeterRow(
+                label: label,
                 percent: window.remainingPercent,
                 detail: ResetCountdown.short(until: next, now: now),
                 help: "Next account refills \(ResetCountdown.timestampText(until: next, includesDate: includesDate))"
             )
         }
-        return UsageCell(percent: window.remainingPercent, detail: nil, help: "No refill pending")
+        return UsageMeterRow(label: label, percent: window.remainingPercent, detail: nil, help: "No refill pending")
     }
 }
 
@@ -77,8 +54,6 @@ struct AccountRow: View {
     }
 
     // Disabled, rate limited, or a failed refresh: one icon, details on hover.
-    // Relay keeps its rate-limit flag until the account's next request, so the
-    // icon also hides itself once the limit that blocked the account resets.
     private var warning: String? {
         if account.disabled { return account.statusSummary }
         if account.unavailable {
@@ -94,112 +69,89 @@ struct AccountRow: View {
         return "active · no meter"
     }
 
-    private var monthly: (percent: Int, resetsAt: Date)? {
-        guard let usage = usageState.displayedUsage?.current(at: now),
-              let percent = usage.monthlyRemainingPercent, let resetsAt = usage.monthlyResetsAt else { return nil }
-        return (percent, resetsAt)
-    }
-
     var body: some View {
-        HStack(spacing: UsageTable.spacing) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 5) {
-                    ProviderDot(provider: account.provider)
-                    Text(verbatim: title)
-                        .font(.system(size: 12.5, weight: .medium))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    if let warning {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.system(size: 9))
-                            .foregroundStyle(.orange)
-                            .help(warning)
-                            .accessibilityLabel(warning)
-                    }
-                    Spacer(minLength: 2)
-                    if onDisable != nil || onReset != nil || onRemove != nil {
-                        // Always laid out so the row never shifts.
-                        Menu {
-                            if let onDisable {
-                                Button(account.disabled ? "Enable Account" : "Disable Account", action: onDisable)
-                            }
-                            if let onReset {
-                                Button("Reset Cooldown", action: onReset)
-                            }
-                            if onRemove != nil { Divider() }
-                            if let onRemove {
-                                Button("Remove Account…", role: .destructive, action: onRemove)
-                            }
-                        } label: {
-                            Image(systemName: "ellipsis")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                                .frame(width: 20, height: 16)
-                                .contentShape(Rectangle())
-                        }
-                        .menuStyle(.button)
-                        .buttonStyle(.plain)
-                        .menuIndicator(.hidden)
-                        .fixedSize()
-                        .opacity(isHovering ? 1 : 0.45)
-                        .help("Account actions")
-                        .accessibilityLabel("Account actions")
-                    }
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                ProviderDot(provider: account.provider)
+                Text(verbatim: title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if let warning {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 9))
+                        .foregroundStyle(.orange)
+                        .help(warning)
+                        .accessibilityLabel(warning)
                 }
-                // OpenCode Go also has a monthly limit; it sits under the name.
-                if let monthly {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text("Monthly")
+                Spacer(minLength: 2)
+                if onDisable != nil || onReset != nil || onRemove != nil {
+                    Menu {
+                        if let onDisable {
+                            Button(account.disabled ? "Enable Account" : "Disable Account", action: onDisable)
+                        }
+                        if let onReset {
+                            Button("Reset Cooldown", action: onReset)
+                        }
+                        if onRemove != nil { Divider() }
+                        if let onRemove {
+                            Button("Remove Account…", role: .destructive, action: onRemove)
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(.secondary)
-                        Text("\(monthly.percent)%")
-                            .foregroundStyle(UsageTint.color(for: monthly.percent))
-                        Text(ResetCountdown.short(until: monthly.resetsAt, now: now))
-                            .foregroundStyle(.secondary)
+                            .frame(width: 20, height: 16)
+                            .contentShape(Rectangle())
                     }
-                    .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                    .padding(.leading, 12)
-                    .help("Monthly: \(monthly.percent)% left · \(ResetCountdown.absoluteText(until: monthly.resetsAt, includesDate: true))")
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .opacity(isHovering ? 1 : 0.45)
+                    .help("Account actions")
+                    .accessibilityLabel("Account actions")
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .help("\(account.email ?? account.providerName) · \(account.providerName)")
-
-            usageCells
+            usageContent
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.vertical, 7)
         .background(
             Color.primary.opacity(isHovering ? 0.04 : 0),
             in: RoundedRectangle(cornerRadius: 8, style: .continuous)
         )
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
+        .help("\(account.email ?? account.providerName) · \(account.providerName)")
     }
 
     @ViewBuilder
-    private var usageCells: some View {
+    private var usageContent: some View {
         if !account.usesQuotaEndpoint, usageState.displayedUsage == nil {
             Text(statusOnlyText)
                 .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(.secondary)
-                .frame(width: UsageTable.windowWidth * 2 + UsageTable.spacing, alignment: .trailing)
+                .padding(.leading, 13)
         } else if let stored = usageState.displayedUsage {
             let usage = stored.current(at: now)
             if let percent = usage.fiveHourRemainingPercent, let resetsAt = usage.fiveHourResetsAt {
-                cell(percent, resetsAt, includesDate: false)
-            } else {
-                UsageCell(percent: nil, detail: nil, help: "No 5-hour window")
+                meter("5-hour", percent, resetsAt, includesDate: false)
             }
-            cell(usage.remainingPercent, usage.resetsAt, includesDate: true)
+            meter("Weekly", usage.remainingPercent, usage.resetsAt, includesDate: true)
+            if let percent = usage.monthlyRemainingPercent, let resetsAt = usage.monthlyResetsAt {
+                meter("Monthly", percent, resetsAt, includesDate: true)
+            }
         } else {
             let help = if case let .unavailable(message) = usageState { message } else { "Usage is loading" }
-            UsageCell(percent: nil, detail: nil, help: help)
-            UsageCell(percent: nil, detail: nil, help: help)
+            UsageMeterRow(label: "5-hour", percent: nil, detail: nil, help: help)
+            UsageMeterRow(label: "Weekly", percent: nil, detail: nil, help: help)
         }
     }
 
-    private func cell(_ percent: Int, _ resetsAt: Date, includesDate: Bool) -> UsageCell {
-        UsageCell(
+    private func meter(_ label: String, _ percent: Int, _ resetsAt: Date, includesDate: Bool) -> UsageMeterRow {
+        UsageMeterRow(
+            label: label,
             percent: percent,
             detail: ResetCountdown.short(until: resetsAt, now: now),
             help: ResetCountdown.absoluteText(until: resetsAt, includesDate: includesDate)
@@ -207,7 +159,38 @@ struct AccountRow: View {
     }
 }
 
-/// Colour that marks which provider a row belongs to.
+struct UsageMeterRow: View {
+    let label: String
+    let percent: Int?
+    let detail: String?
+    let help: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(label)
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 48, alignment: .leading)
+            ProgressView(value: Double(percent ?? 0), total: 100)
+                .progressViewStyle(.linear)
+                .tint(UsageTint.color(for: percent))
+                .frame(maxWidth: .infinity)
+            Text(percent.map { "\($0)% left" } ?? "—")
+                .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                .foregroundStyle(UsageTint.color(for: percent))
+                .lineLimit(1)
+                .frame(width: 62, alignment: .leading)
+            Text(detail ?? "")
+                .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .frame(width: 56, alignment: .trailing)
+        }
+        .padding(.leading, 13)
+        .help(help)
+    }
+}
+
 struct ProviderDot: View {
     let provider: String
 
@@ -230,53 +213,13 @@ struct ProviderDot: View {
     }
 }
 
-/// Percent left in its usage colour, then a small detail such as the reset time.
-struct UsageCell: View {
-    let percent: Int?
-    let detail: String?
-    let help: String
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(percent.map { "\($0)%" } ?? "—")
-                .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
-                .foregroundStyle(UsageTint.color(for: percent))
-                .lineLimit(1)
-                .minimumScaleFactor(0.9)
-                .frame(width: 42, alignment: .leading)
-            if let detail {
-                Text(detail)
-                    .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-            }
-        }
-        .frame(width: UsageTable.windowWidth, alignment: .leading)
-        .help(help)
-    }
-}
-
 /// Codex-bar style reset countdowns: how long until this window comes back.
 enum ResetCountdown {
-    static func text(until resetsAt: Date, now: Date) -> String {
-        guard resetsAt > now else { return "Refilled" }
-        return "Resets \(relative(until: resetsAt, now: now))"
-    }
-
-    /// "1h 20m", or "refilled" once the reset time has passed.
     static func short(until date: Date, now: Date) -> String {
         guard date > now else { return "refilled" }
         return duration(date.timeIntervalSince(now))
     }
 
-    /// "in 1h 20m", or "now" once the time has passed.
-    static func relative(until date: Date, now: Date) -> String {
-        guard date > now else { return "now" }
-        return "in \(duration(date.timeIntervalSince(now)))"
-    }
-
-    /// The exact local reset date and time.
     static func timestampText(until resetsAt: Date, includesDate: Bool) -> String {
         let date = includesDate
             ? resetsAt.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
