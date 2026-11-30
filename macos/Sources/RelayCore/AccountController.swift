@@ -1,9 +1,5 @@
-// SPDX-License-Identifier: MIT
 import Foundation
 
-// Mirror of Relay's accounts plus their usage, refreshed from the local
-// proxy's management API. Relay serves every account concurrently, so there
-// is no active account, no switching, and no credential files here.
 @MainActor
 open class AccountController {
     public var onChange: (@MainActor () -> Void)?
@@ -21,19 +17,15 @@ open class AccountController {
     private var addAccountTask: Task<Void, Never>?
     private var backgroundUsageRefreshInterval: Duration = .seconds(30)
     private var isBackgroundUsageRefreshEnabled = false
-    // Quota-endpoint accounts call the provider's API, so poll them less often.
     private var lastQuotaSuccess: [String: Date] = [:]
     private var lastQuotaAttempt: [String: Date] = [:]
     private let quotaFetchInterval: TimeInterval = 5 * 60
-    // A failed fetch younger than this keeps the last numbers without a warning.
     private let quotaFailureGrace: TimeInterval = 15 * 60
 
     public init(client: RelayClient) {
         self.client = client
     }
 
-    // Relay spreads Claude requests over every enabled Claude account, so the
-    // total is the pool of those. OpenCode Go has its own row, not a share.
     public func pooledUsage(at now: Date) -> PooledUsage {
         PooledUsage(
             usages: accounts.filter { !$0.disabled && $0.provider == RelayProvider.claude.rawValue }
@@ -138,10 +130,6 @@ open class AccountController {
     private func refreshQuota(for account: RelayAccount) async {
         let now = Date()
         let cached = usageStates[account.id]?.displayedUsage
-        // Cap attempts, not just successes: a permanent failure must not turn
-        // the 30-second account poll into a provider call every 30 seconds.
-        // A passed reset already shows 100% via current(at:), so waiting for
-        // the next poll costs nothing visible.
         if let last = lastQuotaAttempt[account.id],
            now.timeIntervalSince(last) < quotaFetchInterval
         {
@@ -152,11 +140,7 @@ open class AccountController {
             usageStates[account.id] = .loaded(try await client.fetchQuota(authIndex: account.authIndex))
             lastQuotaSuccess[account.id] = now
         } catch {
-            // Failures retry on the next 30-second cycle. A brief upstream hiccup
-            // keeps the last numbers; only a lasting failure shows a warning.
             guard let cached else {
-                // Before the first live answer, fall back to the usage Relay last
-                // saw in response headers rather than leaving the row empty.
                 if let usage = account.relayUsage() {
                     usageStates[account.id] = .loaded(usage)
                 } else {
@@ -171,8 +155,6 @@ open class AccountController {
         }
     }
 
-    // Starts a provider sign-in. Browser flows open the returned URL; device
-    // flows also carry a user code to show in the panel.
     public func beginSignIn(provider: RelayProvider) async -> SignInStart? {
         guard !isMutating, !isAddingAccount else { return nil }
         visibleError = nil
@@ -199,8 +181,6 @@ open class AccountController {
         await beginSignIn(provider: .claude)?.url
     }
 
-    /// Saves an OpenCode Go key in Relay, then checks it by reading its usage.
-    /// A key OpenCode Go rejects is removed again. Returns an error message, or nil on success.
     public func addOpenCodeGoAccount(apiKey: String) async -> String? {
         let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { return "Paste an OpenCode Go API key." }
@@ -213,7 +193,6 @@ open class AccountController {
                 "type": RelayProvider.openCodeGo.rawValue, "label": "OpenCode Go", "api_key": key,
             ])
             try await client.uploadAuthFile(name: name, json: json)
-            // Relay loads new files on its own; wait briefly for the account to appear.
             var added: RelayAccount?
             for _ in 0 ..< 10 {
                 accounts = try await client.listAccounts()
@@ -230,7 +209,6 @@ open class AccountController {
                 accounts = (try? await client.listAccounts()) ?? accounts
                 return "OpenCode Go did not accept this key."
             } catch {
-                // Network or upstream trouble: keep the key; the next refresh retries.
                 usageStates[added.id] = .unavailable(error.localizedDescription)
                 return nil
             }

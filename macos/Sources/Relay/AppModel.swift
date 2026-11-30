@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: MIT
 import RelayCore
 import Combine
 import Foundation
@@ -17,7 +16,6 @@ final class AppModel: AccountController, @MainActor ObservableObject {
         do {
             client = try RelayClient.live()
         } catch {
-            // Controller surfaces the key error in the panel; refreshes retry it.
             client = RelayClient(
                 baseURL: URL(string: "http://127.0.0.1:8317")!,
                 managementKey: ""

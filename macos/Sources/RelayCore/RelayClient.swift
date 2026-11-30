@@ -1,10 +1,5 @@
-// SPDX-License-Identifier: MIT
 import Foundation
 
-// Talks to the local Relay proxy's management API on loopback.
-// The port comes from server.port in ~/.relay/config.yaml, falling back to 8317.
-// Same user, same Mac: auth is a Bearer management key read from
-// ~/.relay/management.key (0600). Relay's own config holds the same secret.
 public struct RelayClient: Sendable {
     public let baseURL: URL
     public let managementKey: String
@@ -36,9 +31,6 @@ public struct RelayClient: Sendable {
         )
     }
 
-    // Reads server.port from ~/.relay/config.yaml. The file is written by
-    // Relay itself in a fixed layout, so a small indentation-aware scan is
-    // enough; anything unexpected falls back to the default port.
     static func configuredPort() -> Int {
         let configURL = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".relay")
@@ -62,12 +54,9 @@ public struct RelayClient: Sendable {
         return 8317
     }
 
-    // The auth-files entries already carry each credential's observed
-    // quota signals, so one call returns accounts and usage together.
     public func listAccounts() async throws -> [RelayAccount] {
         struct Response: Decodable { var files: [RelayAccount]? }
         let response: Response = try await request(method: "GET", path: "/v8/management/credentials")
-        // Claude accounts first (they share the total row), then other providers.
         return (response.files ?? []).sorted {
             let leftClaude = $0.provider == RelayProvider.claude.rawValue
             let rightClaude = $1.provider == RelayProvider.claude.rawValue
@@ -125,7 +114,6 @@ public struct RelayClient: Sendable {
         }
     }
 
-    /// Saves a credential file in Relay's auth directory; Relay loads it on its own.
     public func uploadAuthFile(name: String, json: Data) async throws {
         let response: StatusResponse = try await request(
             method: "POST", path: "/v8/management/credentials",
@@ -152,9 +140,6 @@ public struct RelayClient: Sendable {
         if let error = response.error, !error.isEmpty { throw RelayError.serverMessage(error) }
     }
 
-    // Relay's quota endpoint: OpenCode Go reports rolling, weekly and monthly
-    // windows here; Claude reports its 5-hour and weekly windows from the live
-    // account usage, not from the last proxied response.
     public func fetchQuota(authIndex: String) async throws -> WeeklyUsage {
         struct Body: Encodable { var auth_index: String }
         struct Bucket: Decodable { var window: String?; var remainingFraction: Double?; var resetTime: String? }
@@ -167,8 +152,6 @@ public struct RelayClient: Sendable {
         var windows: [String: (percent: Int, resetsAt: Date)] = [:]
         for bucket in (response.groups ?? []).flatMap({ $0.buckets ?? [] }) {
             guard let name = bucket.window, let fraction = bucket.remainingFraction else { continue }
-            // Providers omit the reset time for a full window. Treat that as
-            // already reset; a partial window without a reset time is unusable.
             guard let resetsAt = bucket.resetTime.flatMap(RelayResetTime.parse) ?? (fraction >= 1 ? Date() : nil) else { continue }
             windows[name] = (min(100, max(0, Int((fraction * 100).rounded()))), resetsAt)
         }
@@ -183,8 +166,6 @@ public struct RelayClient: Sendable {
             monthlyResetsAt: windows["monthly"]?.resetsAt
         )
     }
-
-    // MARK: - HTTP
 
     private struct StatusResponse: Decodable { var status: String?; var error: String? }
 

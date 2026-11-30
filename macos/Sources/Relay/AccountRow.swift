@@ -1,4 +1,3 @@
-// SPDX-License-Identifier: MIT
 import RelayCore
 import SwiftUI
 
@@ -53,7 +52,6 @@ struct AccountRow: View {
         return String(email[..<at])
     }
 
-    // Disabled, rate limited, or a failed refresh: one icon, details on hover.
     private var warning: String? {
         if account.disabled { return account.statusSummary }
         if account.unavailable {
@@ -223,7 +221,6 @@ struct ProviderDot: View {
     }
 }
 
-/// Codex-bar style reset countdowns: how long until this window comes back.
 enum ResetCountdown {
     static func short(until date: Date, now: Date) -> String {
         guard date > now else { return "full" }

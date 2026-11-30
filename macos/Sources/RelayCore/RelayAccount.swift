@@ -1,8 +1,5 @@
-// SPDX-License-Identifier: MIT
 import Foundation
 
-// One Relay credential, as listed by the local proxy's management API.
-// Relay serves all of these concurrently; there is no "active" account.
 public struct RelayAccount: Codable, Identifiable, Equatable, Hashable, Sendable {
     public let authIndex: String
     public let name: String
@@ -92,9 +89,6 @@ public struct RelayAccount: Codable, Identifiable, Equatable, Hashable, Sendable
     }
 }
 
-// Decodes a JSON string or number into its string form. Relay's quota
-// signal values arrive as strings today; this keeps working if they
-// ever arrive as raw numbers.
 struct LosslessStringValue: Decodable {
     let value: String
 
@@ -114,11 +108,7 @@ struct LosslessStringValue: Decodable {
     }
 }
 
-// MARK: - Status text
-
 extension RelayAccount {
-    // Relay passes the upstream error body through as the status message,
-    // often raw JSON. Turn it into one short line for the panel.
     public var statusSummary: String {
         if disabled { return "Disabled in Relay" }
         guard let message = statusMessage?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -136,13 +126,7 @@ extension RelayAccount {
     }
 }
 
-// MARK: - Usage from entry signals
-
 extension RelayAccount {
-    // Maps Relay's observed quota signals to display usage. Relay's panel
-    // data: "<scope>-<window>-Utilization" (0..1 fraction used) paired with
-    // "<scope>-<window>-Reset" (epoch seconds). Weekly is required; the
-    // 5-hour window is optional.
     public func relayUsage() -> WeeklyUsage? {
         guard let weekly = windowUsage(containing: ["7d", "week", "weekly"]) else { return nil }
         let fiveHour = windowUsage(containing: ["5h", "5hour", "300min"])
@@ -156,9 +140,6 @@ extension RelayAccount {
 
     private func windowUsage(containing markers: [String]) -> (remainingPercent: Int, resetsAt: Date)? {
         let lowered = Dictionary(uniqueKeysWithValues: quotaSignals.map { ($0.key.lowercased(), $0.value) })
-        // Match the whole window component, not a substring: Anthropic also
-        // reports scoped windows such as "7d_oi" with their own small allowance,
-        // and dictionary order must not decide which one the panel shows.
         guard let utilKey = lowered.keys.first(where: { key in
             guard let window = Self.windowName(in: key) else { return false }
             return markers.contains(window)
@@ -173,7 +154,6 @@ extension RelayAccount {
         return (remaining, resetsAt)
     }
 
-    // The window component of "<scope>-<window>-utilization" signal keys.
     private static func windowName(in key: String) -> String? {
         for suffix in ["-utilization", "-utilisation"] {
             guard key.hasSuffix(suffix) else { continue }
@@ -192,19 +172,13 @@ extension RelayAccount {
 }
 
 extension RelayAccount {
-    /// Accounts whose usage comes from Relay's quota endpoint rather than
-    /// rate-limit headers on proxied responses. Claude's endpoint reads the
-    /// account's live usage, so idle accounts do not show old figures.
     public var usesQuotaEndpoint: Bool { provider == "opencode-go" || provider == "claude" }
 
-    /// Short provider name for display.
     public var providerName: String {
         RelayProvider(rawValue: provider)?.displayName ?? provider
     }
 }
 
-/// Providers this app can add. Claude signs in through Relay's browser OAuth;
-/// OpenCode Go takes an API key.
 public enum RelayProvider: String, CaseIterable, Sendable {
     case claude
     case xai

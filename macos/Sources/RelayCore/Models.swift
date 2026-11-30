@@ -1,14 +1,10 @@
-// SPDX-License-Identifier: MIT
 import Foundation
-
-// Shared account and usage types for the Relay menu-bar UI.
 
 public struct WeeklyUsage: Codable, Equatable, Sendable {
     public let remainingPercent: Int
     public let resetsAt: Date
     public let fiveHourRemainingPercent: Int?
     public let fiveHourResetsAt: Date?
-    /// OpenCode Go only.
     public let monthlyRemainingPercent: Int?
     public let monthlyResetsAt: Date?
 
@@ -66,11 +62,7 @@ public struct OperationError: LocalizedError, Equatable, Sendable {
     }
 }
 
-// MARK: - Pooled usage
-
 extension WeeklyUsage {
-    /// Usage as of `now`: a window whose reset time has passed is full again,
-    /// even before Relay sees the account's next response headers.
     public func current(at now: Date) -> WeeklyUsage {
         let fiveHourReset = fiveHourResetsAt.map { $0 <= now } ?? false
         let monthlyReset = monthlyResetsAt.map { $0 <= now } ?? false
@@ -84,7 +76,6 @@ extension WeeklyUsage {
         )
     }
 
-    /// True while some window is used up and its reset time is still ahead.
     public func isBlocked(at now: Date) -> Bool {
         let usage = current(at: now)
         return usage.remainingPercent == 0 || usage.fiveHourRemainingPercent == 0
@@ -92,13 +83,9 @@ extension WeeklyUsage {
     }
 }
 
-/// One limit window summed over every account. Each account is an equal
-/// share, so 100% means every account's window is full.
 public struct PooledWindow: Equatable, Sendable {
     public let remainingPercent: Int
-    /// Soonest time an account in this window gets capacity back.
     public let nextResetAt: Date?
-    /// Pool percentage points that come back at `nextResetAt`.
     public let nextResetGainPercent: Int
 }
 
@@ -109,8 +96,6 @@ public struct PooledUsage: Equatable, Sendable {
     public init(usages: [WeeklyUsage], now: Date) {
         let current = usages.map { $0.current(at: now) }
         weekly = Self.pool(current.map { ($0.remainingPercent, $0.resetsAt) }, now: now)
-        // An account with no weekly left is rejected until its weekly reset,
-        // so its 5-hour window adds nothing until then.
         fiveHour = Self.pool(current.compactMap { usage in
             guard let percent = usage.fiveHourRemainingPercent,
                   let resetsAt = usage.fiveHourResetsAt else { return nil }
@@ -125,7 +110,6 @@ public struct PooledUsage: Equatable, Sendable {
         let total = Double(windows.map(\.percent).reduce(0, +)) / count
         let refilling = windows.filter { $0.percent < 100 && $0.resetsAt > now }
         let next = refilling.map(\.resetsAt).min()
-        // Resets within a minute of the soonest one count as the same refill.
         let gain = next.map { soonest in
             refilling.filter { $0.resetsAt.timeIntervalSince(soonest) < 60 }
                 .map { Double(100 - $0.percent) / count }
