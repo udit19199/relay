@@ -48,9 +48,9 @@ func shouldEnableExampleAPIKeySafeMode(cfg *config.Config, commandMode, cloudCon
 
 // main is the entry point of the application.
 // It parses command-line flags, loads configuration, and starts the appropriate
-// service based on the provided flags (login, codex-login, or server mode).
+// service based on the provided flags (provider login or server mode).
 func main() {
-	// Relay's own commands (setup, status, doctor, accounts, fallback) run and exit.
+	// Relay commands (setup, status, doctor, accounts, fallback, catalog) run and exit.
 	if code, handled := cli.Run(os.Args[1:]); handled {
 		os.Exit(code)
 	}
@@ -79,7 +79,7 @@ func main() {
 	flag.StringVar(&loginProxyURL, "login-proxy", "", "Proxy URL used for the OAuth login flow and saved as the new credential's proxy_url (http, https, socks5, socks5h)")
 	flag.BoolVar(&xaiLogin, "xai-login", false, "Login to xAI using OAuth")
 	flag.BoolVar(&devinLogin, "devin-login", false, "Login to Devin using OAuth")
-	flag.StringVar(&configPath, "config", DefaultConfigPath, "Configure File Path")
+	flag.StringVar(&configPath, "config", DefaultConfigPath, "Config file path")
 	flag.StringVar(&siwcBind, "siwc-bind", "", "Bind Sign in with ChatGPT (SIWC) credentials to a Codex credential file")
 	flag.StringVar(&password, "password", "", "")
 	flag.BoolVar(&localModel, "local-model", false, "Use embedded model catalogs unless models.catalog, models.codex-catalog, or models.devin-catalog explicitly overrides the source")
