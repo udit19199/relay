@@ -51,8 +51,7 @@ go build -trimpath -ldflags "-s -w" -o test-output . && rm test-output # Verify 
 
 ## Code Conventions
 - Keep changes small and simple (KISS)
-- Comments in English only
-- If editing code that already contains non-English comments, translate them to English (don’t add new non-English comments)
+- No comments in code. The codebase is comment-free except compiler directives (`//go:build`, `//go:embed`, `//go:noinline`, `//nolint`) and the SwiftPM tools-version line; do not add new ones. Design rules worth keeping belong in this file, not in code.
 - For user-visible strings, keep the existing language used in that file/area
 - New Markdown docs should be in English unless the file is explicitly language-specific (e.g. `README_CN.md`)
 - As a rule, do not make standalone changes to `internal/translator/`. You may modify it only as part of broader changes elsewhere.
