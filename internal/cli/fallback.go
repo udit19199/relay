@@ -9,13 +9,6 @@ import (
 	"strings"
 )
 
-// A fallback chain serves one model name from several providers in order. It
-// uses two things the proxy already has: credential priority (the router tries
-// the highest available priority first and moves down when an account is rate
-// limited) and per-credential model aliases (a provider can serve the chain's
-// model name with one of its own models). Each credential also records its
-// place in the chain under "relay_fallback" so status can show the chains.
-
 type fallbackStep struct {
 	Provider string `json:"provider"`
 	Model    string `json:"model,omitempty"`
@@ -32,7 +25,6 @@ type modelAlias struct {
 	Fork  bool   `json:"fork,omitempty"`
 }
 
-// credentialFile is the part of an auth file the fallback command edits.
 type credentialFile struct {
 	Aliases  []modelAlias   `json:"model_aliases"`
 	Fallback map[string]int `json:"relay_fallback"`
@@ -78,8 +70,6 @@ func runFallback(args []string) int {
 	return fail(asJSON, errors.New("usage: relay fallback [set <model> <provider>[:<model>] ... | clear <model>]"))
 }
 
-// applyFallback writes the chain for model into every credential. A nil steps
-// list removes the chain.
 func (c *client) applyFallback(asJSON bool, creds []credential, model string, steps []fallbackStep) int {
 	position := map[string]int{}
 	for i, step := range steps {
@@ -149,8 +139,6 @@ func (c *client) applyFallback(asJSON bool, creds []credential, model string, st
 	return 0
 }
 
-// fallbackChains rebuilds the chains from the relay_fallback field of each
-// credential.
 func (c *client) fallbackChains(creds []credential) ([]fallbackChain, error) {
 	type entry struct {
 		pos  int
@@ -175,7 +163,7 @@ func (c *client) fallbackChains(creds []credential) ([]fallbackChain, error) {
 			byModel[model][step.Provider] = entry{pos: pos, step: step}
 		}
 	}
-	chains := make([]fallbackChain, 0, len(byModel)) // [] not null in JSON
+	chains := make([]fallbackChain, 0, len(byModel))
 	for model, entries := range byModel {
 		list := make([]entry, 0, len(entries))
 		for _, e := range entries {

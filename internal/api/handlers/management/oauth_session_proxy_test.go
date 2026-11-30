@@ -480,7 +480,6 @@ func TestStartOAuthV8ParallelSessionsWithDifferentProxiesOutOfOrderCallbacks(t *
 	stateA := startWithProxy(proxyA.URL)
 	stateB := startWithProxy(proxyB.URL)
 
-	// Deliver callback B first, then callback A (out of order)
 	if _, errWrite := WriteOAuthCallbackFileForPendingSession(authDir, "codex", stateB, "b", ""); errWrite != nil {
 		t.Fatalf("write callback B: %v", errWrite)
 	}
@@ -567,7 +566,6 @@ func TestStartOAuthV8WithoutProxyPreservesDefaultBehaviorAndPersistedProxyRefres
 	router.POST("/v8/management/oauth/auth-url", h.StartOAuthV8)
 	router.GET("/status", h.GetAuthStatus)
 
-	// 1. Default behavior without proxy_url override
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v8/management/oauth/auth-url", strings.NewReader(`{"provider":"codex"}`)))
 	if rec.Code != http.StatusOK {

@@ -1,5 +1,3 @@
-// Package oauthcallback provides the local loopback HTTP server that receives
-// OAuth authorization callbacks for browser-based login flows.
 package oauthcallback
 
 import (
@@ -15,7 +13,6 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-// Config holds the provider-specific values of a callback server.
 type Config struct {
 	CallbackPath       string
 	DefaultPlatformURL string
@@ -23,7 +20,6 @@ type Config struct {
 	SetupNoticeHTML    string
 }
 
-// Server captures the authorization code from an OAuth provider's redirect.
 type Server struct {
 	cfg        Config
 	server     *http.Server
@@ -34,16 +30,13 @@ type Server struct {
 	running    bool
 }
 
-// Result is the outcome of an OAuth callback: a code and state, or an error.
 type Result struct {
-	Code  string
-	State string
-	// ClientID is the dynamically issued client ID, when the provider returns one.
+	Code     string
+	State    string
 	ClientID string
 	Error    string
 }
 
-// New creates a callback server for the given port.
 func New(port int, cfg Config) *Server {
 	return &Server{
 		cfg:        cfg,
@@ -53,7 +46,6 @@ func New(port int, cfg Config) *Server {
 	}
 }
 
-// Start begins listening for the callback and success page requests.
 func (s *Server) Start() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -83,13 +75,11 @@ func (s *Server) Start() error {
 		}
 	}()
 
-	// Give server a moment to start
 	time.Sleep(100 * time.Millisecond)
 
 	return nil
 }
 
-// Stop gracefully shuts the server down.
 func (s *Server) Stop(ctx context.Context) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -110,7 +100,6 @@ func (s *Server) Stop(ctx context.Context) error {
 	return err
 }
 
-// WaitForCallback blocks until a callback result, a server error, or the timeout.
 func (s *Server) WaitForCallback(timeout time.Duration) (*Result, error) {
 	select {
 	case result := <-s.resultChan:

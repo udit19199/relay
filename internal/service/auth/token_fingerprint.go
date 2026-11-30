@@ -6,8 +6,6 @@ import (
 	"strings"
 )
 
-// AccessTokenSHA256 returns the normalized OAuth access-token fingerprint used
-// to fence asynchronous Home execution results without exposing the token.
 func AccessTokenSHA256(auth *Auth) string {
 	accessToken := accessTokenForFingerprint(auth)
 	if accessToken == "" {

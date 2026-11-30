@@ -1,7 +1,3 @@
-// Package api provides the HTTP API server implementation for the CLI Proxy API.
-// It includes the main server struct, routing setup, middleware for CORS and authentication,
-// and integration with various AI API handlers (OpenAI, Claude, Codex, and Interactions).
-// The server supports hot-reloading of clients and configuration.
 package api
 
 import (
@@ -28,50 +24,34 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Server represents the main API server.
-// It encapsulates the Gin engine, HTTP server, handlers, and configuration.
 type Server struct {
-	// engine is the Gin web framework engine instance.
 	engine *gin.Engine
 
-	// server is the underlying HTTP server.
 	server *http.Server
 
-	// handlers contains the API handlers for processing requests.
 	handlers *handlers.BaseAPIHandler
 
-	// cfg holds the current server configuration.
 	cfgMu sync.RWMutex
 	cfg   *config.Config
 
-	// oldConfigYaml stores a YAML snapshot of the previous configuration for change detection.
-	// This prevents issues when the config object is modified in place by Management API.
 	oldConfigYaml []byte
 
-	// accessManager handles request authentication providers.
 	accessManager *access.Manager
 
-	// requestLogger is the request logger instance for dynamic configuration updates.
 	requestLogger logging.RequestLogger
 	loggerToggle  func(bool)
 
-	// configFilePath is the absolute path to the YAML config file for persistence.
 	configFilePath string
 
-	// currentPath is the absolute path to the current working directory.
 	currentPath string
 
 	wsRoutes map[string]struct{}
 
-	// management handler
 	mgmt *managementHandlers.Handler
 
-	// managementRoutesRegistered tracks whether the management routes have been attached to the engine.
 	managementRoutesRegistered atomic.Bool
-	// managementRoutesEnabled controls whether management endpoints serve real handlers.
-	managementRoutesEnabled atomic.Bool
+	managementRoutesEnabled    atomic.Bool
 
-	// envManagementSecret indicates whether MANAGEMENT_PASSWORD is configured.
 	envManagementSecret bool
 
 	localPassword string
@@ -86,16 +66,6 @@ type Server struct {
 	exampleAPIKeySafeModeActive  atomic.Bool
 }
 
-// NewServer creates and initializes a new API server instance.
-// It sets up the Gin engine, middleware, routes, and handlers.
-//
-// Parameters:
-//   - cfg: The server configuration
-//   - authManager: core runtime auth manager
-//   - accessManager: request authentication manager
-//
-// Returns:
-//   - *Server: A new server instance
 func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *access.Manager, configFilePath string, opts ...ServerOption) *Server {
 	if cfg != nil {
 		cfg = cfg.CloneForRuntime()
@@ -106,15 +76,11 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *acc
 	for i := range opts {
 		opts[i](optionState)
 	}
-	// Set gin mode
 	if !cfg.Debug {
 		gin.SetMode(gin.ReleaseMode)
 	}
 
-	// Create gin engine
 	engine := gin.New()
-	// Forwarded client IP headers are never trusted: Relay serves local clients,
-	// and the management localhost check must not be spoofable.
 	if errTrustedProxies := engine.SetTrustedProxies(nil); errTrustedProxies != nil {
 		log.WithError(errTrustedProxies).Error("failed to disable trusted proxy handling")
 	}
@@ -131,7 +97,6 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *acc
 	envAdminPassword = strings.TrimSpace(envAdminPassword)
 	envManagementSecret := envAdminPasswordSet && envAdminPassword != ""
 
-	// Create server instance
 	s := &Server{
 		engine:                       engine,
 		handlers:                     handlers.NewBaseAPIHandlers(effectiveSDKConfig(cfg), authManager),
@@ -144,14 +109,10 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *acc
 		exampleAPIKeySafeModeEnabled: optionState.exampleAPIKeySafeMode,
 	}
 
-	// Add middleware
 	engine.Use(logging.GinLogrusLogger())
 	engine.Use(logging.CPATraceIDMiddleware())
 	engine.Use(s.requestBodyMiddleware())
 
-	// Add request logging middleware before recovery and extra middleware so that
-	// any panic response written by GinLogrusRecovery or custom extraMiddleware is
-	// captured before request logging finalizes.
 	var requestLogger logging.RequestLogger
 	var toggle func(bool)
 	if optionState.requestLoggerFactory != nil {
@@ -173,14 +134,12 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *acc
 
 	engine.Use(corsMiddleware())
 	s.exampleAPIKeySafeModeActive.Store(s.exampleAPIKeySafeModeRequired(cfg))
-	// Save initial YAML snapshot
 	s.oldConfigYaml, _ = yaml.Marshal(cfg)
 	s.applyAccessConfig(nil, cfg)
 	if authManager != nil {
 		authManager.SetRetryConfig(cfg.RequestRetry, time.Duration(cfg.MaxRetryInterval)*time.Second)
 	}
 	applyClaudeToolSearchConfig(cfg)
-	// Initialize management handler
 	s.mgmt = managementHandlers.NewHandler(cfg, configFilePath, authManager)
 	s.mgmt.SetConfigReloadHook(optionState.configReloadHook)
 	if optionState.localPassword != "" {
@@ -198,16 +157,12 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *acc
 
 	engine.Use(s.exampleAPIKeySafeModeMiddleware())
 
-	// Setup routes
 	s.setupRoutes()
 
-	// Apply additional router configurators from options
 	if optionState.routerConfigurator != nil {
 		optionState.routerConfigurator(engine, s.handlers, cfg)
 	}
 
-	// Register management routes when configuration or environment secrets are available,
-	// or when a local management password is provided (e.g. TUI mode).
 	hasManagementSecret := cfg.RemoteManagement.SecretKey != "" || envManagementSecret || s.localPassword != ""
 	s.managementRoutesEnabled.Store(hasManagementSecret)
 	if hasManagementSecret {
@@ -218,7 +173,6 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *acc
 		s.enableKeepAlive(optionState.keepAliveTimeout, optionState.keepAliveOnTimeout)
 	}
 
-	// Create HTTP server
 	s.server = &http.Server{
 		Addr:              fmt.Sprintf("127.0.0.1:%d", cfg.Port),
 		Handler:           wrapUnconsumedRequestBodyHandler(engine),
@@ -237,7 +191,6 @@ func (s *Server) getConfig() *config.Config {
 	return s.cfg
 }
 
-// Handler returns the HTTP handler used by the server.
 func (s *Server) Handler() http.Handler {
 	if s == nil || s.server == nil {
 		return nil
@@ -245,11 +198,6 @@ func (s *Server) Handler() http.Handler {
 	return s.server.Handler
 }
 
-// Start begins listening for and serving HTTP or HTTPS requests.
-// It's a blocking call and will only return on an unrecoverable error.
-//
-// Returns:
-//   - error: An error if the server fails to start
 func (s *Server) Start() error {
 	if s == nil || s.server == nil {
 		return fmt.Errorf("failed to start HTTP server: server not initialized")
@@ -270,13 +218,6 @@ func (s *Server) Start() error {
 	return fmt.Errorf("failed to start HTTP server: %v", errServe)
 }
 
-// Stop closes listeners and immediately shuts down the API server without waiting for active connections.
-//
-// Parameters:
-//   - ctx: Context passed for compatibility.
-//
-// Returns:
-//   - error: An error if the server fails to stop
 func (s *Server) Stop(ctx context.Context) error {
 	log.Debug("Stopping API server...")
 
@@ -287,7 +228,6 @@ func (s *Server) Stop(ctx context.Context) error {
 		}
 	}
 
-	// Close the HTTP server immediately without graceful draining.
 	var errCloseServer error
 	if s.server != nil {
 		errCloseServer = s.server.Close()

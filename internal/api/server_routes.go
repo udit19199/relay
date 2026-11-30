@@ -25,8 +25,6 @@ import (
 
 const oauthCallbackSuccessHTML = `<html><head><meta charset="utf-8"><title>Authentication successful</title><script>setTimeout(function(){window.close();},5000);</script></head><body><h1>Authentication successful!</h1><p>You can close this window.</p><p>This window will close automatically in 5 seconds.</p></body></html>`
 
-// setupRoutes configures the API routes for the server.
-// It defines the endpoints and associates them with their respective handlers.
 func (s *Server) setupRoutes() {
 	healthzHandler := func(c *gin.Context) {
 		if c.Request.Method == http.MethodHead {
@@ -44,7 +42,6 @@ func (s *Server) setupRoutes() {
 	openaiResponsesHandlers := openai.NewOpenAIResponsesAPIHandler(s.handlers)
 	openaiResponsesHandlers.AccessManager = s.accessManager
 
-	// OpenAI compatible API routes
 	v1 := s.engine.Group("/v1")
 	v1.Use(AuthMiddleware(s.accessManager))
 	{
@@ -63,7 +60,6 @@ func (s *Server) setupRoutes() {
 		v1.POST("/alpha/search", s.codexAlphaSearch)
 	}
 
-	// Codex CLI direct route aliases (chatgpt_base_url compatible)
 	codexDirect := s.engine.Group("/backend-api/codex")
 	codexDirect.Use(AuthMiddleware(s.accessManager))
 	{
@@ -73,7 +69,6 @@ func (s *Server) setupRoutes() {
 		codexDirect.POST("/alpha/search", s.codexAlphaSearch)
 	}
 
-	// Root endpoint
 	s.engine.GET("/", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
 			"message": "CLI Proxy API Server",
@@ -85,9 +80,6 @@ func (s *Server) setupRoutes() {
 		})
 	})
 
-	// OAuth callback endpoints (reuse main server port)
-	// These endpoints receive provider redirects and persist
-	// the short-lived code/state for the waiting goroutine.
 	s.engine.GET("/anthropic/callback", func(c *gin.Context) {
 		code := c.Query("code")
 		state := c.Query("state")
@@ -151,7 +143,6 @@ func (s *Server) setupRoutes() {
 	s.engine.GET("/callback", devinCallbackHandler)
 	s.engine.GET("/devin/callback", devinCallbackHandler)
 
-	// Management routes are registered lazily by registerManagementRoutes when a secret is configured.
 }
 
 func sanitizeCodexAlphaSearchBody(body []byte) []byte {
@@ -178,8 +169,6 @@ func sanitizeCodexAlphaSearchBody(body []byte) []byte {
 	return sanitizedBody
 }
 
-// rewriteCodexAlphaSearchModel replaces the top-level model field with the
-// credential-resolved upstream model before the request is forwarded.
 func rewriteCodexAlphaSearchModel(body []byte, upstreamModel string) []byte {
 	upstreamModel = strings.TrimSpace(upstreamModel)
 	if upstreamModel == "" {
@@ -210,9 +199,6 @@ func rewriteCodexAlphaSearchModel(body []byte, upstreamModel string) []byte {
 	return rewrittenBody
 }
 
-// codexAlphaSearch forwards the standalone search endpoint used by current
-// Codex clients. Unlike /responses, this payload is already in Codex search
-// format and must not pass through a protocol translator.
 func (s *Server) codexAlphaSearch(c *gin.Context) {
 	if s == nil || s.handlers == nil || s.handlers.AuthManager == nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "Codex auth manager unavailable"})
@@ -277,8 +263,6 @@ func (s *Server) codexAlphaSearch(c *gin.Context) {
 		}
 		upstreamURL := "https://chatgpt.com/backend-api/codex/alpha/search"
 		requestBody := upstreamRequestBody
-		// API-key Alpha Search reuses normal credential-aware model resolution so
-		// CPA routing prefixes and model aliases are not forwarded upstream.
 		if current.AuthKind() == auth.AuthKindAPIKey {
 			baseURL := ""
 			if current.Attributes != nil {
@@ -350,9 +334,6 @@ func (s *Server) codexAlphaSearch(c *gin.Context) {
 	_, _ = c.Writer.Write(upstreamBody)
 }
 
-// isAnthropicModelsRequest reports whether a /v1/models request should be served in
-// Anthropic format. Anthropic API clients send the Anthropic-Version header; Claude
-// Code additionally uses a claude-cli User-Agent.
 func isAnthropicModelsRequest(c *gin.Context) bool {
 	if c.GetHeader("Anthropic-Version") != "" {
 		return true
@@ -360,10 +341,6 @@ func isAnthropicModelsRequest(c *gin.Context) bool {
 	return strings.HasPrefix(c.GetHeader("User-Agent"), "claude-cli")
 }
 
-// unifiedModelsHandler creates a unified handler for the /v1/models endpoint
-// that routes to different handlers based on the request.
-// Anthropic API requests (Anthropic-Version header, or a claude-cli User-Agent)
-// route to the Claude handler, otherwise they route to the OpenAI handler.
 func (s *Server) unifiedModelsHandler(openaiHandler *openai.OpenAIAPIHandler, claudeHandler *claude.ClaudeCodeAPIHandler) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if grokbuild.IsGrokShellUserAgent(c.GetHeader("User-Agent")) {
@@ -376,7 +353,6 @@ func (s *Server) unifiedModelsHandler(openaiHandler *openai.OpenAIAPIHandler, cl
 			return
 		}
 
-		// Route to Claude handler for Anthropic API requests.
 		if isAnthropicModelsRequest(c) {
 			claudeHandler.ClaudeModels(c)
 		} else {

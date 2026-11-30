@@ -4,10 +4,6 @@ import (
 	"testing"
 )
 
-// Every frame deliver claims must stay answerable: deactivating or ending the
-// turn may stop new claims, but must never silently drop a frame that was
-// already accepted. The forward loop relies on the queued frame surviving
-// end() so it can be answered instead of timing the client out.
 func TestResponsesLocalInterruptRetainsClaimedFrameAfterEnd(t *testing.T) {
 	local := newResponsesLocalInterrupt()
 	local.begin(false)
@@ -27,7 +23,6 @@ func TestResponsesLocalInterruptRetainsClaimedFrameAfterEnd(t *testing.T) {
 	default:
 		t.Fatal("claimed frame was silently dropped by end()")
 	}
-	// The claim must stay spent: nothing is queued twice.
 	select {
 	case frame := <-local.framesChan():
 		t.Fatalf("unexpected second frame: %s", frame)
@@ -35,9 +30,6 @@ func TestResponsesLocalInterruptRetainsClaimedFrameAfterEnd(t *testing.T) {
 	}
 }
 
-// A full queue must reject a second frame instead of claiming it: claiming
-// without retaining it would leave the client waiting for a local answer
-// that only ever addresses the first frame.
 func TestResponsesLocalInterruptRejectsWhenQueueFull(t *testing.T) {
 	local := newResponsesLocalInterrupt()
 	local.begin(false)
@@ -56,11 +48,6 @@ func TestResponsesLocalInterruptRejectsWhenQueueFull(t *testing.T) {
 	}
 }
 
-// Turn ownership must be part of claim activation (begin sets both under
-// one lock): if begin ran in two steps, a reader could claim a frame for a
-// websocket-owned turn in the gap and the forward loop would answer it with
-// a fabricated local incomplete. This test pins the single-step API and
-// its visible outcome; the one-critical-section guarantee is by construction.
 func TestResponsesLocalInterruptWebsocketOwnershipIsAtomic(t *testing.T) {
 	local := newResponsesLocalInterrupt()
 	local.begin(true)

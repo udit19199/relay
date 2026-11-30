@@ -10,7 +10,6 @@ import (
 	"github.com/udit19199/relay/internal/auth/claude"
 	"github.com/udit19199/relay/internal/browser"
 
-	// legacy client removed
 	log "github.com/sirupsen/logrus"
 	"github.com/udit19199/relay/internal/config"
 	"github.com/udit19199/relay/internal/misc"
@@ -18,12 +17,10 @@ import (
 	"github.com/udit19199/relay/internal/util"
 )
 
-// ClaudeAuthenticator implements the OAuth login flow for Anthropic Claude accounts.
 type ClaudeAuthenticator struct {
 	CallbackPort int
 }
 
-// NewClaudeAuthenticator constructs a Claude authenticator with default settings.
 func NewClaudeAuthenticator() *ClaudeAuthenticator {
 	return &ClaudeAuthenticator{CallbackPort: 54545}
 }

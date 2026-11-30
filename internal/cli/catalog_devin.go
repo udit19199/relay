@@ -1,6 +1,3 @@
-// catalog_devin fetches the upstream Devin model catalog with a stored
-// credential and saves it for inspection or offline catalog updates. Run it
-// with "relay catalog fetch devin".
 package cli
 
 import (
@@ -293,7 +290,7 @@ func parseSingleDevinModelConfig(b []byte) rawDevinModel {
 		b = b[n:]
 
 		switch num {
-		case 1: // label
+		case 1:
 			if typ == protowire.BytesType {
 				val, mLen := protowire.ConsumeString(b)
 				if mLen >= 0 {
@@ -302,7 +299,7 @@ func parseSingleDevinModelConfig(b []byte) rawDevinModel {
 					continue
 				}
 			}
-		case 5: // multimodal
+		case 5:
 			if typ == protowire.VarintType {
 				val, mLen := protowire.ConsumeVarint(b)
 				if mLen >= 0 {
@@ -311,7 +308,7 @@ func parseSingleDevinModelConfig(b []byte) rawDevinModel {
 					continue
 				}
 			}
-		case 10: // vendor
+		case 10:
 			if typ == protowire.VarintType {
 				val, mLen := protowire.ConsumeVarint(b)
 				if mLen >= 0 {
@@ -320,7 +317,7 @@ func parseSingleDevinModelConfig(b []byte) rawDevinModel {
 					continue
 				}
 			}
-		case 18: // context length
+		case 18:
 			if typ == protowire.VarintType {
 				val, mLen := protowire.ConsumeVarint(b)
 				if mLen >= 0 {
@@ -329,7 +326,7 @@ func parseSingleDevinModelConfig(b []byte) rawDevinModel {
 					continue
 				}
 			}
-		case 22: // chat_model_uid
+		case 22:
 			if typ == protowire.BytesType {
 				val, mLen := protowire.ConsumeString(b)
 				if mLen >= 0 {
@@ -418,8 +415,6 @@ var devinCompoundSuffixes = []struct {
 	{suffix: "-thinking", effort: ""},
 	{suffix: "-max-1m", effort: "max", readd: "-1m"},
 	{suffix: "-none-1m", effort: "none", readd: "-1m"},
-	// Lightning tier keeps the effort before the -lightning suffix upstream
-	// (e.g. swe-2-high-lightning), so it aggregates as <base>-lightning.
 	{suffix: "-minimal-lightning", effort: "minimal", readd: "-lightning"},
 	{suffix: "-low-lightning", effort: "low", readd: "-lightning"},
 	{suffix: "-medium-lightning", effort: "medium", readd: "-lightning"},
@@ -569,8 +564,6 @@ func aggregateDevinModels(raw []rawDevinModel) []devinModelJSON {
 			}
 		}
 
-		// Lightning display names strip both the effort word and "Lightning";
-		// re-append it so swe-2-lightning shows as "SWE-2 Lightning".
 		displayName := entry.displayName
 		if strings.HasSuffix(id, "-lightning") && !strings.HasSuffix(strings.ToLower(displayName), "lightning") {
 			displayName = strings.TrimSpace(displayName + " Lightning")

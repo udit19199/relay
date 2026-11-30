@@ -11,8 +11,6 @@ import (
 	"github.com/klauspost/compress/zstd"
 )
 
-// ReadRequestBody reads the incoming request body and decodes supported
-// Content-Encoding values before handlers inspect JSON fields.
 func ReadRequestBody(c *gin.Context) ([]byte, error) {
 	raw, err := c.GetRawData()
 	if err != nil {

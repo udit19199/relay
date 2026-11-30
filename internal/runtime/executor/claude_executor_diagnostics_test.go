@@ -146,31 +146,26 @@ func TestClaudeExecutorContinuityAdvancesRequestIDAndPromptIDInBillingHeader(t *
 		Metadata:     map[string]any{coreexecutor.ExecutionSessionMetadataKey: "continuity-conv-" + testID},
 	}
 
-	// Turn 1: User prompt
 	req1 := coreexecutor.Request{Model: "claude-sonnet-5", Payload: []byte(`{"model":"claude-sonnet-5","messages":[{"role":"user","content":"turn 1 prompt"}],"max_tokens":100}`)}
 	if _, err := executor.Execute(ctx, auth, req1, options); err != nil {
 		t.Fatalf("turn 1 failed: %v", err)
 	}
 
-	// Turn 2: User prompt in same conversation
 	req2 := coreexecutor.Request{Model: "claude-sonnet-5", Payload: []byte(`{"model":"claude-sonnet-5","messages":[{"role":"user","content":"turn 1 prompt"},{"role":"assistant","content":"ok"},{"role":"user","content":"turn 2 prompt"}],"max_tokens":100}`)}
 	if _, err := executor.Execute(ctx, auth, req2, options); err != nil {
 		t.Fatalf("turn 2 failed: %v", err)
 	}
 
-	// Turn 2.1: Tool result continuation within turn 2
 	req2Tool := coreexecutor.Request{Model: "claude-sonnet-5", Payload: []byte(`{"model":"claude-sonnet-5","messages":[{"role":"user","content":"turn 1 prompt"},{"role":"assistant","content":"ok"},{"role":"user","content":"turn 2 prompt"},{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"bash","input":{}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"tool output"}]}],"max_tokens":100}`)}
 	if _, err := executor.Execute(ctx, auth, req2Tool, options); err != nil {
 		t.Fatalf("turn 2.1 tool failed: %v", err)
 	}
 
-	// Turn 3: Probe request (max_tokens: 1)
 	reqProbe := coreexecutor.Request{Model: "claude-sonnet-5", Payload: []byte(`{"model":"claude-sonnet-5","messages":[{"role":"user","content":"probe"}],"max_tokens":1}`)}
 	if _, err := executor.Execute(ctx, auth, reqProbe, options); err != nil {
 		t.Fatalf("probe failed: %v", err)
 	}
 
-	// Turn 4: Subagent request (carrying X-Claude-Code-Agent-Id)
 	subagentOptions := coreexecutor.Options{
 		SourceFormat: translatorreg.FormatClaude,
 		Headers:      http.Header{"X-Claude-Code-Agent-Id": []string{"subagent-worker-1"}},
@@ -181,7 +176,6 @@ func TestClaudeExecutorContinuityAdvancesRequestIDAndPromptIDInBillingHeader(t *
 		t.Fatalf("subagent failed: %v", err)
 	}
 
-	// Turn 5: Resumed main session user prompt after probe (must chain from turn 2.1, NOT from probe turn 3)
 	req5 := coreexecutor.Request{Model: "claude-sonnet-5", Payload: []byte(`{"model":"claude-sonnet-5","messages":[{"role":"user","content":"turn 5 prompt"}],"max_tokens":100}`)}
 	if _, err := executor.Execute(ctx, auth, req5, options); err != nil {
 		t.Fatalf("turn 5 failed: %v", err)
@@ -191,7 +185,6 @@ func TestClaudeExecutorContinuityAdvancesRequestIDAndPromptIDInBillingHeader(t *
 		t.Fatalf("captured %d billing headers, want 6", len(capturedBillingHeaders))
 	}
 
-	// Verify Turn 1:
 	h1 := capturedBillingHeaders[0]
 	if !strings.Contains(h1, "cc_version=2.1.321.") || !strings.Contains(h1, "cc_entrypoint=cli;") || !strings.Contains(h1, "cch=") {
 		t.Fatalf("h1 invalid: %s", h1)
@@ -204,7 +197,6 @@ func TestClaudeExecutorContinuityAdvancesRequestIDAndPromptIDInBillingHeader(t *
 	}
 	prompt1 := extractTag(h1, "cc_prompt_id=")
 
-	// Verify Turn 2:
 	h2 := capturedBillingHeaders[1]
 	if !strings.Contains(h2, "cc_prev_req=req_upstream_turn_1;") {
 		t.Fatalf("h2 must contain cc_prev_req=req_upstream_turn_1;, got: %s", h2)
@@ -217,7 +209,6 @@ func TestClaudeExecutorContinuityAdvancesRequestIDAndPromptIDInBillingHeader(t *
 		t.Fatalf("h2 promptID (%s) must differ from h1 promptID (%s)", prompt2, prompt1)
 	}
 
-	// Verify Turn 2.1 (tool continuation):
 	h2Tool := capturedBillingHeaders[2]
 	if !strings.Contains(h2Tool, "cc_prev_req=req_upstream_turn_2;") {
 		t.Fatalf("h2Tool must contain cc_prev_req=req_upstream_turn_2;, got: %s", h2Tool)
@@ -227,13 +218,11 @@ func TestClaudeExecutorContinuityAdvancesRequestIDAndPromptIDInBillingHeader(t *
 		t.Fatalf("h2Tool promptID (%s) must match turn 2 promptID (%s)", prompt2Tool, prompt2)
 	}
 
-	// Verify Turn 3 (probe with max_tokens: 1):
 	hProbe := capturedBillingHeaders[3]
 	if strings.Contains(hProbe, "cc_prev_req=") || strings.Contains(hProbe, "cc_prompt_id=") {
 		t.Fatalf("probe must not contain cc_prev_req or cc_prompt_id: %s", hProbe)
 	}
 
-	// Verify Turn 4 (subagent):
 	hSubagent := capturedBillingHeaders[4]
 	if !strings.Contains(hSubagent, "cc_is_subagent=true;") {
 		t.Fatalf("hSubagent must contain cc_is_subagent=true;, got: %s", hSubagent)
@@ -242,8 +231,6 @@ func TestClaudeExecutorContinuityAdvancesRequestIDAndPromptIDInBillingHeader(t *
 		t.Fatalf("hSubagent must contain cc_prompt_id: %s", hSubagent)
 	}
 
-	// Verify Turn 5 (main turn after probe):
-	// Must chain to turn 2.1's response (req_upstream_turn_3), bypassing probe turn 3 (req_upstream_turn_4)!
 	h5 := capturedBillingHeaders[5]
 	if !strings.Contains(h5, "cc_prev_req=req_upstream_turn_3;") {
 		t.Fatalf("h5 must contain cc_prev_req=req_upstream_turn_3; (bypassing probe turn 4), got: %s", h5)

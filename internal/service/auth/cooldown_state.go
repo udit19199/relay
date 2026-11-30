@@ -15,34 +15,26 @@ import (
 	"time"
 )
 
-// CooldownStateRecord is a persisted runtime cooldown snapshot for one auth/model pair.
 type CooldownStateRecord struct {
-	Provider       string     `json:"provider,omitempty"`
-	AuthID         string     `json:"auth_id"`
-	AuthFile       string     `json:"-"`
-	Model          string     `json:"model,omitempty"`
-	Status         string     `json:"status,omitempty"`
-	NextRetryAfter time.Time  `json:"next_retry_after"`
-	Reason         string     `json:"reason,omitempty"`
-	Quota          QuotaState `json:"quota,omitempty"`
-	LastError      *Error     `json:"last_error,omitempty"`
-	UpdatedAt      time.Time  `json:"updated_at"`
-	// IndependentState preserves a model's own cooldown beneath an
-	// auth-level credential-quota layer so a restart cannot lose the
-	// distinction and quota restoration keeps reinstate-exactly semantics.
-	IndependentState *ModelState `json:"independent_state,omitempty"`
-	// CredentialQuotaPropagated preserves wrap provenance for models that
-	// carry no independent layer (e.g. the reporting model itself).
-	CredentialQuotaPropagated bool `json:"credential_quota_propagated,omitempty"`
+	Provider                  string      `json:"provider,omitempty"`
+	AuthID                    string      `json:"auth_id"`
+	AuthFile                  string      `json:"-"`
+	Model                     string      `json:"model,omitempty"`
+	Status                    string      `json:"status,omitempty"`
+	NextRetryAfter            time.Time   `json:"next_retry_after"`
+	Reason                    string      `json:"reason,omitempty"`
+	Quota                     QuotaState  `json:"quota,omitempty"`
+	LastError                 *Error      `json:"last_error,omitempty"`
+	UpdatedAt                 time.Time   `json:"updated_at"`
+	IndependentState          *ModelState `json:"independent_state,omitempty"`
+	CredentialQuotaPropagated bool        `json:"credential_quota_propagated,omitempty"`
 }
 
-// CooldownStateStore persists runtime cooldown state independently from auth tokens.
 type CooldownStateStore interface {
 	Load(context.Context) ([]CooldownStateRecord, error)
 	Save(context.Context, []CooldownStateRecord) error
 }
 
-// CooldownStateStoreProvider exposes a backend-specific cooldown state store.
 type CooldownStateStoreProvider interface {
 	CooldownStateStore() CooldownStateStore
 }
@@ -55,20 +47,16 @@ type cooldownStateFile struct {
 	Records   []CooldownStateRecord `json:"records"`
 }
 
-// FileCooldownStateStore stores cooldown state as one .cds file per auth.
 type FileCooldownStateStore struct {
 	mu      sync.Mutex
 	dir     string
 	authDir string
 }
 
-// NewFileCooldownStateStore creates a file-backed cooldown state store rooted at dir.
 func NewFileCooldownStateStore(dir string) *FileCooldownStateStore {
 	return NewFileCooldownStateStoreWithAuthDir(dir, "")
 }
 
-// NewFileCooldownStateStoreWithAuthDir creates a store and derives per-auth .cds
-// paths from auth files relative to authDir when possible.
 func NewFileCooldownStateStoreWithAuthDir(dir, authDir string) *FileCooldownStateStore {
 	return &FileCooldownStateStore{
 		dir:     strings.TrimSpace(dir),
@@ -76,7 +64,6 @@ func NewFileCooldownStateStoreWithAuthDir(dir, authDir string) *FileCooldownStat
 	}
 }
 
-// Load reads all cooldown state files. A missing directory is treated as empty state.
 func (s *FileCooldownStateStore) Load(ctx context.Context) ([]CooldownStateRecord, error) {
 	if s == nil || s.dir == "" {
 		return nil, nil
@@ -139,7 +126,6 @@ func readCooldownStateFile(ctx context.Context, path string) ([]CooldownStateRec
 	return envelope.Records, nil
 }
 
-// Save atomically writes one cooldown state file per auth and removes stale files.
 func (s *FileCooldownStateStore) Save(ctx context.Context, records []CooldownStateRecord) error {
 	if s == nil || s.dir == "" {
 		return nil

@@ -134,7 +134,6 @@ func TestExecutionAttemptsDoNotReuseQuotaResponseHeaders(t *testing.T) {
 }
 
 func TestSyncMetadataSessionToContext(t *testing.T) {
-	// 1. Canonical session from metadata overrides raw/pre-alias context session
 	ctxExplicit := internallogging.WithClientRequestMetadata(context.Background(), internallogging.ClientRequestMetadata{
 		SessionID: "raw-alias-sid",
 	})
@@ -146,7 +145,6 @@ func TestSyncMetadataSessionToContext(t *testing.T) {
 		t.Fatalf("sessionID = %q, want canonical-override", meta1.SessionID)
 	}
 
-	// 2. Syncs canonical and parent session from metadata
 	res2 := syncMetadataSessionToContext(context.Background(), map[string]any{
 		coreexecutor.CanonicalSessionIDMetadataKey: "lcp:branch-123",
 		coreexecutor.ParentSessionIDMetadataKey:    "lcp:trunk-000",
@@ -156,7 +154,6 @@ func TestSyncMetadataSessionToContext(t *testing.T) {
 		t.Fatalf("synced session = (%q, %q), want (lcp:branch-123, lcp:trunk-000)", meta2.SessionID, meta2.ParentSessionID)
 	}
 
-	// 3. Eliminates self-loop
 	res3 := syncMetadataSessionToContext(context.Background(), map[string]any{
 		coreexecutor.CanonicalSessionIDMetadataKey: "same-loop",
 		coreexecutor.ParentSessionIDMetadataKey:    "same-loop",
@@ -166,7 +163,6 @@ func TestSyncMetadataSessionToContext(t *testing.T) {
 		t.Fatalf("self-loop session = (%q, %q), want (same-loop, empty)", meta3.SessionID, meta3.ParentSessionID)
 	}
 
-	// 4. Clears stale parent when syncing a new root session without parent metadata
 	ctxWithStaleParent := internallogging.WithClientRequestMetadata(context.Background(), internallogging.ClientRequestMetadata{
 		SessionID:       "old-child",
 		ParentSessionID: "old-stale-parent",
@@ -179,7 +175,6 @@ func TestSyncMetadataSessionToContext(t *testing.T) {
 		t.Fatalf("stale parent not cleared: (%q, %q), want (new-root-session, empty)", meta4.SessionID, meta4.ParentSessionID)
 	}
 
-	// 5. Execution session key fallback with prefix
 	res5 := syncMetadataSessionToContext(context.Background(), map[string]any{
 		coreexecutor.ExecutionSessionMetadataKey: "call-live-123",
 	})
@@ -188,7 +183,6 @@ func TestSyncMetadataSessionToContext(t *testing.T) {
 		t.Fatalf("execution session = %q, want execution:call-live-123", meta5.SessionID)
 	}
 
-	// 6. Derived session key fallback gets derived: prefix
 	res6 := syncMetadataSessionToContext(context.Background(), map[string]any{
 		coreexecutor.DerivedSessionIDMetadataKey: "ctx:v1:raw-hash",
 	})
@@ -197,7 +191,6 @@ func TestSyncMetadataSessionToContext(t *testing.T) {
 		t.Fatalf("derived session = %q, want derived:ctx:v1:raw-hash", meta6.SessionID)
 	}
 
-	// 7. Clears hierarchy completely when metadata has no canonical session
 	ctxWithExistingSession := internallogging.WithClientRequestMetadata(context.Background(), internallogging.ClientRequestMetadata{
 		SessionID:       "old-stale-session",
 		ParentSessionID: "old-stale-parent",
@@ -210,7 +203,6 @@ func TestSyncMetadataSessionToContext(t *testing.T) {
 }
 
 func TestGhostParentElimination(t *testing.T) {
-	// Request has explicit root session (no parent), but options metadata carries a stale parent key
 	req := coreexecutor.Request{}
 	opts := coreexecutor.Options{
 		Headers: http.Header{

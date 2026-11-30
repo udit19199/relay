@@ -18,7 +18,6 @@ func TestResponsesWebsocketRejectedUpgradeKeepsErrorCapture(t *testing.T) {
 	c.Request = httptest.NewRequest(http.MethodGet, "/v1/responses", nil)
 	c.Request.Header.Set("Connection", "Upgrade")
 	c.Request.Header.Set("Upgrade", "websocket")
-	// Missing handshake headers make the upgrade fail before a socket exists.
 	(&OpenAIResponsesAPIHandler{}).ResponsesWebsocket(c)
 	if c.Writer.Status() < http.StatusBadRequest {
 		t.Fatal("invalid WebSocket handshake was accepted")

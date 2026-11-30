@@ -44,8 +44,6 @@ func (m *Manager) loadAPIKeyModelRouting() *apiKeyModelRoutingSnapshot {
 	return snapshot
 }
 
-// ResolvedAPIKeyModelInfo returns the exact configured model definition bound to
-// this API-key execution attempt.
 func ResolvedAPIKeyModelInfo(req coreexecutor.Request) (*registry.ModelInfo, bool) {
 	modelInfo, ok := req.Metadata[resolvedAPIKeyModelInfoMetadataKey].(*registry.ModelInfo)
 	if !ok || modelInfo == nil {
@@ -54,7 +52,6 @@ func ResolvedAPIKeyModelInfo(req coreexecutor.Request) (*registry.ModelInfo, boo
 	return modelInfo, true
 }
 
-// ResolvedModelInfo returns the authoritative model capabilities bound to this execution attempt.
 func ResolvedModelInfo(req coreexecutor.Request) (*registry.ModelInfo, bool) {
 	if modelInfo, ok := req.Metadata[resolvedCodexOAuthModelInfoMetadataKey].(*registry.ModelInfo); ok && modelInfo != nil {
 		return modelInfo, true

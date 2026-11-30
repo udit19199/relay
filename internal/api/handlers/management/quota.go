@@ -9,7 +9,6 @@ import (
 	"github.com/udit19199/relay/internal/clienterror"
 )
 
-// ResetQuota clears quota/cooldown routing state for one auth index.
 func (h *Handler) ResetQuota(c *gin.Context) {
 	if h.authManager == nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "core auth manager unavailable"})

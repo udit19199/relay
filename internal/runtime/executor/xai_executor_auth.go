@@ -11,7 +11,6 @@ import (
 	coreauth "github.com/udit19199/relay/internal/service/auth"
 )
 
-// Refresh refreshes xAI OAuth credentials using the stored refresh token.
 func (e *XAIExecutor) Refresh(ctx context.Context, auth *coreauth.Auth) (*coreauth.Auth, error) {
 	log.Debugf("xai executor: refresh called")
 	if auth == nil {

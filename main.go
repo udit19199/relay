@@ -1,4 +1,3 @@
-// Relay provides OpenAI/Claude/Codex compatible API interfaces for CLI models.
 package main
 
 import (
@@ -31,7 +30,6 @@ var (
 	DefaultConfigPath = ""
 )
 
-// init initializes the shared logger setup.
 func init() {
 	logging.SetupBaseLogger()
 	buildinfo.Version = Version
@@ -46,17 +44,12 @@ func shouldEnableExampleAPIKeySafeMode(cfg *config.Config, commandMode, cloudCon
 	return safemode.HasExampleAPIKeys(cfg.APIKeys)
 }
 
-// main is the entry point of the application.
-// It parses command-line flags, loads configuration, and starts the appropriate
-// service based on the provided flags (provider login or server mode).
 func main() {
-	// Relay commands (setup, status, doctor, accounts, fallback, catalog) run and exit.
 	if code, handled := cli.Run(os.Args[1:]); handled {
 		os.Exit(code)
 	}
 	fmt.Printf("Relay Version: %s, Commit: %s, BuiltAt: %s\n", buildinfo.Version, buildinfo.Commit, buildinfo.BuildDate)
 
-	// Command-line flags to control the application's behavior.
 	var codexLogin bool
 	var codexDeviceLogin bool
 	var claudeLogin bool
@@ -70,7 +63,6 @@ func main() {
 	var password string
 	var localModel bool
 
-	// Define command-line flags for different operation modes.
 	flag.BoolVar(&codexLogin, "codex-login", false, "Login to Codex using OAuth")
 	flag.BoolVar(&codexDeviceLogin, "codex-device-login", false, "Login to Codex using device code flow")
 	flag.BoolVar(&claudeLogin, "claude-login", false, "Login to Claude using OAuth")
@@ -111,10 +103,8 @@ func main() {
 		})
 	}
 
-	// Parse the command-line flags.
 	flag.Parse()
 
-	// Core application variables.
 	var err error
 	var cfg *config.Config
 	var isCloudDeploy bool
@@ -125,21 +115,17 @@ func main() {
 		return
 	}
 
-	// Load environment variables from .env if present.
 	if errLoad := godotenv.Load(filepath.Join(wd, ".env")); errLoad != nil {
 		if !errors.Is(errLoad, os.ErrNotExist) {
 			log.WithError(errLoad).Warn("failed to load .env file")
 		}
 	}
 
-	// Check for cloud deploy mode only on first execution
-	// Read env var name in uppercase: DEPLOY
 	deployEnv := os.Getenv("DEPLOY")
 	if deployEnv == "cloud" {
 		isCloudDeploy = true
 	}
 
-	// Determine and load the configuration file.
 	var configFilePath string
 	if configPath != "" {
 		configFilePath = configPath
@@ -161,19 +147,15 @@ func main() {
 		cfg = &config.Config{}
 	}
 
-	// In cloud deploy mode, check if we have a valid configuration
 	var configFileExists bool
 	if isCloudDeploy {
 		if info, errStat := os.Stat(configFilePath); errStat != nil {
-			// Don't mislead: API server will not start until configuration is provided.
 			log.Info("Cloud deploy mode: No configuration file detected; standing by for configuration")
 			configFileExists = false
 		} else if info.IsDir() {
 			log.Info("Cloud deploy mode: Config path is a directory; standing by for configuration")
 			configFileExists = false
 		} else if cfg.Port == 0 {
-			// LoadConfigOptional returns empty config when file is empty or invalid.
-			// Config file exists but is empty or invalid; treat as missing config
 			log.Info("Cloud deploy mode: Configuration file is empty or invalid; standing by for valid configuration")
 			configFileExists = false
 		} else {
@@ -184,7 +166,6 @@ func main() {
 
 	log.Infof("Relay Version: %s, Commit: %s, BuiltAt: %s", buildinfo.Version, buildinfo.Commit, buildinfo.BuildDate)
 
-	// Set the log level based on the configuration.
 	util.SetLogLevel(cfg)
 
 	if resolvedAuthDir, errResolveAuthDir := util.ResolveAuthDir(cfg.AuthDir); errResolveAuthDir != nil {
@@ -194,7 +175,6 @@ func main() {
 		cfg.AuthDir = resolvedAuthDir
 	}
 
-	// Create login options to be used in authentication flows.
 	options := &cli.LoginOptions{
 		NoBrowser:    noBrowser,
 		CallbackPort: oauthCallbackPort,
@@ -211,40 +191,30 @@ func main() {
 		serverOptions = append(serverOptions, api.WithExampleAPIKeySafeMode())
 	}
 
-	// Register the shared token store once so all components use the same persistence backend.
 	authlogin.RegisterTokenStore(authlogin.NewFileTokenStore())
 
-	// Register built-in access providers before constructing services.
 	configaccess.Register(&cfg.SDKConfig)
-	// Handle different command modes based on the provided flags.
 
 	if siwcBind != "" {
-		// Handle Sign in with ChatGPT (SIWC) credential binding
 		cli.DoSIWCBind(cfg, siwcBind, options)
 	} else if codexLogin {
-		// Handle Codex login
 		cli.DoCodexLogin(cfg, options)
 	} else if codexDeviceLogin {
-		// Handle Codex device-code login
 		cli.DoCodexDeviceLogin(cfg, options)
 	} else if claudeLogin {
-		// Handle Claude login
 		cli.DoClaudeLogin(cfg, options)
 	} else if xaiLogin {
 		cli.DoXAILogin(cfg, options)
 	} else if devinLogin {
 		cli.DoDevinLogin(cfg, options)
 	} else {
-		// In cloud deploy mode without config file, just wait for shutdown signals
 		if isCloudDeploy && !configFileExists {
-			// No config file available, just wait for shutdown
 			cli.WaitForCloudDeploy()
 			return
 		}
 		if localModel {
 			log.Info("Local model mode: using embedded catalogs unless an explicit catalog source is configured")
 		}
-		// Start the main proxy service
 		registry.SetLocalModelCatalogs(localModel)
 		cli.StartServiceWithOptions(cfg, configFilePath, password, serverOptions...)
 	}

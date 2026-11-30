@@ -24,8 +24,6 @@ const (
 	patchComplete
 )
 
-// ApplyPatchInputDecoder decodes the input string from streamed function arguments.
-// A decoder belongs to one call and must not be copied after use.
 type ApplyPatchInputDecoder struct {
 	phase         applyPatchJSONPhase
 	keyRaw        []byte
@@ -37,7 +35,6 @@ type ApplyPatchInputDecoder struct {
 	err           error
 }
 
-// Push scans each fragment once, emitting only complete, validated characters.
 func (d *ApplyPatchInputDecoder) Push(fragment string) (string, error) {
 	if d.err != nil {
 		return "", d.err
@@ -132,7 +129,6 @@ func (d *ApplyPatchInputDecoder) Push(fragment string) (string, error) {
 
 func (d *ApplyPatchInputDecoder) consumeValue(c byte) error {
 	if len(d.utf8Pending) != 0 || c >= utf8.RuneSelf {
-		// Pending escapes and surrogate pairs cannot consume raw UTF-8.
 		if len(d.escapeRaw) != 0 || d.highSurrogate != 0 {
 			return errors.New("invalid Unicode escape in apply_patch input")
 		}
@@ -221,7 +217,6 @@ func (d *ApplyPatchInputDecoder) consumeValue(c byte) error {
 	return nil
 }
 
-// Finish validates the final wrapper and emits only the previously unsent suffix.
 func (d *ApplyPatchInputDecoder) Finish(arguments string) (string, error) {
 	if d.err != nil {
 		return "", d.err
@@ -230,8 +225,6 @@ func (d *ApplyPatchInputDecoder) Finish(arguments string) (string, error) {
 	if errUnwrapInput != nil {
 		return "", d.fail(errUnwrapInput)
 	}
-	// encoding/json replaces invalid UTF-8 and unpaired surrogates. The final
-	// snapshot needs the same strict character validation as streamed fragments.
 	var final ApplyPatchInputDecoder
 	if _, errPush := final.Push(arguments); errPush != nil {
 		return "", d.fail(errPush)
@@ -256,7 +249,6 @@ func (d *ApplyPatchInputDecoder) Finish(arguments string) (string, error) {
 	return tail, nil
 }
 
-// Input returns the decoded input, preserving its original whitespace.
 func (d *ApplyPatchInputDecoder) Input() string {
 	return d.input.String()
 }

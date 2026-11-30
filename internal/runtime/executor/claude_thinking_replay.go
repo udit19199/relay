@@ -16,7 +16,6 @@ import (
 	translatorreg "github.com/udit19199/relay/internal/translator/registry"
 )
 
-// claudeThinkingReplayScope reuses the bounded replay state shape shared by replay-capable Claude executors.
 type claudeThinkingReplayScope = thinkingReplayScope
 
 func claudeThinkingReplayEnabled(auth *coreauth.Auth, req coreexecutor.Request, opts coreexecutor.Options) bool {
@@ -33,7 +32,6 @@ func claudeThinkingReplayEnabled(auth *coreauth.Auth, req coreexecutor.Request, 
 	return strings.TrimSpace(apiKey) != "" && !isClaudeOAuthToken(apiKey)
 }
 
-// A missing session identity intentionally disables replay instead of sharing hidden reasoning across callers.
 func claudeThinkingReplayScopeFromRequest(ctx context.Context, auth *coreauth.Auth, req coreexecutor.Request, opts coreexecutor.Options) claudeThinkingReplayScope {
 	sessionKey := codexReasoningReplaySessionKey(ctx, translatorreg.FormatClaude, req, opts, req.Payload)
 	sessionKey = xaiReasoningReplayIsolateSessionKey(ctx, sessionKey)

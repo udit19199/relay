@@ -66,9 +66,6 @@ func (l *FileRequestLogger) writeNonStreamingLog(
 		return errWrite
 	}
 	if isWebsocketTranscript {
-		// Intentionally omit the generic downstream HTTP response section for websocket
-		// transcripts. The durable session exchange is captured in WEBSOCKET TIMELINE,
-		// and appending a one-off upgrade response snapshot would dilute that transcript.
 		return nil
 	}
 	return writeResponseSection(w, statusCode, true, responseHeaders, bytes.NewReader(response), decompressErr, true)
@@ -429,21 +426,11 @@ func responseBodyStartsWithLeadingNewline(reader *bufio.Reader) bool {
 	return false
 }
 
-// decompressResponse decompresses response data based on Content-Encoding header.
-//
-// Parameters:
-//   - responseHeaders: The response headers
-//   - response: The response data to decompress
-//
-// Returns:
-//   - []byte: The decompressed response data
-//   - error: An error if decompression fails, nil otherwise
 func (l *FileRequestLogger) decompressResponse(responseHeaders map[string][]string, response []byte) ([]byte, error) {
 	if responseHeaders == nil || len(response) == 0 {
 		return response, nil
 	}
 
-	// Check Content-Encoding header
 	var contentEncoding string
 	for key, values := range responseHeaders {
 		if strings.ToLower(key) == "content-encoding" && len(values) > 0 {
@@ -462,19 +449,10 @@ func (l *FileRequestLogger) decompressResponse(responseHeaders map[string][]stri
 	case "zstd":
 		return l.decompressZstd(response)
 	default:
-		// No compression or unsupported compression
 		return response, nil
 	}
 }
 
-// decompressGzip decompresses gzip-encoded data.
-//
-// Parameters:
-//   - data: The gzip-encoded data to decompress
-//
-// Returns:
-//   - []byte: The decompressed data
-//   - error: An error if decompression fails, nil otherwise
 func (l *FileRequestLogger) decompressGzip(data []byte) ([]byte, error) {
 	reader, err := gzip.NewReader(bytes.NewReader(data))
 	if err != nil {
@@ -494,14 +472,6 @@ func (l *FileRequestLogger) decompressGzip(data []byte) ([]byte, error) {
 	return decompressed, nil
 }
 
-// decompressDeflate decompresses deflate-encoded data.
-//
-// Parameters:
-//   - data: The deflate-encoded data to decompress
-//
-// Returns:
-//   - []byte: The decompressed data
-//   - error: An error if decompression fails, nil otherwise
 func (l *FileRequestLogger) decompressDeflate(data []byte) ([]byte, error) {
 	reader := flate.NewReader(bytes.NewReader(data))
 	defer func() {
@@ -518,14 +488,6 @@ func (l *FileRequestLogger) decompressDeflate(data []byte) ([]byte, error) {
 	return decompressed, nil
 }
 
-// decompressBrotli decompresses brotli-encoded data.
-//
-// Parameters:
-//   - data: The brotli-encoded data to decompress
-//
-// Returns:
-//   - []byte: The decompressed data
-//   - error: An error if decompression fails, nil otherwise
 func (l *FileRequestLogger) decompressBrotli(data []byte) ([]byte, error) {
 	reader := brotli.NewReader(bytes.NewReader(data))
 
@@ -537,14 +499,6 @@ func (l *FileRequestLogger) decompressBrotli(data []byte) ([]byte, error) {
 	return decompressed, nil
 }
 
-// decompressZstd decompresses zstd-encoded data.
-//
-// Parameters:
-//   - data: The zstd-encoded data to decompress
-//
-// Returns:
-//   - []byte: The decompressed data
-//   - error: An error if decompression fails, nil otherwise
 func (l *FileRequestLogger) decompressZstd(data []byte) ([]byte, error) {
 	decoder, err := zstd.NewReader(bytes.NewReader(data))
 	if err != nil {

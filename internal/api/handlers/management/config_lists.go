@@ -9,7 +9,6 @@ import (
 	"github.com/udit19199/relay/internal/config"
 )
 
-// Generic helpers for list[string]
 func (h *Handler) putStringList(c *gin.Context, set func([]string), after func()) {
 	data, err := c.GetRawData()
 	if err != nil {
@@ -36,8 +35,6 @@ func (h *Handler) putStringList(c *gin.Context, set func([]string), after func()
 	h.persistLocked(c)
 }
 
-// patchStringList resolves the list through targetOf under h.mu, so it edits the
-// current config instead of one a reload has replaced.
 func (h *Handler) patchStringList(c *gin.Context, targetOf func() *[]string, after func()) {
 	var body struct {
 		Old   *string `json:"old"`
@@ -81,8 +78,6 @@ func (h *Handler) patchStringList(c *gin.Context, targetOf func() *[]string, aft
 	c.JSON(400, gin.H{"error": "missing fields"})
 }
 
-// deleteFromStringList resolves the list through targetOf under h.mu, so it edits
-// the current config instead of one a reload has replaced.
 func (h *Handler) deleteFromStringList(c *gin.Context, targetOf func() *[]string, after func()) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -116,7 +111,6 @@ func (h *Handler) deleteFromStringList(c *gin.Context, targetOf func() *[]string
 	c.JSON(400, gin.H{"error": "missing index or value"})
 }
 
-// api-keys
 func (h *Handler) GetAPIKeys(c *gin.Context) { c.JSON(200, gin.H{"api-keys": h.cfg.APIKeys}) }
 func (h *Handler) PutAPIKeys(c *gin.Context) {
 	h.putStringList(c, func(v []string) {
@@ -220,7 +214,6 @@ func (h *Handler) DeleteOAuthExcludedModels(c *gin.Context) {
 	h.persistLocked(c)
 }
 
-// oauth-model-alias: map[string][]OAuthModelAlias
 func (h *Handler) GetOAuthModelAlias(c *gin.Context) {
 	c.JSON(200, gin.H{"oauth-model-alias": sanitizedOAuthModelAlias(h.cfg.OAuthModelAlias)})
 }
@@ -323,7 +316,6 @@ func (h *Handler) DeleteOAuthModelAlias(c *gin.Context) {
 	h.persistLocked(c)
 }
 
-// oauth-request-scoped-errors: map[string][]RequestScopedErrorRule
 func (h *Handler) GetOAuthRequestScopedErrors(c *gin.Context) {
 	c.JSON(200, gin.H{"oauth-request-scoped-errors": sanitizedOAuthRequestScopedErrors(h.cfg.OAuthRequestScopedErrors)})
 }

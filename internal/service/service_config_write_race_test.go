@@ -159,8 +159,6 @@ func TestConfigWritesConcurrentWithAuthFieldsPatch_Issue6559(t *testing.T) {
 	close(start)
 	wg.Wait()
 
-	// Ensure the final persisted configuration is reloaded through the watcher pipeline
-	// and verify both the patched auth prefix and final claude key model are registered.
 	service.reloadConfigFromWatcher()
 
 	finalPrefixModel := fmt.Sprintf("pfx-%d/gpt-6-astra", iterations-1)

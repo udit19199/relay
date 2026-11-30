@@ -18,14 +18,9 @@ import (
 	coreauth "github.com/udit19199/relay/internal/service/auth"
 )
 
-// OpenCode Go auth files are served by the OpenAI-compatible executor bound to
-// provider "opencode-go" (the synthesizer sets base_url, api_key, and the
-// "opencode-go" prefix). Its model catalog is discovered from GET <base_url>/models
-// on load and hourly; a failed fetch keeps the last list.
 const (
 	openCodeGoProvider      = "opencode-go"
 	openCodeGoModelsRefresh = time.Hour
-	// Model discovery is a short metadata call, bounded like the quota fetch.
 	openCodeGoModelsTimeout = 20 * time.Second
 )
 
@@ -44,8 +39,6 @@ func isOpenCodeGoAuth(a *coreauth.Auth) bool {
 	return a != nil && strings.EqualFold(strings.TrimSpace(a.Provider), openCodeGoProvider)
 }
 
-// openCodeGoModels returns the last discovered catalog for the auth and starts a
-// background fetch when none was fetched yet for its current key.
 func (s *Service) openCodeGoModels(a *coreauth.Auth) []*ModelInfo {
 	apiKey := strings.TrimSpace(a.Attributes["api_key"])
 	openCodeGoCatalogsMu.Lock()
@@ -80,9 +73,6 @@ func (s *Service) openCodeGoModels(a *coreauth.Auth) []*ModelInfo {
 	return models
 }
 
-// refreshOpenCodeGoModels fetches the catalog for one auth and re-registers its
-// models when the list changed. claimed reports whether the caller already set
-// the fetching flag.
 func (s *Service) refreshOpenCodeGoModels(ctx context.Context, authID string, claimed bool) {
 	if s == nil || s.coreManager == nil {
 		return
@@ -183,7 +173,6 @@ func (s *Service) fetchOpenCodeGoModelIDs(ctx context.Context, auth *coreauth.Au
 	return ids, nil
 }
 
-// startOpenCodeGoModelRefresh re-fetches every OpenCode Go catalog hourly.
 func (s *Service) startOpenCodeGoModelRefresh(ctx context.Context) {
 	go func() {
 		ticker := time.NewTicker(openCodeGoModelsRefresh)
@@ -206,11 +195,6 @@ func (s *Service) startOpenCodeGoModelRefresh(ctx context.Context) {
 	}()
 }
 
-// withOpenCodeGoAliases adds unprefixed copies of models that an alias in the
-// auth file (model_aliases) or config (oauth-model-alias) names. Catalog models
-// stay prefixed, but an alias is an explicit choice: it lets one model name be
-// served by OpenCode Go and other providers, with credential priority deciding
-// which is tried first.
 func withOpenCodeGoAliases(cfg *config.Config, provider, authKind string, attributes map[string]string, models, prefixed []*ModelInfo) []*ModelInfo {
 	channel := coreauth.OAuthModelAliasChannel(provider, authKind)
 	if channel == "" {

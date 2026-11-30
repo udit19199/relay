@@ -16,8 +16,6 @@ import (
 	translator "github.com/udit19199/relay/internal/translator/registry"
 )
 
-// Explicit creates can arrive before pending notifications. They must not
-// supply the settings of an automatic successor while waiting to be sent.
 func TestCodexDuplexAutomaticSuccessorMetadata(t *testing.T) {
 	for _, scenario := range []string{"completed", "incomplete", "early_tool_result", "failed_steering", "multiple_steers", "create_before_steer"} {
 		t.Run(scenario, func(t *testing.T) {

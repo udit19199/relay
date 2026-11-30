@@ -15,7 +15,6 @@ import (
 	coreauth "github.com/udit19199/relay/internal/service/auth"
 )
 
-// pauseAuthSnapshot suspends a real scan after reading files, before publishing them.
 func pauseAuthSnapshot(t *testing.T, w *Watcher, force bool) func() {
 	t.Helper()
 	originalSnapshot := snapshotCoreAuthsFunc
@@ -63,7 +62,6 @@ func TestRefreshAuthStatePreservesConcurrentFileLifecycle(t *testing.T) {
 			}
 			w.addOrUpdateClient(otherPath)
 			w.authQueue = make(chan AuthUpdate, 10)
-			// The full scan must still publish changes to unrelated files.
 			if errWrite := os.WriteFile(otherPath, []byte(`{"type":"codex","note":"scanned"}`), 0o600); errWrite != nil {
 				t.Fatal(errWrite)
 			}
@@ -130,7 +128,6 @@ func TestRefreshAuthStatePreservesConcurrentRoundTrip(t *testing.T) {
 			originalSnapshot := snapshotCoreAuthsFunc
 			t.Cleanup(func() { snapshotCoreAuthsFunc = originalSnapshot })
 			snapshotCoreAuthsFunc = func(cfg *config.Config, authDir string) ([]*coreauth.Auth, map[string]struct{}) {
-				// Deliver two events during the scan, ending at the starting content.
 				if errWrite := os.WriteFile(path, []byte(`{"type":"codex","proxy_url":"http://intermediate.proxy:8080"}`), 0o600); errWrite != nil {
 					t.Fatal(errWrite)
 				}
@@ -183,7 +180,6 @@ func TestRefreshAuthStatePreservesUnchangedFileObservation(t *testing.T) {
 			}
 			w := &Watcher{authDir: dir, config: &config.Config{AuthDir: dir}, authQueue: make(chan AuthUpdate, 10)}
 			w.addOrUpdateClient(path)
-			// The intermediate content is seen only by the full scan, never by an event.
 			if errWrite := os.WriteFile(path, []byte(`{"type":"codex"}`), 0o600); errWrite != nil {
 				t.Fatal(errWrite)
 			}
@@ -235,9 +231,7 @@ func TestRefreshAuthStateAppliesHashCachedFileObservation(t *testing.T) {
 			t.Cleanup(func() { snapshotCoreAuthsFunc = originalSnapshot })
 			snapshotCoreAuthsFunc = func(cfg *config.Config, authDir string) ([]*coreauth.Auth, map[string]struct{}) {
 				auths, incomplete := originalSnapshot(cfg, authDir)
-				// reloadClients cached the new hash before publishing its matching auth.
 				if phase == "after_scan" {
-					// Suspend the event after observation, before content processing.
 					w.observeAuthFile(path)
 				} else {
 					w.handleEvent(fsnotify.Event{Name: path, Op: fsnotify.Write})
@@ -291,7 +285,6 @@ func TestDispatchAuthUpdatesRejectsDelayedScan(t *testing.T) {
 			w := &Watcher{authDir: dir, config: &config.Config{AuthDir: dir}}
 			w.addOrUpdateClient(path)
 			w.authQueue = make(chan AuthUpdate, 10)
-			// Suspend the full-scan pipeline between its state commit and dispatch.
 			w.clientsMutex.Lock()
 			delayed := w.prepareAuthUpdatesLocked([]*coreauth.Auth{w.currentAuths["account.json"].Clone()}, true)
 			w.clientsMutex.Unlock()
@@ -366,7 +359,6 @@ func TestRefreshAuthStatePreservesConcurrentProxyUpdate(t *testing.T) {
 
 			finishScan := pauseAuthSnapshot(t, w, false)
 
-			// Match the management fields handler's runtime update and file persistence.
 			patched := registered.Clone()
 			patched.ProxyURL = testCase.newProxy
 			if testCase.newProxy == "" {
@@ -387,7 +379,6 @@ func TestRefreshAuthStatePreservesConcurrentProxyUpdate(t *testing.T) {
 			if got := w.currentAuths[initial.ID].ProxyURL; got != testCase.newProxy {
 				t.Errorf("watcher proxy_url = %q, want %q after concurrent patch", got, testCase.newProxy)
 			}
-			// Consume the final queued snapshot as the service does, without writing it back yet.
 			pending, okPending := w.pendingUpdates[initial.ID]
 			if !okPending || pending.Auth == nil {
 				t.Fatal("missing queued auth update")
@@ -476,7 +467,6 @@ func TestRefreshAuthStatePreservesUnreadableFile(t *testing.T) {
 				t.Fatal("expected unreadable credential to remain indexed by file path")
 			}
 			if mode == "affected_oauth_provider" {
-				// Provider reloads may re-emit retained credentials, but must not delete them.
 				for _, update := range w.pendingUpdates {
 					if update.Action == AuthUpdateActionDelete {
 						t.Fatalf("expected no delete during provider reload, got %+v", update)

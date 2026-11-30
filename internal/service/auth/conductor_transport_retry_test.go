@@ -84,10 +84,6 @@ func TestManager_ShouldRetryAfterError_RetriesPreHTTPTransportFailure(t *testing
 	}
 }
 
-// TestCallerOwnedContextErrorsAreNotRetryableTransport pins the caller-owned
-// context contract: caller deadline and cancellation shapes are never
-// transient pre-HTTP transport failures, even when a timeout phrase appears
-// in the message text.
 func TestCallerOwnedContextErrorsAreNotRetryableTransport(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -316,8 +312,6 @@ func TestExecuteDoesNotPoisonCredentialOnPreHTTPTransportFailure(t *testing.T) {
 	}
 }
 
-// alwaysFailExecutor is local to the configured-handshake retry-round test
-// because transportThenSuccessExecutor intentionally fails only once.
 type alwaysFailExecutor struct {
 	identifier string
 	fail       error
@@ -351,10 +345,6 @@ func (*alwaysFailExecutor) HttpRequest(context.Context, *Auth, *http.Request) (*
 
 func (e *alwaysFailExecutor) callCount() int { return e.calls }
 
-// TestExecuteRetriesPreHTTPTransportFailureToConfiguredRounds
-// verifies the complete request-retry round behavior with one credential:
-// request-retry 3 means the initial attempt plus three additional rounds,
-// and a caller deadline with the same retry setting still runs only once.
 func TestExecuteRetriesPreHTTPTransportFailureToConfiguredRounds(t *testing.T) {
 
 	transportErr := &url.Error{

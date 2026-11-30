@@ -8,7 +8,6 @@ import (
 	"github.com/udit19199/relay/internal/util"
 )
 
-// IsNativeCodexRequest checks the client dialect for use inside Codex executors.
 func IsNativeCodexRequest(body []byte, opts coreexecutor.Options) bool {
 	for _, format := range []translatorreg.Format{opts.SourceFormat, coreexecutor.ResponseFormatOrSource(opts)} {
 		name := strings.TrimSpace(format.String())

@@ -9,7 +9,6 @@ import (
 	"github.com/udit19199/relay/internal/config"
 )
 
-// Register ensures the config-access provider is available to the access manager.
 func Register(cfg *config.SDKConfig) {
 	if cfg == nil {
 		access.UnregisterProvider(access.AccessProviderTypeConfigAPIKey)
@@ -33,8 +32,6 @@ type provider struct {
 	keys map[string]struct{}
 }
 
-// NewAPIKeyProvider builds a config-access provider for tests and custom wiring
-// without touching the global provider registry.
 func NewAPIKeyProvider(keys []string) access.Provider {
 	return newProvider(access.DefaultAccessProviderName, keys)
 }

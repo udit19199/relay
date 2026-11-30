@@ -31,7 +31,6 @@ func TestManager_ForceRefreshAuth_ClearsErrorAndRefreshes(t *testing.T) {
 		t.Fatalf("register auth: %v", errRegister)
 	}
 
-	// Verify before: hasUnauthorizedAuthFailure is true
 	if !hasUnauthorizedAuthFailure(auth) {
 		t.Fatal("expected hasUnauthorizedAuthFailure to be true initially")
 	}
@@ -96,7 +95,6 @@ func TestManager_ForceRefreshAll(t *testing.T) {
 func TestManager_ForceRefreshAuth_PreservesErrorOnFailure(t *testing.T) {
 	ctx := context.Background()
 	manager := NewManager(nil, &RoundRobinSelector{}, nil)
-	// No executor registered, so refresh will fail
 
 	auth := &Auth{
 		ID:          "ag-fail",
@@ -208,13 +206,10 @@ func TestManager_ForceRefreshAll_WorkersBounded(t *testing.T) {
 		close(done)
 	}()
 
-	// Wait for the fixed 16 workers to enter Refresh
 	for i := 0; i < 16; i++ {
 		<-executor.enteredCh
 	}
 
-	// If unbounded, remaining goroutines also enter Refresh
-	// Release the blocked workers
 	close(executor.releaseCh)
 	<-done
 
@@ -268,7 +263,6 @@ func TestManager_ForceRefreshAll_CanceledContextSkipsExecutors(t *testing.T) {
 	}
 }
 
-// refreshCommitStore observes the commit context without writing credential files.
 type refreshCommitStore struct {
 	*memoryAuthTestStore
 	checkContext func(context.Context)
@@ -322,15 +316,12 @@ func TestManager_ForceRefreshAll_DynamicCancellationSkipsRemaining(t *testing.T)
 		close(done)
 	}()
 
-	// Wait for the fixed 16 workers to enter Refresh
 	for i := 0; i < 16; i++ {
 		<-executor.enteredCh
 	}
 
-	// Cancel context while first batch is in flight
 	cancel()
 
-	// Release the blocked workers
 	close(executor.releaseCh)
 	<-done
 
@@ -338,8 +329,6 @@ func TestManager_ForceRefreshAll_DynamicCancellationSkipsRemaining(t *testing.T)
 		t.Fatalf("expected 6 results, got %d", len(results))
 	}
 
-	// Exactly 16 workers entered Refresh; remaining 4 were canceled in queue.
-	// Successful rotations must be saved and published despite cancellation.
 	if entered := executor.totalEntered.Load(); entered != 16 {
 		t.Fatalf("expected exactly 16 entered calls, got %d", entered)
 	}

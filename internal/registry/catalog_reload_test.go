@@ -51,7 +51,6 @@ func TestCatalogPolicyHotReload(t *testing.T) {
 	awaitSource(codex, "https://example.com/codex")
 	UpdateModelCatalogSources(CatalogSources{})
 
-	// Shutdown must fence reloads, and a new SDK lifetime must retain CLI policy.
 	cancel()
 	codexCatalogUpdater.mu.Lock()
 	generation := codexCatalogUpdater.generation

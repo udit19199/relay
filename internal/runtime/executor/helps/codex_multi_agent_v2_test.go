@@ -29,8 +29,6 @@ func geminiToolHistoryPayload(turns int) []byte {
 		strings.Join(contents, ",")))
 }
 
-// TestTranslateRequestPairMatchesSeparateTranslations pins the reuse fast path to
-// the behavior of translating both payloads independently.
 func TestTranslateRequestPairMatchesSeparateTranslations(t *testing.T) {
 	from := translatorreg.FormatClaude
 	to := translatorreg.FromString("antigravity")
@@ -39,7 +37,6 @@ func TestTranslateRequestPairMatchesSeparateTranslations(t *testing.T) {
 
 	for _, turns := range []int{0, 1, 5, 20} {
 		payload := geminiToolHistoryPayload(turns)
-		// Same bytes in a different backing array forces the translate-twice branch.
 		detached := append([]byte(nil), payload...)
 
 		want := TranslateRequestWithCodexMultiAgentV2(context.Background(), http.Header{}, cfg, from, to, model, payload, true)
@@ -64,7 +61,6 @@ func TestTranslateRequestPairMatchesSeparateTranslations(t *testing.T) {
 			t.Fatalf("turns=%d: working copy aliases the baseline; later in-place edits would corrupt it", turns)
 		}
 
-		// The caller mutates the working copy, so the baseline must stay intact.
 		baselineBefore := append([]byte(nil), reuseBase...)
 		reuseWork[0] = 'X'
 		if !bytes.Equal(baselineBefore, reuseBase) {
@@ -73,8 +69,6 @@ func TestTranslateRequestPairMatchesSeparateTranslations(t *testing.T) {
 	}
 }
 
-// TestTranslateRequestPairTranslatesDistinctPayloads guards the case where the
-// executor really does hand over two different requests.
 func TestTranslateRequestPairTranslatesDistinctPayloads(t *testing.T) {
 	from := translatorreg.FormatClaude
 	to := translatorreg.FromString("antigravity")
@@ -222,7 +216,6 @@ func TestTranslateRequestWithCodexMultiAgentV2_NormalizesCodexToolTypes(t *testi
 		false,
 	)
 
-	// In Claude format, tool is under tools[0].input_schema.properties
 	if got := ojson.GetBytes(out, "tools.0.input_schema.properties.yield_time_ms.type").String(); got != "integer" {
 		t.Errorf("translated Claude tool yield_time_ms type = %q, want integer; out=%s", got, out)
 	}

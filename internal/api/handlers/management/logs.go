@@ -14,8 +14,6 @@ import (
 	"github.com/udit19199/relay/internal/logging"
 )
 
-// GetRequestErrorLogs lists error request log files when RequestLog is disabled.
-// It returns an empty list when RequestLog is enabled.
 func (h *Handler) GetRequestErrorLogs(c *gin.Context) {
 	if h == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "handler unavailable"})
@@ -78,8 +76,6 @@ func (h *Handler) GetRequestErrorLogs(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"files": files})
 }
 
-// GetRequestLogByID finds and downloads a request log file by its request ID.
-// The ID is matched against the suffix of log file names (format: *-{requestID}.log).
 func (h *Handler) GetRequestLogByID(c *gin.Context) {
 	if h == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "handler unavailable"})
@@ -201,7 +197,7 @@ func parseLogMetadata(filename string) logFileMeta {
 		}
 	}
 
-	const tsLen = 17 // len("2006-01-02T150405")
+	const tsLen = 17
 	if len(beforeSeq) >= tsLen {
 		tsStr := beforeSeq[len(beforeSeq)-tsLen:]
 		if t, errTime := time.Parse("2006-01-02T150405", tsStr); errTime == nil {
@@ -224,9 +220,6 @@ func parseLogMetadata(filename string) logFileMeta {
 	}
 }
 
-// logFileIsNewer determines whether candidate should take precedence over current.
-// It compares file modification times, and on ties, compares the embedded timestamp
-// and collision sequence for matching prefixes.
 func logFileIsNewer(candidateName string, candidateMod time.Time, currentName string, currentMod time.Time) bool {
 	if candidateMod.After(currentMod) {
 		return true
@@ -248,7 +241,6 @@ func logFileIsNewer(candidateName string, candidateMod time.Time, currentName st
 	return candidateName > currentName
 }
 
-// DownloadRequestErrorLog downloads a specific error request log file by name.
 func (h *Handler) DownloadRequestErrorLog(c *gin.Context) {
 	if h == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "handler unavailable"})

@@ -18,68 +18,51 @@ var (
 )
 
 const (
-	xaiCustomToolType          = "custom"
-	xaiFunctionToolType        = "function"
-	xaiImageGenerationToolType = "image_generation"
-	xaiNamespaceToolType       = "namespace"
-	xaiToolSearchType          = "tool_search"
-	xaiWebSearchToolType       = "web_search"
-	xaiClientWebSearchAlias    = "clientfn_web_search"
-	xaiXSearchToolType         = "x_search"
-	xaiMaxTools                = 200
-	// Codex Desktop injects codex_app.automation_update with a large oneOf+$ref
-	// schema. xAI's free/build Responses path accepts the HTTP request but never
-	// emits SSE when that schema is present, so Desktop hangs on "thinking".
-	xaiCodexAppNamespaceName    = "codex_app"
-	xaiAutomationUpdateToolName = "automation_update"
-	// Permissive placeholder schema: keeps the tool callable without the hang.
-	xaiSafeFunctionParameters = `{"type":"object","properties":{},"additionalProperties":true}`
-	xaiComposerModelPrefix    = "grok-composer-"
-	xaiTokenAuthHeader        = "X-XAI-Token-Auth"
-	xaiTokenAuthValue         = "xai-grok-cli"
-	xaiClientVersionHeader    = "x-grok-client-version"
-	// Keep in sync with the current Grok CLI client version that chat-proxy
-	// expects. The server rejects older versions with HTTP 426; it required
-	// 1.0.13+ as of 2026-10-01 (#6249).
-	// This hardcoded value serves as fallback if npm registry resolution fails.
+	xaiCustomToolType             = "custom"
+	xaiFunctionToolType           = "function"
+	xaiImageGenerationToolType    = "image_generation"
+	xaiNamespaceToolType          = "namespace"
+	xaiToolSearchType             = "tool_search"
+	xaiWebSearchToolType          = "web_search"
+	xaiClientWebSearchAlias       = "clientfn_web_search"
+	xaiXSearchToolType            = "x_search"
+	xaiMaxTools                   = 200
+	xaiCodexAppNamespaceName      = "codex_app"
+	xaiAutomationUpdateToolName   = "automation_update"
+	xaiSafeFunctionParameters     = `{"type":"object","properties":{},"additionalProperties":true}`
+	xaiComposerModelPrefix        = "grok-composer-"
+	xaiTokenAuthHeader            = "X-XAI-Token-Auth"
+	xaiTokenAuthValue             = "xai-grok-cli"
+	xaiClientVersionHeader        = "x-grok-client-version"
 	xaiClientVersionFallback      = helps.DefaultXAIFallbackClientVersion
 	xaiClientVersionValue         = xaiClientVersionFallback
 	xaiClientIdentifierHeader     = "x-grok-client-identifier"
 	xaiClientIdentifierValue      = "grok-shell"
 	xaiAuthenticateResponseHeader = "x-authenticateresponse"
 	xaiAuthenticateResponseValue  = "authenticate-response"
-	// xaiUsingAPIAttr enables the official API path for HTTP chat.
-	xaiUsingAPIAttr = "using_api"
+	xaiUsingAPIAttr               = "using_api"
 )
 
-// XAIExecutor is a stateless executor for xAI Grok's Responses API.
 type XAIExecutor struct {
 	cfg *config.Config
 }
 
-// NewXAIExecutor creates a new xAI executor.
 func NewXAIExecutor(cfg *config.Config) *XAIExecutor {
 	return &XAIExecutor{cfg: cfg}
 }
 
-// xaiClientVersion returns the active Grok CLI client version (dynamically fetched
-// from npm or falling back to xaiClientVersionFallback).
 func xaiClientVersion() string {
 	return helps.GetXAIClientVersion()
 }
 
-// StartXAIVersionUpdater starts the periodic Grok CLI version updater from npm.
-// proxyURL is the global outbound proxy; an empty value inherits the process environment.
 func StartXAIVersionUpdater(ctx context.Context, proxyURL string) {
 	helps.StartXAIVersionUpdater(ctx, proxyURL)
 }
 
-// Identifier returns the provider identifier.
 func (e *XAIExecutor) Identifier() string {
 	return "xai"
 }
 
-// PrepareRequest injects xAI credentials into the outgoing HTTP request.
 func (e *XAIExecutor) PrepareRequest(req *http.Request, auth *coreauth.Auth) error {
 	if req == nil {
 		return nil
@@ -99,7 +82,6 @@ func (e *XAIExecutor) PrepareRequest(req *http.Request, auth *coreauth.Auth) err
 	return nil
 }
 
-// HttpRequest injects xAI credentials into the request and executes it.
 func (e *XAIExecutor) HttpRequest(ctx context.Context, auth *coreauth.Auth, req *http.Request) (*http.Response, error) {
 	if req == nil {
 		return nil, fmt.Errorf("xai executor: request is nil")
@@ -115,5 +97,4 @@ func (e *XAIExecutor) HttpRequest(ctx context.Context, auth *coreauth.Auth, req 
 	return httpClient.Do(httpReq)
 }
 
-// SupportsApplyPatch reports the actual executor contract, independent of its provider name.
 func (e *XAIExecutor) SupportsApplyPatch() bool { return e != nil }

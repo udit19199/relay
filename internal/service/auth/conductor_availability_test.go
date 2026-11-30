@@ -70,11 +70,9 @@ func TestManager_AvailableProvidersAndHasProviderAuth_ExcludeDisabled(t *testing
 	if _, err := manager.Register(ctx, &Auth{ID: "active", Provider: "claude", Status: StatusActive}); err != nil {
 		t.Fatalf("register active auth: %v", err)
 	}
-	// Provider gemini only has an auth with the Disabled flag set.
 	if _, err := manager.Register(ctx, &Auth{ID: "flag-disabled", Provider: "gemini", Disabled: true}); err != nil {
 		t.Fatalf("register flag-disabled auth: %v", err)
 	}
-	// Provider codex only has an auth whose Status is StatusDisabled.
 	if _, err := manager.Register(ctx, &Auth{ID: "status-disabled", Provider: "codex", Status: StatusDisabled}); err != nil {
 		t.Fatalf("register status-disabled auth: %v", err)
 	}

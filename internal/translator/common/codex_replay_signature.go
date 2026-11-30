@@ -8,10 +8,6 @@ import (
 	"github.com/udit19199/relay/internal/thinking"
 )
 
-// ResolveCodexReplayTargetModel returns the model name to use for reasoning
-// signature family checks, falling back to the client-supplied "model" field in
-// rawPayload when modelName is an unmapped upstream deployment alias for a
-// Responses-native model family (Grok or GPT).
 func ResolveCodexReplayTargetModel(modelName string, rawPayload []byte) string {
 	if sigcompat.SignatureProviderFromModelName(thinking.ParseSuffix(modelName).ModelName) != sigcompat.SignatureProviderUnknown {
 		return modelName
@@ -27,15 +23,6 @@ func ResolveCodexReplayTargetModel(modelName string, rawPayload []byte) string {
 	return modelName
 }
 
-// CodexReplaySignatureForTarget returns the exact value that may be written as a
-// Responses reasoning encrypted_content for the Codex-format upstream serving
-// modelName, or false when rawSignature must not replay there. Positively
-// detected families must match the target family exactly (an unmapped target
-// defaults to the Codex GPT family, mirroring the Codex translators' purpose)
-// and go through the shared compatibility normalization, so cache-prefixed
-// values such as "gpt#..." are stripped to their native payload instead of
-// being forwarded verbatim. Grok has no detectable envelope, so it falls back
-// to its shape inspector keyed on the target.
 func CodexReplaySignatureForTarget(modelName, rawSignature string) (string, bool) {
 	rawSignature = strings.TrimSpace(rawSignature)
 	if rawSignature == "" {

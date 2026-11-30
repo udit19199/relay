@@ -197,8 +197,6 @@ func TestResponsesWebsocketWriterCloseDoesNotWaitForActiveDataWriter(t *testing.
 		}
 		writer := newResponsesWebsocketWriter(conn)
 
-		// Holding writeMu models a data writer blocked inside WriteMessage. The
-		// upstream-close path must hard-close the socket instead of waiting for it.
 		writer.writeMu.Lock()
 		closeDone := make(chan error, 1)
 		go func() {
@@ -578,8 +576,7 @@ type websocketCanonicalRollbackExecutor struct {
 	mu       sync.Mutex
 	payloads [][]byte
 	calls    int
-	// failErr overrides the default second-call failure when set.
-	failErr error
+	failErr  error
 }
 
 type websocketPinnedFailoverStatusError struct {
@@ -2597,10 +2594,6 @@ func TestShouldExposeResponsesUpstreamError(t *testing.T) {
 	}
 }
 
-// TestResponsesUpstreamErrorBodyDrivesExposure pins that the error body, not the
-// attached status, decides whether a request-shape failure is exposed. Codex
-// reports the same cyber_policy rejection as 400 on the stream error path and as
-// 502 through the websocket disconnect channel.
 func TestResponsesUpstreamErrorBodyDrivesExposure(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -2624,9 +2617,6 @@ func TestResponsesUpstreamErrorBodyDrivesExposure(t *testing.T) {
 			body:   `{"error":{"type":"invalid_request_error","code":"context_length_exceeded","message":"too long"}}`,
 			want:   true,
 		},
-		// Credential and transport failures stay silent: the client just
-		// reconnects, and a fresh socket already implies a full context resend.
-		// Terminal 429 / quota / model-cooldown errors are exposed once failover ends.
 		{name: "unauthorized", status: http.StatusUnauthorized, body: "invalid token"},
 		{name: "payment required", status: http.StatusPaymentRequired, body: "insufficient credits"},
 		{name: "forbidden", status: http.StatusForbidden, body: "forbidden"},
@@ -3055,8 +3045,6 @@ func TestResponsesWebsocketHidesNonClientUpstreamDisconnectErrors(t *testing.T) 
 			if errRead == nil {
 				t.Fatalf("non-client upstream error was exposed: %s", payload)
 			}
-			// Nothing may be written downstream: no error frame and no close frame
-			// carrying proxy-internal detail, so the client just reconnects.
 			var closeErr *websocket.CloseError
 			if errors.As(errRead, &closeErr) && closeErr.Code != websocket.CloseAbnormalClosure {
 				t.Fatalf("non-client upstream error produced a close frame: %#v", closeErr)
@@ -3065,10 +3053,6 @@ func TestResponsesWebsocketHidesNonClientUpstreamDisconnectErrors(t *testing.T) 
 	}
 }
 
-// TestResponsesWebsocketExposesCyberPolicyRegardlessOfStatus pins the other
-// production shape from main.log: the identical cyber_policy rejection arrives
-// with status 400 on the stream path and 502 through the disconnect channel. Both
-// must reach the client, because no credential rotation can satisfy the request.
 func TestResponsesWebsocketExposesCyberPolicyRegardlessOfStatus(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
@@ -3691,16 +3675,8 @@ func TestResponsesWebsocketClosesAfterNonRetryableClientError(t *testing.T) {
 	}
 }
 
-// itemNotPersistedUpstreamMessage is the verbatim upstream 404 text raised when a
-// turn references a response item the upstream never stored because `store` was
-// false. It arrives as plain text, not as a JSON error body.
 const itemNotPersistedUpstreamMessage = "Item with id 'rs_0b5f3eb6f51f175c0169ca74e4a85881998539920821603a74' not found. Items are not persisted when `store` is set to false. Try again with `store` set to true, or remove this item from your input."
 
-// TestResponsesWebsocketExposesItemNotPersistedAndRecoversOnReconnect pins the
-// store=false item miss end to end. The client must be told (it has to drop the
-// stale reference; retrying the same input can never succeed), and the
-// conversation must survive: after reconnecting with the full input the turn
-// succeeds, and no stale per-socket transcript leaks into the new connection.
 func TestResponsesWebsocketExposesItemNotPersistedAndRecoversOnReconnect(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
@@ -3745,7 +3721,6 @@ func TestResponsesWebsocketExposesItemNotPersistedAndRecoversOnReconnect(t *test
 		t.Fatalf("first response = %s, err=%v", firstResponse, errRead)
 	}
 
-	// The turn references a reasoning item the upstream no longer holds.
 	staleRequest := `{"type":"response.create","previous_response_id":"resp-1","input":[{"type":"reasoning","id":"rs_0b5f3eb6f51f175c0169ca74e4a85881998539920821603a74"},{"type":"message","id":"msg-2"}]}`
 	if errWrite := conn.WriteMessage(websocket.TextMessage, []byte(staleRequest)); errWrite != nil {
 		t.Fatalf("write stale request: %v", errWrite)
@@ -3767,7 +3742,6 @@ func TestResponsesWebsocketExposesItemNotPersistedAndRecoversOnReconnect(t *test
 		t.Fatalf("received frame after terminal error: %s", extra)
 	}
 
-	// The client rebuilds the conversation on a new socket with the full input.
 	reconn, _, errDial := websocket.DefaultDialer.Dial(wsURL, sessionHeader)
 	if errDial != nil {
 		t.Fatalf("reconnect websocket: %v", errDial)
@@ -3790,7 +3764,6 @@ func TestResponsesWebsocketExposesItemNotPersistedAndRecoversOnReconnect(t *test
 	if len(payloads) != 3 {
 		t.Fatalf("upstream payload count = %d, want 3", len(payloads))
 	}
-	// The rebuilt turn must carry the full input and none of the failed turn's state.
 	rebuilt := payloads[2]
 	if got := ojson.GetBytesNoCopy(rebuilt, "previous_response_id").String(); got != "" {
 		t.Fatalf("rebuilt upstream request still pinned previous_response_id=%q: %s", got, rebuilt)
@@ -4202,8 +4175,6 @@ func TestResponsesWebsocketPrewarmPreservesCompactedFollowup(t *testing.T) {
 				if ojson.GetBytesNoCopy(result, "type").String() != "error" {
 					t.Fatalf("expected first failure: %s", result)
 				}
-				// Terminal upstream errors close the connection. Codex reconnects
-				// and establishes a new warm-up before retrying the full request.
 				_ = conn.Close()
 				var errReconnect error
 				conn, _, errReconnect = websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(server.URL, "http")+"/v1/responses/ws", http.Header{"Session_id": []string{auth.ID}})
@@ -4403,7 +4374,6 @@ func TestResponsesWebsocketMidConnectionPrewarmHandledLocallyForSSEUpstream(t *t
 		}
 	}()
 
-	// Frame 1: normal generation that completes upstream
 	errWrite := conn.WriteMessage(websocket.TextMessage, []byte(`{"type":"response.create","model":"test-model","input":[{"type":"message","id":"msg-initial"}]}`))
 	if errWrite != nil {
 		t.Fatalf("write frame 1 websocket message: %v", errWrite)
@@ -4420,7 +4390,6 @@ func TestResponsesWebsocketMidConnectionPrewarmHandledLocallyForSSEUpstream(t *t
 		t.Fatalf("stream calls after frame 1 = %d, want 1", executor.streamCalls)
 	}
 
-	// Frame 2: mid-connection prewarm (generate: false, self-contained, no previous_response_id)
 	errWrite = conn.WriteMessage(websocket.TextMessage, []byte(`{"type":"response.create","model":"test-model","generate":false,"input":[{"type":"message","id":"msg-prewarm"}]}`))
 	if errWrite != nil {
 		t.Fatalf("write frame 2 prewarm message: %v", errWrite)
@@ -4458,7 +4427,6 @@ func TestResponsesWebsocketMidConnectionPrewarmHandledLocallyForSSEUpstream(t *t
 		t.Fatalf("frame 2 prewarm total tokens = %d, want 0", ojson.GetBytesNoCopy(completedPayload, "response.usage.total_tokens").Int())
 	}
 
-	// Frame 3: follow-up referencing the mid-connection prewarm response id
 	thirdRequest := fmt.Sprintf(`{"type":"response.create","previous_response_id":%q,"input":[{"type":"message","id":"msg-followup"}]}`, prewarmResponseID)
 	errWrite = conn.WriteMessage(websocket.TextMessage, []byte(thirdRequest))
 	if errWrite != nil {
@@ -4545,7 +4513,6 @@ func TestResponsesWebsocketMidConnectionPrewarmEmptyInputFollowupForSSEUpstream(
 		}
 	}()
 
-	// Frame 1: normal minimal generation
 	errWrite := conn.WriteMessage(websocket.TextMessage, []byte(`{"type":"response.create","model":"test-model","input":[{"type":"message","id":"msg-initial"}]}`))
 	if errWrite != nil {
 		t.Fatalf("write frame 1 message: %v", errWrite)
@@ -4555,7 +4522,6 @@ func TestResponsesWebsocketMidConnectionPrewarmEmptyInputFollowupForSSEUpstream(
 		t.Fatalf("read frame 1 response: %v", errReadMessage)
 	}
 
-	// Frame 2: mid-connection prewarm with self-contained input
 	errWrite = conn.WriteMessage(websocket.TextMessage, []byte(`{"type":"response.create","model":"test-model","generate":false,"input":[{"type":"message","id":"msg-prewarm"}]}`))
 	if errWrite != nil {
 		t.Fatalf("write frame 2 prewarm message: %v", errWrite)
@@ -4573,7 +4539,6 @@ func TestResponsesWebsocketMidConnectionPrewarmEmptyInputFollowupForSSEUpstream(
 		t.Fatalf("frame 2 prewarm output not empty: %s", completedPayload)
 	}
 
-	// Frame 3: continuation with previous_response_id and empty input (matching official probe)
 	thirdRequest := fmt.Sprintf(`{"type":"response.create","previous_response_id":%q,"input":[]}`, prewarmID)
 	errWrite = conn.WriteMessage(websocket.TextMessage, []byte(thirdRequest))
 	if errWrite != nil {
@@ -4628,7 +4593,6 @@ func TestResponsesWebsocketMidConnectionIncrementalPrewarmHandledLocallyForSSEUp
 		}
 	}()
 
-	// Frame 1: normal generation that completes upstream
 	errWrite := conn.WriteMessage(websocket.TextMessage, []byte(`{"type":"response.create","model":"test-model","input":[{"type":"message","id":"msg-initial"}]}`))
 	if errWrite != nil {
 		t.Fatalf("write frame 1 websocket message: %v", errWrite)
@@ -4646,7 +4610,6 @@ func TestResponsesWebsocketMidConnectionIncrementalPrewarmHandledLocallyForSSEUp
 		t.Fatalf("stream calls after frame 1 = %d, want 1", executor.streamCalls)
 	}
 
-	// Frame 2: incremental mid-connection prewarm (generate: false, with previous_response_id)
 	frame2Msg := fmt.Sprintf(`{"type":"response.create","model":"test-model","previous_response_id":%q,"generate":false,"input":[{"type":"message","id":"msg-prewarm-incremental"}]}`, frame1ResponseID)
 	errWrite = conn.WriteMessage(websocket.TextMessage, []byte(frame2Msg))
 	if errWrite != nil {
@@ -4685,7 +4648,6 @@ func TestResponsesWebsocketMidConnectionIncrementalPrewarmHandledLocallyForSSEUp
 		t.Fatalf("frame 2 prewarm total tokens = %d, want 0", ojson.GetBytesNoCopy(completedPayload, "response.usage.total_tokens").Int())
 	}
 
-	// Frame 3: follow-up referencing the prewarm response id
 	thirdRequest := fmt.Sprintf(`{"type":"response.create","previous_response_id":%q,"input":[{"type":"message","id":"msg-followup"}]}`, prewarmResponseID)
 	errWrite = conn.WriteMessage(websocket.TextMessage, []byte(thirdRequest))
 	if errWrite != nil {
@@ -4906,10 +4868,6 @@ func TestResponsesWebsocketRetainsObservedCompactionAcrossSubsequentTurns(t *tes
 	}
 	defer conn.Close()
 
-	// 1. Initial turn
-	// 2. Compaction trigger
-	// 3. First replacement input (observed compaction output in response 2)
-	// 4. Second replacement turn carrying compaction transcript (response 3 was a normal assistant message)
 	requests := []string{
 		`{"type":"response.create","model":"test-model","input":[{"type":"message","role":"user","id":"old-user"}]}`,
 		`{"type":"response.create","input":[{"type":"compaction_trigger"}]}`,
@@ -4925,8 +4883,6 @@ func TestResponsesWebsocketRetainsObservedCompactionAcrossSubsequentTurns(t *tes
 		}
 	}
 
-	// Turn 4 must still bypass stale merge and keep exactly cmp-1 and turn-4-user,
-	// without old-user or old-assistant reappearing even after turn 3's normal assistant output.
 	inputTurn4 := ojson.GetBytesNoCopy(executor.payloads[3], "input").Array()
 	wantIDsTurn4 := []string{"cmp-1", "turn-4-user"}
 	if len(inputTurn4) != len(wantIDsTurn4) {
@@ -4982,11 +4938,6 @@ func TestResponsesWebsocketSuccessiveCompactionsInSameSession(t *testing.T) {
 	}
 	defer conn.Close()
 
-	// 1. Initial turn
-	// 2. First compaction trigger -> returns cmp-1
-	// 3. First replay -> returns mid-assistant
-	// 4. Second compaction trigger -> returns cmp-2
-	// 5. Second replay with cmp-2
 	requests := []string{
 		`{"type":"response.create","model":"test-model","input":[{"type":"message","role":"user","id":"turn-1-user"}]}`,
 		`{"type":"response.create","input":[{"type":"compaction_trigger"}]}`,
@@ -5863,12 +5814,6 @@ func TestDedupeResponsesWebsocketInputItemsByIDAfterRepair(t *testing.T) {
 }
 
 func TestDedupeResponsesWebsocketInputItemsByIDKeepsReferencedToolCall(t *testing.T) {
-	// Two function_call items share the same id but carry different call_ids
-	// (e.g. the upstream reused the item id across a re-sent/repaired call).
-	// Only the first call_id has a matching function_call_output. Deduping by
-	// id must keep the referenced call so the output is not orphaned, which
-	// previously triggered an upstream 400 "No tool call found for function
-	// call output with call_id ...".
 	payload := []byte(`{"input":[{"type":"function_call","id":"fc-1","call_id":"call-1","name":"exec_command"},{"type":"function_call","id":"fc-1","call_id":"call-2","name":"exec_command"},{"type":"function_call_output","id":"fco-1","call_id":"call-1"}]}`)
 
 	deduped := dedupeResponsesWebsocketInputItemsByID(payload)
@@ -6056,8 +6001,6 @@ func TestResponsesWebsocketCompactionResetsTurnStateOnTranscriptReplacement(t *t
 		t.Fatalf("compact status = %d, want %d", compactResp.StatusCode, http.StatusOK)
 	}
 
-	// Simulate a post-compaction client turn that replaces local history with a compacted transcript.
-	// The websocket handler must treat this as a state reset, not append it to stale pre-compaction state.
 	postCompact := `{"type":"response.create","input":[{"type":"function_call","id":"fc-compact","call_id":"call-1","name":"tool"},{"type":"message","id":"msg-2"}]}`
 	if errWrite := conn.WriteMessage(websocket.TextMessage, []byte(postCompact)); errWrite != nil {
 		t.Fatalf("write post-compact websocket message: %v", errWrite)
@@ -6114,7 +6057,6 @@ func TestInputContainsFullTranscriptDetectsCompactionItem(t *testing.T) {
 }
 
 func TestInputContainsFullTranscriptFalseForIncremental(t *testing.T) {
-	// Normal incremental turns: user messages or function_call_output only.
 	for _, raw := range []string{
 		`[{"type":"function_call_output","call_id":"call-1","output":"result"}]`,
 		`[{"type":"message","role":"user","content":"next question"}]`,
@@ -6138,8 +6080,6 @@ func TestNormalizeSubsequentRequestCompactSkipsMerge(t *testing.T) {
 		{"type":"function_call","id":"fc-2","call_id":"call-stale","name":"read","arguments":"{}"}
 	]`)
 
-	// Remote compact response: user messages + compaction item, NO assistant message.
-	// This is the primary compact scenario from Codex CLI.
 	raw := []byte(`{"type":"response.create","input":[
 		{"type":"message","role":"user","id":"msg-1c","content":"compacted user msg"},
 		{"type":"compaction","encrypted_content":"conversation summary"}
@@ -6290,7 +6230,6 @@ func TestNormalizeSubsequentRequestDropsConsumedCompactionTrigger(t *testing.T) 
 }
 
 func TestNormalizeSubsequentRequestIncrementalInputStillMerges(t *testing.T) {
-	// Normal incremental flow: user sends function_call_output (no assistant message).
 	lastRequest := []byte(`{"model":"gpt-5.4","stream":true,"input":[
 		{"type":"message","role":"user","id":"msg-1","content":"hello"}
 	]}`)
@@ -6309,7 +6248,6 @@ func TestNormalizeSubsequentRequestIncrementalInputStillMerges(t *testing.T) {
 
 	input := ojson.GetBytesNoCopy(normalized, "input").Array()
 
-	// Should be merged: msg-1 + msg-2 + fc-1 + fco-1 = 4 items
 	if len(input) != 4 {
 		t.Fatalf("input len = %d, want 4 (merged)", len(input))
 	}
@@ -6323,8 +6261,6 @@ func TestNormalizeSubsequentRequestIncrementalInputStillMerges(t *testing.T) {
 }
 
 func TestNormalizeSubsequentRequestAssistantInputTriggersTranscriptReplacement(t *testing.T) {
-	// After dev's shouldReplaceWebsocketTranscript, assistant messages in input
-	// trigger transcript replacement (no merge with prior state).
 	lastRequest := []byte(`{"model":"gpt-5.4","stream":true,"input":[
 		{"type":"message","role":"user","id":"msg-1","content":"hello"}
 	]}`)
@@ -6425,12 +6361,10 @@ func TestForwardResponsesWebsocketEmitsPeriodicPingControlFrames(t *testing.T) {
 
 	select {
 	case <-pingReceived:
-		// Received expected Ping control frame while upstream is waiting.
 	case <-time.After(1500 * time.Millisecond):
 		t.Fatal("expected websocket Ping control frame during upstream wait, got none")
 	}
 
-	// Unblock forwardResponsesWebsocket with terminal completion.
 	data <- []byte(`{"type":"response.done","response":{"id":"resp-ping-1","output":[]}}`)
 	close(data)
 	close(errCh)
@@ -6542,13 +6476,11 @@ func TestForwardResponsesWebsocketPingKeepAliveOptionsOverride(t *testing.T) {
 }
 
 func TestResponsesWebsocketWriterWritePing(t *testing.T) {
-	// Nil writer check
 	var nilWriter *responsesWebsocketWriter
 	if err := nilWriter.writePing(); err == nil {
 		t.Fatal("expected error on nil writer.writePing(), got nil")
 	}
 
-	// Active connection and closed writer checks
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := responsesWebsocketUpgrader.Upgrade(w, r, nil)
 		if err != nil {
@@ -6655,7 +6587,6 @@ func TestForwardResponsesWebsocketPingWriteFailureAbortsSession(t *testing.T) {
 		t.Fatalf("dial websocket: %v", err)
 	}
 
-	// Close client connection immediately so the next server Ping write fails.
 	_ = clientConn.Close()
 
 	select {
@@ -6819,8 +6750,6 @@ func TestResponsesWebsocketReauthorizesEachTurnAndKeepsSocketOpen(t *testing.T) 
 		t.Fatalf("turn 1 type = %q, want response.completed (%s)", got, msg1)
 	}
 
-	// Deny the inherited model ("test-model") and send continuation turns with empty/whitespace model:
-	// per-turn auth must resolve the inherited model and reject both turns.
 	provider.deniedModel = "test-model"
 	for _, rawContinuation := range []string{
 		`{"type":"response.create","model":"","input":[{"type":"message","role":"user","content":"empty model"}]}`,
@@ -6845,7 +6774,6 @@ func TestResponsesWebsocketReauthorizesEachTurnAndKeepsSocketOpen(t *testing.T) 
 		t.Fatalf("fresh handshake after revoke: err=%v resp=%v, want 403", errDial, resp)
 	}
 
-	// Revoked key on already open socket must fail with 403 error event and not execute.
 	msg2 := sendTurn(turn1Payload)
 	if got := ojson.GetBytesNoCopy(msg2, "type").String(); got != "error" {
 		t.Fatalf("turn 2 after revoke type = %q, want error (%s)", got, msg2)
@@ -6860,7 +6788,6 @@ func TestResponsesWebsocketReauthorizesEachTurnAndKeepsSocketOpen(t *testing.T) 
 		t.Fatalf("executor payloads after revoked turn = %d, want 1", got)
 	}
 
-	// Un-revoke key, then send a turn for a model denied with 429: must return 429 error event and keep socket open.
 	provider.revoked.Store(false)
 	msg3 := sendTurn(`{"type":"response.create","model":"quota-blocked-model","input":[{"type":"message","role":"user","content":"blocked"}]}`)
 	if got := ojson.GetBytesNoCopy(msg3, "type").String(); got != "error" {
@@ -6876,7 +6803,6 @@ func TestResponsesWebsocketReauthorizesEachTurnAndKeepsSocketOpen(t *testing.T) 
 		t.Fatalf("executor payloads after model-denied turn = %d, want 1", got)
 	}
 
-	// Subsequent turn on the same open socket with allowed model succeeds.
 	msg4 := sendTurn(`{"type":"response.create","model":"test-model","input":[{"type":"message","role":"user","content":"allowed again"}]}`)
 	if got := ojson.GetBytesNoCopy(msg4, "type").String(); got != "response.completed" {
 		t.Fatalf("turn 4 type = %q, want response.completed (%s)", got, msg4)
@@ -6885,7 +6811,6 @@ func TestResponsesWebsocketReauthorizesEachTurnAndKeepsSocketOpen(t *testing.T) 
 		t.Fatalf("executor payloads after allowed turn = %d, want 2", got)
 	}
 
-	// Verify per-turn request shape seen by Authenticate (index 1 is turn 1, after handshake at index 0).
 	provider.mu.Lock()
 	defer provider.mu.Unlock()
 	if len(provider.seenRequests) < 2 {
@@ -6912,9 +6837,6 @@ func TestResponsesWebsocketReauthorizesEachTurnAndKeepsSocketOpen(t *testing.T) 
 	}
 }
 
-// The stream producers buffer a terminal error, then close errs and data. forwardResponsesWebsocket
-// must report that error, not "stream closed before response.completed", whichever channel its
-// select reads first; otherwise a pinned-auth failure loses its replay close.
 func TestForwardResponsesWebsocketPrefersBufferedErrorOverClosedData(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	h := NewOpenAIResponsesAPIHandler(handlers.NewBaseAPIHandlers(&config.SDKConfig{}, nil))

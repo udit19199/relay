@@ -303,7 +303,6 @@ func TestTargetedOAuthReloginClaudeXAIDevinAndAuthIndexVerify(t *testing.T) {
 	router.POST("/v8/management/oauth/callback", h.PostOAuthCallbackV8)
 	router.GET("/v8/management/oauth/status", h.GetAuthStatus)
 
-	// 1. Claude targeted relogin via auth_index (omitting name & provider) rejects mismatched account_uuid, then succeeds on match.
 	claudeSvc.accountUUID = "uuid-wrong"
 	wClaudeMismatch := httptest.NewRecorder()
 	reqClaudeMismatch := httptest.NewRequest(http.MethodPost, "/v8/management/oauth/auth-url", strings.NewReader(`{"auth_index":"`+claudeAuth.Index+`"}`))
@@ -338,7 +337,6 @@ func TestTargetedOAuthReloginClaudeXAIDevinAndAuthIndexVerify(t *testing.T) {
 		t.Fatalf("claude match status = %#v, want ok & adopted", st)
 	}
 
-	// 2. xAI mismatch rejected, match updates xai-custom.json in place.
 	xaiSvc.subject = "sub-wrong"
 	wXAIMismatch := httptest.NewRecorder()
 	router.ServeHTTP(wXAIMismatch, httptest.NewRequest(http.MethodPost, "/v8/management/oauth/auth-url", strings.NewReader(`{"provider":"xai","name":"xai-custom.json"}`)))
@@ -357,7 +355,6 @@ func TestTargetedOAuthReloginClaudeXAIDevinAndAuthIndexVerify(t *testing.T) {
 		t.Fatalf("xai match status = %#v, want ok & adopted", st)
 	}
 
-	// 3. Devin mismatch rejected, match updates devin-custom.json in place.
 	devinUserID = "usr-wrong"
 	wDevinMismatch := httptest.NewRecorder()
 	router.ServeHTTP(wDevinMismatch, httptest.NewRequest(http.MethodPost, "/v8/management/oauth/auth-url", strings.NewReader(`{"provider":"devin","name":"devin-custom.json"}`)))
@@ -389,7 +386,6 @@ func TestTargetedOAuthReloginReviewEdgeCasesAndVerification(t *testing.T) {
 	router.POST("/v8/management/oauth/auth-url", h.StartOAuthV8)
 	router.GET("/v8/management/oauth/status", h.GetAuthStatus)
 
-	// Claude organization_uuid isolation: same email + account_uuid in a different organization_uuid must be rejected.
 	claudeOrgSvc := &targetedTestClaudeOAuthService{
 		authDir:     authDir,
 		email:       "a@x.test",
@@ -443,7 +439,6 @@ func TestTargetedOAuthReloginReviewEdgeCasesAndVerification(t *testing.T) {
 		t.Fatalf("claude org match status = %#v, want ok & adopted", st)
 	}
 
-	// 3. xAI optional identity fields: subject-only or email-only re-login succeeds and preserves the other field; conflicting field fails.
 	xaiSvc := &targetedTestXAIOAuthService{
 		email:       "",
 		subject:     "sub-a",
@@ -493,7 +488,6 @@ func TestTargetedOAuthReloginReviewEdgeCasesAndVerification(t *testing.T) {
 		t.Fatalf("saved xai-both.json after sub-only login = %#v, want preserved email=a@x.test and sub=sub-a", savedXAIMap)
 	}
 
-	// Email-only login also succeeds and preserves sub.
 	xaiSvc.email = "a@x.test"
 	xaiSvc.subject = ""
 	xaiSvc.accessToken = "xai-email-only-fresh"
@@ -514,7 +508,6 @@ func TestTargetedOAuthReloginReviewEdgeCasesAndVerification(t *testing.T) {
 		t.Fatalf("saved xai-both.json after email-only login = %#v, want preserved email=a@x.test and sub=sub-a", savedXAIMap2)
 	}
 
-	// Conflicting email with matching sub must be rejected.
 	xaiSvc.email = "conflict@x.test"
 	xaiSvc.subject = "sub-a"
 	wXAIConflict := httptest.NewRecorder()
@@ -525,7 +518,6 @@ func TestTargetedOAuthReloginReviewEdgeCasesAndVerification(t *testing.T) {
 		t.Fatalf("xai conflicting email status = %#v, want error", st)
 	}
 
-	// 4. Targeted completion with verify=true runs VerifyInference and reports verification fields.
 	xaiVerifyPath := filepath.Join(authDir, "xai-verify.json")
 	xaiVerifyMeta := map[string]any{
 		"type":          "xai",

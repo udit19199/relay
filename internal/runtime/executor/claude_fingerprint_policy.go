@@ -19,26 +19,8 @@ const (
 	claudeFingerprintProfileAttr          = "fingerprint_profile"
 )
 
-// claudeFingerprintProfileWarned deduplicates the unrecognized-value warning.
-// Profile resolution runs several times per request (policy, wire policy,
-// headers), so warning on every call turns one config typo into a per-request
-// log flood. Management writes reject unknown values outright; this only covers
-// values that reached the process through a config file or auth JSON.
 var claudeFingerprintProfileWarned sync.Map
 
-// claudeFingerprintPolicy is a single switch-driven view of Claude fingerprint
-// behavior for Anthropic Messages. The heavy algorithms stay shared:
-//   - betas: claudeCodeCLIBetas(..., useOAuthBetas)
-//   - CCH: claudeCCHSigningEnabled / finalizeAnthropicMessagesBodyCCH
-//   - identity: EnsureClaudeCLIFingerprintIdentity + ApplyClaudeCredentialMetadata
-//
-// Goal: Anthropic Messages API keys and custom gateways can opt into the Claude Code OAuth CLI request fingerprint via
-// fingerprint-profile=claude-code-cli, without OAuth control-plane semantics.
-// Real Claude OAuth tokens always keep the strict CLI fingerprint. First-party
-// api.anthropic.com API keys stay caller-owned by default and only take the CLI
-// Messages fingerprint when this field is set. MCP aliases and diagnostics are
-// wire fingerprint behavior; refresh, profile and cancellation stay gated on
-// AuthIsOAuthToken.
 type claudeFingerprintPolicy struct {
 	AuthIsOAuthToken     bool
 	ProfileClaudeCodeCLI bool
@@ -86,13 +68,7 @@ func claudeFingerprintProfileFromConfig(cfg *config.Config, auth *coreauth.Auth)
 	return claudeFingerprintProfileDefault
 }
 
-// resolveClaudeFingerprintPolicy resolves credential-scoped fingerprint
-// behavior. It is deliberately independent of the upstream origin: the wire
-// profile follows the credential, while the one origin-sensitive decision (CCH
-// signing) is resolved separately by claudeCCHSigningEnabled.
 func resolveClaudeFingerprintPolicy(cfg *config.Config, auth *coreauth.Auth, apiKey string) claudeFingerprintPolicy {
-	// Keep actual Claude OAuth lifecycle authority separate from the broader
-	// request fingerprint policy used by API keys and delegated providers.
 	authIsOAuth := isClaudeOAuthToken(apiKey)
 	profile := claudeFingerprintProfileFromConfig(cfg, auth)
 	profileClaudeCodeCLI := authIsOAuth || profile == claudeFingerprintProfileClaudeCodeCLI

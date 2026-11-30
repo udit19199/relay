@@ -200,14 +200,6 @@ func TestConvertClaudeRequestToCodex_PreservesToolAdjacencyWithInterveningSystem
 	result, _ := ConvertClaudeRequestToCodex("gpt-5.4", []byte(inputJSON), false)
 	inputs := ojson.GetBytesNoCopy(result, "input").Array()
 
-	// Expected item types:
-	// 0: message (role: user, "Execute tools")
-	// 1: function_call (call_id: call_1)
-	// 2: function_call (call_id: call_2)
-	// 3: function_call_output (call_id: call_1)
-	// 4: function_call_output (call_id: call_2)
-	// 5: message (role: user, text: <system-reminder>...)
-	// 6: message (role: user, text: Now summarize)
 	types := make([]string, 0, len(inputs))
 	for _, item := range inputs {
 		types = append(types, item.Get("type").String())
@@ -751,7 +743,6 @@ func TestConvertClaudeRequestToCodex_AssistantGrokSignatureToReasoningItem(t *te
 }
 
 func testMetaClaudeSignature() string {
-	// Shape-valid synthetic Meta envelope; no captured value is embedded.
 	signature := "Q-PaDgE"
 	for len(signature) < 1426 {
 		signature += "A"
@@ -1168,7 +1159,6 @@ func TestNormalizeToolParameters_PreservesPropertyNamesAndLiteralData(t *testing
 		t.Errorf("expected literal default.$id to be preserved, got %q", gotDefaultID)
 	}
 
-	// Test empty / null / invalid fallback
 	if emptyGot := normalizeToolParameters(""); emptyGot != `{"type":"object","properties":{}}` {
 		t.Errorf("expected empty string to normalize to empty object schema, got %s", emptyGot)
 	}
@@ -1176,7 +1166,6 @@ func TestNormalizeToolParameters_PreservesPropertyNamesAndLiteralData(t *testing
 		t.Errorf("expected null to normalize to empty object schema, got %s", nullGot)
 	}
 
-	// Test array union type preservation (e.g. ["object", "null"])
 	unionInput := `{"type": ["object", "null"]}`
 	unionGot := normalizeToolParameters(unionInput)
 	unionParsed := ojson.Parse(unionGot)
@@ -1310,11 +1299,9 @@ func TestConvertClaudeRequestToCodex_StripsUnsupportedUnicodePropertyEscapePatte
 	}
 	params := tools[0].Get("parameters")
 
-	// The \p{...} pattern on field must be removed to avoid Python re failure upstream
 	if params.Get("properties.field.pattern").Exists() {
 		t.Errorf("expected properties.field.pattern to be removed, got %v", params.Get("properties.field.pattern").Raw)
 	}
-	// Other attributes on field must be preserved
 	if got := params.Get("properties.field.type").String(); got != "string" {
 		t.Errorf("expected properties.field.type == 'string', got %q", got)
 	}
@@ -1322,7 +1309,6 @@ func TestConvertClaudeRequestToCodex_StripsUnsupportedUnicodePropertyEscapePatte
 		t.Errorf("expected properties.field.description == 'field to replace', got %q", got)
 	}
 
-	// Valid patterns without unescaped \p must be preserved
 	if got := params.Get("properties.asset_id.pattern").String(); got != "^[0-9a-f]{32}$" {
 		t.Errorf("expected asset_id.pattern preserved, got %q", got)
 	}
@@ -1333,7 +1319,6 @@ func TestConvertClaudeRequestToCodex_StripsUnsupportedUnicodePropertyEscapePatte
 		t.Errorf("expected literal_p.pattern preserved, got %q", got)
 	}
 
-	// Nested object with \P{L}+ must have its pattern removed
 	if params.Get("properties.nested.properties.inner_field.pattern").Exists() {
 		t.Errorf("expected properties.nested.properties.inner_field.pattern to be removed, got %v", params.Get("properties.nested.properties.inner_field.pattern").Raw)
 	}
@@ -1341,12 +1326,10 @@ func TestConvertClaudeRequestToCodex_StripsUnsupportedUnicodePropertyEscapePatte
 		t.Errorf("expected nested inner_field.type preserved, got %q", got)
 	}
 
-	// Union anyOf with \p{N}+ must have its pattern removed
 	if params.Get("properties.union_field.anyOf.0.pattern").Exists() {
 		t.Errorf("expected union_field.anyOf.0.pattern to be removed, got %v", params.Get("properties.union_field.anyOf.0.pattern").Raw)
 	}
 
-	// Required array must be preserved
 	if got := params.Get("required.0").String(); got != "field" {
 		t.Errorf("expected required.0 == 'field', got %q", got)
 	}
@@ -1474,7 +1457,6 @@ func TestConvertClaudeRequestToCodex_MidConversationToolAdditions(t *testing.T) 
 		t.Fatalf("ConvertClaudeRequestToCodex returned error: %v", err)
 	}
 
-	// Top-level tools[] must include only non-deferred tools (Read) to preserve the prompt cache prefix.
 	topTools := ojson.GetBytesNoCopy(translated, "tools").Array()
 	if len(topTools) != 1 {
 		t.Fatalf("expected 1 top-level tool, got %d: %s", len(topTools), ojson.GetBytesNoCopy(translated, "tools").Raw)
@@ -1483,14 +1465,6 @@ func TestConvertClaudeRequestToCodex_MidConversationToolAdditions(t *testing.T) 
 		t.Fatalf("unexpected top-level tool name: %q", topTools[0].Get("name").String())
 	}
 
-	// Expected input items:
-	// 0: message (user: "Start task")
-	// 1: message (user: "<system-reminder>...")
-	// 2: additional_tools (developer: SubagentHandback, deferred_lookup)
-	// 3: function_call (call_1)
-	// 4: function_call_output (call_1)
-	// 5: additional_tools (developer: shortened longMCPTool, deferred after function_call_output)
-	// 6: message (user: "Finish up")
 	inputs := ojson.GetBytesNoCopy(translated, "input").Array()
 	if len(inputs) != 7 {
 		t.Fatalf("expected 7 input items, got %d: %s", len(inputs), ojson.GetBytesNoCopy(translated, "input").Raw)
@@ -1748,8 +1722,6 @@ func TestConvertClaudeRequestToCodex_ToolSearchDeferredLoadingPreservesPromptCac
 }
 
 func TestConvertClaudeRequestToCodex_RepeatedToolSearchAndLongMCPToolMapping(t *testing.T) {
-	// Two >64-char MCP tools that collide under shortenNameIfNeeded ("mcp__shared-long-server_deliver_final_subagent_handback_report"):
-	// eagerLongTool is non-deferred; deferredLongTool is deferred and inserted earlier in tools[] after discovery.
 	eagerLongTool := "mcp__shared-long-server-11111111-2222-3333-4444-555555555555_deliver_final_subagent_handback_report"
 	deferredLongTool := "mcp__shared-long-server-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee_deliver_final_subagent_handback_report"
 
@@ -1827,14 +1799,11 @@ func TestConvertClaudeRequestToCodex_RepeatedToolSearchAndLongMCPToolMapping(t *
 		t.Fatalf("after ConvertClaudeRequestToCodex error: %v", err)
 	}
 
-	// Top-level tools[] must stay byte-identical even when a colliding deferred tool is inserted earlier in tools[].
 	if gotBefore, gotAfter := ojson.GetBytesNoCopy(beforeOut, "tools").Raw, ojson.GetBytesNoCopy(afterOut, "tools").Raw; gotBefore != gotAfter {
 		t.Fatalf("top-level tools[] changed when colliding deferred tool was inserted:\nbefore: %s\nafter:  %s", gotBefore, gotAfter)
 	}
 
 	inputs := ojson.GetBytesNoCopy(afterOut, "input").Array()
-	// Count additional_tools items: only the first ToolSearch result should emit additional_tools;
-	// the second ToolSearch result references the same already-loaded tool and must not emit a duplicate additional_tools item.
 	var addToolsItems []ojson.Result
 	for _, item := range inputs {
 		if item.Get("type").String() == "additional_tools" {
@@ -1858,7 +1827,6 @@ func TestConvertClaudeRequestToCodex_RepeatedToolSearchAndLongMCPToolMapping(t *
 		t.Fatalf("expected deferred colliding tool to receive _1 suffix so eager tool keeps base name, got eager=%q deferred=%q", eagerShortName, deferredShortName)
 	}
 
-	// Verify the assistant tool_use for deferredLongTool and the response reverse map use the same shortened name.
 	if gotCallName := ojson.GetBytesNoCopy(afterOut, `input.#(call_id=="call_mcp_1").name`).String(); gotCallName != deferredShortName {
 		t.Fatalf("function_call name = %q, want %q", gotCallName, deferredShortName)
 	}
@@ -1869,7 +1837,6 @@ func TestConvertClaudeRequestToCodex_RepeatedToolSearchAndLongMCPToolMapping(t *
 	if gotOrig := revMap[eagerShortName]; gotOrig != eagerLongTool {
 		t.Fatalf("reverse map[%q] = %q, want %q", eagerShortName, gotOrig, eagerLongTool)
 	}
-	// Verify function_call_output.output also rewrote tool_reference.tool_name to the shortened name.
 	var ts1Output string
 	for _, item := range inputs {
 		if item.Get("type").String() == "function_call_output" && item.Get("call_id").String() == "call_ts_1" {
@@ -1997,15 +1964,6 @@ func TestConvertClaudeRequestToCodex_StandaloneToolReferenceAndSearchResultOrder
 	}
 
 	inputs := ojson.GetBytesNoCopy(out, "input").Array()
-	// Expected input sequence:
-	// 0: message ("before standalone ref")
-	// 1: additional_tools (WebSearch)
-	// 2: message ("between ref and search result")
-	// 3: additional_tools (WebFetch)
-	// 4: message ("after search result")
-	// 5: function_call (call_img_ref)
-	// 6: function_call_output (call_img_ref with input_image + shortened tool_reference input_text)
-	// 7: additional_tools (shortened longDeferredTool)
 	if len(inputs) != 8 {
 		t.Fatalf("expected 8 input items, got %d: %s", len(inputs), ojson.GetBytesNoCopy(out, "input").Raw)
 	}

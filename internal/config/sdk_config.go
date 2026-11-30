@@ -1,7 +1,3 @@
-// Package config provides configuration management for the CLI Proxy API server.
-// It handles loading and parsing YAML configuration files, and provides structured
-// access to application settings including server port, authentication directory,
-// debug settings, proxy configuration, and API keys.
 package config
 
 import (
@@ -16,94 +12,59 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// SDKConfig represents the application's configuration, loaded from a YAML file.
 type SDKConfig struct {
-
-	// Client configures client-facing compatibility behavior.
 	Client ClientConfig `yaml:"client" json:"client"`
 
-	// OAuthOnlyFields records v8 provider settings that must wait for credential
-	// selection and must not affect API-key credentials. Config YAML snapshots
-	// preserve the corresponding v8 paths instead of serializing this metadata.
 	OAuthOnlyFields map[string]bool `yaml:"-" json:"-"`
 
-	// CodexResponseSteering mirrors the provider-wide runtime setting for API handlers.
 	CodexResponseSteering bool `yaml:"-" json:"-"`
 
-	// ProxyURL is the URL of an optional proxy server to use for outbound requests.
 	ProxyURL string `yaml:"proxy-url" json:"proxy-url"`
 
-	// RequestLog enables or disables detailed request logging functionality.
 	RequestLog bool `yaml:"request-log" json:"request-log"`
 
-	// CodexOrphanDelegationCompatibility mirrors the provider-wide runtime setting for API handlers.
 	CodexOrphanDelegationCompatibility bool `yaml:"-" json:"-"`
 
-	// APIKeys is a list of keys for authenticating clients to this proxy server.
 	APIKeys []string `yaml:"api-keys" json:"api-keys"`
 
-	// PassthroughHeaders controls whether upstream response headers are forwarded to downstream clients.
-	// Default is false (disabled).
 	PassthroughHeaders bool `yaml:"passthrough-headers" json:"passthrough-headers"`
 
-	// Streaming configures server-side streaming behavior (keep-alives and safe bootstrap retries).
 	Streaming StreamingConfig `yaml:"streaming" json:"streaming"`
 }
 
-// ClientConfig configures client-facing compatibility behavior.
 type ClientConfig struct {
 	Codex  CodexClientConfig  `yaml:"codex" json:"codex"`
 	Claude ClaudeClientConfig `yaml:"claude" json:"claude"`
 }
 
-// ClaudeClientConfig controls client-facing Claude protocol compatibility.
 type ClaudeClientConfig struct {
-	// ShowCodexCommentary mirrors public Codex progress into visible Claude text.
-	// Default false preserves the existing hidden-commentary behavior.
 	ShowCodexCommentary bool `yaml:"show-codex-commentary" json:"show-codex-commentary"`
 }
 
-// CodexClientConfig configures Codex client compatibility and the model catalog.
 type CodexClientConfig struct {
-	// OptimizeMultiAgentV2 optimizes official Codex multi-agent requests across providers.
-	// Default false leaves the client's multi-agent behavior unchanged.
 	OptimizeMultiAgentV2 bool `yaml:"optimize-multi-agent-v2" json:"optimize-multi-agent-v2"`
 
-	// EnableApplyPatch advertises freeform apply_patch only for supported models.
-	// Default false clears the capability regardless of template metadata.
 	EnableApplyPatch bool `yaml:"enable-apply-patch" json:"enable-apply-patch"`
 
-	// WebSearchResultCache configures caching of upstream web search results for
-	// Codex Responses clients that drop search results from replayed history.
 	WebSearchResultCache CodexWebSearchResultCacheConfig `yaml:"web-search-result-cache" json:"web-search-result-cache"`
 }
 
 const (
-	// DefaultCodexWebSearchResultCacheTTL is the default lifetime of cached web search results.
 	DefaultCodexWebSearchResultCacheTTL = 24 * time.Hour
 
-	// DefaultCodexWebSearchResultCacheLimit is the default maximum number of cached web search result entries.
 	DefaultCodexWebSearchResultCacheLimit = 1024
 
 	maxCodexWebSearchResultCacheTTLSeconds = int64(math.MaxInt64 / time.Second)
 )
 
-// CodexWebSearchResultCacheConfig configures the session-scoped web search result cache.
 type CodexWebSearchResultCacheConfig struct {
-	// Enabled controls whether web search results are cached and restored for Codex Responses requests.
-	// Default is false (disabled).
 	Enabled bool `yaml:"enabled" json:"enabled"`
 
-	// TTL specifies how long cached web search results remain valid (e.g. 1800, "30m", "24h").
-	// Pure numbers are interpreted as seconds. Defaults to "24h" when unset.
 	TTL string `yaml:"ttl" json:"ttl"`
 
-	// Limit specifies the maximum number of entries retained in the web search result cache.
-	// Defaults to 1024 when unset or zero.
 	Limit int `yaml:"limit" json:"limit"`
 }
 
-// Validate checks that the configured TTL and entry limit are valid.
 func (c CodexWebSearchResultCacheConfig) Validate() error {
 	if _, err := parseCodexWebSearchResultCacheTTL(c.TTL); err != nil {
 		return err
@@ -114,7 +75,6 @@ func (c CodexWebSearchResultCacheConfig) Validate() error {
 	return nil
 }
 
-// EffectiveTTL returns the parsed cache TTL, or DefaultCodexWebSearchResultCacheTTL when unset or zero.
 func (c CodexWebSearchResultCacheConfig) EffectiveTTL() time.Duration {
 	d, err := parseCodexWebSearchResultCacheTTL(c.TTL)
 	if err != nil || d <= 0 {
@@ -123,7 +83,6 @@ func (c CodexWebSearchResultCacheConfig) EffectiveTTL() time.Duration {
 	return d
 }
 
-// EffectiveLimit returns the configured entry limit, or DefaultCodexWebSearchResultCacheLimit when unset or non-positive.
 func (c CodexWebSearchResultCacheConfig) EffectiveLimit() int {
 	if c.Limit > 0 {
 		return c.Limit
@@ -282,19 +241,10 @@ func parseCodexWebSearchResultCacheTTL(raw string) (time.Duration, error) {
 	return d, nil
 }
 
-// StreamingConfig holds server streaming behavior configuration.
 type StreamingConfig struct {
-	// KeepAliveSeconds controls how often the server emits SSE heartbeats (": keep-alive\n\n")
-	// or WebSocket Ping control frames.
-	// <= 0 disables keep-alives. Default is 0.
 	KeepAliveSeconds int `yaml:"keepalive-seconds,omitempty" json:"keepalive-seconds,omitempty"`
 
-	// BootstrapRetries controls how many times the server may retry a streaming request before any bytes are sent,
-	// to allow auth rotation / transient recovery.
-	// <= 0 disables bootstrap retries. Default is 0.
 	BootstrapRetries int `yaml:"bootstrap-retries,omitempty" json:"bootstrap-retries,omitempty"`
 
-	// SendKeepAliveBeforeFT controls whether SSE heartbeats are sent before the first token arrives
-	// when KeepAliveSeconds > 0. Default is false.
 	SendKeepAliveBeforeFT bool `yaml:"send-keepalive-before-ft,omitempty" json:"send-keepalive-before-ft,omitempty"`
 }

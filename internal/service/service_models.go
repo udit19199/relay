@@ -11,17 +11,10 @@ import (
 	coreauth "github.com/udit19199/relay/internal/service/auth"
 )
 
-// registerModelsForAuth (re)binds provider models in the global registry using the core auth ID as client identifier.
 func (s *Service) registerModelsForAuth(ctx context.Context, a *coreauth.Auth) bool {
 	return s.registerModelsForAuthWithConfig(ctx, s.currentConfig(), a)
 }
 
-// registerModelsForAuthWithCache reports only whether the publication
-// fence rejected this computation: false means a newer auth state
-// superseded it mid-computation and a completion pass must reconcile the
-// latest auth. True also covers paths that attempt no publication
-// (cancellation, resolution errors, invalid input), so it never by itself
-// proves that models were published.
 func (s *Service) registerModelsForAuthWithConfig(ctx context.Context, cfg *config.Config, a *coreauth.Auth) bool {
 	if a == nil || a.ID == "" {
 		return true
@@ -32,9 +25,6 @@ func (s *Service) registerModelsForAuthWithConfig(ctx context.Context, cfg *conf
 	if ctx.Err() != nil {
 		return true
 	}
-	// Capture the publication fence before any runtime read or model
-	// resolution: a registration superseded while it is being computed must
-	// not overwrite or remove the newer registration when it finishes last.
 	fence := newModelRegistrationFence(a, cfg)
 	if a.Disabled {
 		if s != nil && s.coreManager != nil {
@@ -50,7 +40,6 @@ func (s *Service) registerModelsForAuthWithConfig(ctx context.Context, cfg *conf
 		}
 	}
 	authKind := a.AuthKind()
-	// Unregister legacy client ID (if present) to avoid double counting
 	if a.Runtime != nil {
 		if idGetter, ok := a.Runtime.(interface{ GetClientID() string }); ok {
 			if rid := idGetter.GetClientID(); rid != "" && rid != a.ID {
@@ -60,9 +49,6 @@ func (s *Service) registerModelsForAuthWithConfig(ctx context.Context, cfg *conf
 	}
 	provider := strings.ToLower(strings.TrimSpace(a.Provider))
 	excluded := oauthExcludedModelsForConfig(cfg, provider, authKind)
-	// The "excluded_models" attribute holds only the credential's own exclusions.
-	// When present it takes priority over the global oauth-excluded-models config;
-	// otherwise the current global config applies, so global changes take effect without rewriting credentials.
 	if a.Attributes != nil {
 		if val, ok := a.Attributes["excluded_models"]; ok && strings.TrimSpace(val) != "" {
 			excluded = strings.Split(val, ",")
@@ -129,8 +115,6 @@ func (s *Service) registerModelsForAuthWithConfig(ctx context.Context, cfg *conf
 	}
 	if len(models) > 0 {
 		models = applyOAuthSettingsForAuth(cfg, provider, authKind, models)
-		// OpenCode Go models are exposed only under their prefix so catalog entries
-		// such as Claude models never shadow the native providers.
 		forcePrefix := provider == openCodeGoProvider
 		resolved := applyModelPrefixes(models, a.Prefix, forcePrefix)
 		if provider == openCodeGoProvider {
@@ -193,11 +177,6 @@ func (s *Service) reconcileRegisteredModelStates(ctx context.Context, auth *core
 	s.coreManager.ReconcileRegistryModelStates(ctx, auth.ID)
 }
 
-// refreshModelRegistrationForAuth re-applies the latest model registration for
-// one auth and reconciles any concurrent auth changes that race with the
-// refresh. Callers are expected to pre-filter provider membership.
-//
-// Re-registration is deliberate: most providers start a fresh registry snapshot.
 func (s *Service) refreshModelRegistrationForAuth(current *coreauth.Auth) bool {
 	return s.refreshModelRegistrationForAuthWithContext(context.Background(), current)
 }
@@ -224,21 +203,12 @@ func (s *Service) refreshModelRegistrationForAuthWithContext(ctx context.Context
 	latest, ok := s.latestAuthForModelRegistration(current.ID)
 	if !ok || latest.Disabled {
 		if ok && latest != nil {
-			// Conditional cleanup: only remove the registration that
-			// still belongs to the disabled snapshot just observed. A
-			// concurrent re-enable/re-register advances identity or
-			// epoch and must not lose its newer publication.
 			s.unregisterModelsForAuthFenced(latest, newModelRegistrationFence(latest, s.currentConfig()))
 		}
-		// If the auth is absent, applyCoreAuthRemoval owns unregistration;
-		// a stale refresh must not delete a later re-registration.
 		s.coreManager.RefreshSchedulerEntry(current.ID)
 		return false
 	}
 
-	// Re-apply the latest auth snapshot so concurrent auth updates cannot leave
-	// stale model registrations behind. This may duplicate registration work when
-	// no auth fields changed, but keeps the refresh path simple and correct.
 	s.ensureExecutorsForAuthWithContext(ctx, latest, false)
 	s.registerModelsForAuth(ctx, latest)
 	if ctx.Err() != nil {
@@ -249,9 +219,6 @@ func (s *Service) refreshModelRegistrationForAuthWithContext(ctx context.Context
 	return true
 }
 
-// latestAuthForModelRegistration returns the latest auth snapshot regardless of
-// provider membership. Callers use this after a registration attempt to restore
-// whichever state currently owns the client ID in the global registry.
 func (s *Service) latestAuthForModelRegistration(authID string) (*coreauth.Auth, bool) {
 	if s == nil || s.coreManager == nil || authID == "" {
 		return nil, false
@@ -373,19 +340,16 @@ func applyModelPrefixes(models []*ModelInfo, prefix string, forceModelPrefix boo
 	return out
 }
 
-// matchWildcard performs case-insensitive wildcard matching where '*' matches any substring.
 func matchWildcard(pattern, value string) bool {
 	if pattern == "" {
 		return false
 	}
 
-	// Fast path for exact match (no wildcard present).
 	if !strings.Contains(pattern, "*") {
 		return pattern == value
 	}
 
 	parts := strings.Split(pattern, "*")
-	// Handle prefix.
 	if prefix := parts[0]; prefix != "" {
 		if !strings.HasPrefix(value, prefix) {
 			return false
@@ -393,7 +357,6 @@ func matchWildcard(pattern, value string) bool {
 		value = value[len(prefix):]
 	}
 
-	// Handle suffix.
 	if suffix := parts[len(parts)-1]; suffix != "" {
 		if !strings.HasSuffix(value, suffix) {
 			return false
@@ -401,7 +364,6 @@ func matchWildcard(pattern, value string) bool {
 		value = value[:len(value)-len(suffix)]
 	}
 
-	// Handle middle segments in order.
 	for i := 1; i < len(parts)-1; i++ {
 		segment := parts[i]
 		if segment == "" {

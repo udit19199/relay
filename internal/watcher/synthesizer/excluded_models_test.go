@@ -61,7 +61,6 @@ func TestExtractExcludedModelsFromMetadata(t *testing.T) {
 		if errExtract == nil {
 			t.Fatalf("ExtractExcludedModelsFromMetadata(%#v) = %v, want error", tc.value, got)
 		}
-		// Valid string entries are still returned for lenient readers.
 		if !reflect.DeepEqual(got, tc.want) {
 			t.Fatalf("ExtractExcludedModelsFromMetadata(%#v) = %#v, want %#v", tc.value, got, tc.want)
 		}
@@ -73,7 +72,6 @@ func TestSynthesizeAuthFileKeepsCredentialWithInvalidExcludedModels(t *testing.T
 	ctx := &SynthesisContext{Config: &config.Config{}, AuthDir: authDir, Now: time.Date(2026, time.October, 10, 12, 0, 0, 0, time.UTC)}
 	badPath := filepath.Join(authDir, "bad.json")
 
-	// Existing credentials must keep loading; only the invalid rules are ignored.
 	for _, tc := range []struct {
 		raw  string
 		want string
@@ -92,7 +90,6 @@ func TestSynthesizeAuthFileKeepsCredentialWithInvalidExcludedModels(t *testing.T
 		}
 	}
 
-	// A directory scan keeps both credentials.
 	if errWrite := os.WriteFile(badPath, []byte(`{"type":"claude","email":"bad@example.test","excluded_models":123}`), 0o600); errWrite != nil {
 		t.Fatalf("write bad auth file: %v", errWrite)
 	}

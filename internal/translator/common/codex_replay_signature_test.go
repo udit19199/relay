@@ -29,7 +29,6 @@ func TestCodexReplaySignatureForTarget(t *testing.T) {
 		{"gpt on gpt target", "gpt-5.4", gptSig, gptSig, true},
 		{"routed gpt on openrouter gpt target", "openrouter/openai/gpt-5.6-luna-pro", gptSig + "." + strings.Repeat("Ab3", 27)[:79], gptSig + "." + strings.Repeat("Ab3", 27)[:79], true},
 		{"gpt cache prefix normalized", "gpt-5.4", "gpt#" + gptSig, gptSig, true},
-		// An unmapped target defaults to the Codex GPT family.
 		{"gpt on unmapped target", "deepseek-v4", gptSig, gptSig, true},
 		{"empty signature", "gpt-5.4", "", "", false},
 		{"unknown format", "gpt-5.4", "opaque-blob-xyz", "", false},

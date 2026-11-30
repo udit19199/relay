@@ -92,7 +92,6 @@ func applySessionProxyToAuthRecord(record *coreauth.Auth, proxyURL string) {
 	}
 }
 
-// StartOAuthV8 dispatches login using the provider query parameter or POST JSON body.
 func (h *Handler) StartOAuthV8(c *gin.Context) {
 	if c.Request != nil && c.Request.URL != nil {
 		if query := c.Request.URL.Query(); query.Has("proxy_url") || query.Has("proxy-url") {
@@ -369,8 +368,6 @@ func (h *Handler) oauthTargetProviderMatches(targetProvider, requestedProvider s
 	return false
 }
 
-// VerifyAuthFileV8 runs an operator-triggered, account-pinned inference verification
-// using an isolated session and minimal non-user prompt/token budget.
 func (h *Handler) VerifyAuthFileV8(c *gin.Context) {
 	if h == nil || h.authManager == nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "auth manager is not available"})

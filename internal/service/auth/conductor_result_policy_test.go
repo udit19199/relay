@@ -65,13 +65,11 @@ func TestManager_MarkResult_ResultPolicy_DemotesCredentialScopeBeforeMutationAnd
 
 	policy := ResultPolicyFunc(func(ctx context.Context, res Result) Result {
 		policyInvoked.Store(true)
-		// Check that at the time policy runs, auth is not yet marked unavailable or in credential quota cooldown
 		current, exists := m.GetByID(auth.ID)
 		if exists && current != nil && !current.Unavailable && current.Quota.Reason != "credential_quota" {
 			stateCheckedBeforeMutation.Store(true)
 		}
 
-		// Downstream use case: Demote consumable-quota 429 so it cannot become a credential-scope gate.
 		if res.Error != nil && res.Error.HTTPStatus == http.StatusTooManyRequests && res.CredentialScope {
 			res.CredentialScope = false
 		}
@@ -90,7 +88,7 @@ func TestManager_MarkResult_ResultPolicy_DemotesCredentialScopeBeforeMutationAnd
 		Model:           "claude-3-7-sonnet",
 		Success:         false,
 		RetryAfter:      &retryDuration,
-		CredentialScope: true, // Originally constructed as credential-scoped
+		CredentialScope: true,
 		Error:           &Error{HTTPStatus: http.StatusTooManyRequests, Message: "organic consumable quota exceeded"},
 	})
 
@@ -106,7 +104,6 @@ func TestManager_MarkResult_ResultPolicy_DemotesCredentialScopeBeforeMutationAnd
 		t.Fatal("auth not found after MarkResult")
 	}
 
-	// Sibling model (claude-3-5-haiku) must NOT be demoted/unavailable because CredentialScope was cleared by policy
 	haikuState := existingModelState(updated, canonicalModelKey("claude-3-5-haiku"))
 	if haikuState != nil && haikuState.Unavailable {
 		t.Fatalf("expected sibling model claude-3-5-haiku to remain available, but got unavailable: %+v", haikuState)
@@ -115,7 +112,6 @@ func TestManager_MarkResult_ResultPolicy_DemotesCredentialScopeBeforeMutationAnd
 		t.Fatalf("expected sibling model claude-3-5-haiku not to have credential_quota, got: %+v", haikuState.Quota)
 	}
 
-	// Verify sibling model is not blocked, while target model is blocked
 	blockedHaiku, _, _ := isAuthBlockedForModel(updated, "claude-3-5-haiku", time.Now())
 	if blockedHaiku {
 		t.Fatalf("expected sibling model claude-3-5-haiku not to be blocked")
@@ -125,24 +121,20 @@ func TestManager_MarkResult_ResultPolicy_DemotesCredentialScopeBeforeMutationAnd
 		t.Fatalf("expected target model claude-3-7-sonnet to be blocked by per-model 429")
 	}
 
-	// Verify sibling model remains selectable via Selector
 	picked, errPick := m.Selector().Pick(context.Background(), auth.Provider, "claude-3-5-haiku", coreexecutor.Options{}, []*Auth{updated})
 	if errPick != nil || picked == nil || picked.ID != auth.ID {
 		t.Fatalf("expected sibling model claude-3-5-haiku to remain selectable via Selector, got err=%v picked=%v", errPick, picked)
 	}
 
-	// Target model (claude-3-7-sonnet) should have per-model quota cooldown
 	sonnetState := existingModelState(updated, canonicalModelKey("claude-3-7-sonnet"))
 	if sonnetState == nil || !sonnetState.Unavailable {
 		t.Fatalf("expected target model claude-3-7-sonnet to be unavailable due to per-model 429: %+v", sonnetState)
 	}
 
-	// Entire credential auth must NOT be marked credential_quota
 	if updated.Quota.Reason == "credential_quota" {
 		t.Fatalf("expected auth.Quota.Reason not to be 'credential_quota' after demotion, got %q", updated.Quota.Reason)
 	}
 
-	// Cooldown persistence must NOT contain a credential-scoped record (Model == ""), but must contain target model record
 	savedRecords := store.getRecords()
 	if len(savedRecords) == 0 {
 		t.Fatal("expected at least one cooldown record to be persisted for target model")
@@ -153,7 +145,6 @@ func TestManager_MarkResult_ResultPolicy_DemotesCredentialScopeBeforeMutationAnd
 		}
 	}
 
-	// Downstream OnResult hook must receive the demoted result
 	received := hook.lastResult.Load()
 	if received == nil {
 		t.Fatal("expected OnResult to receive result")
@@ -167,7 +158,6 @@ func TestManager_MarkResult_ResultPolicy_NilPolicyNoop(t *testing.T) {
 
 	m, auth := newCooldownMonotonicManager(t, "model-1", "model-2")
 
-	// No policy set - MarkResult proceeds normally
 	retryDuration := 5 * time.Minute
 	m.MarkResult(context.Background(), Result{
 		AuthID:          auth.ID,
@@ -193,7 +183,6 @@ func TestManager_MarkResult_ResultPolicy_ClearWithNil(t *testing.T) {
 		t.Fatal("expected policy to be set")
 	}
 
-	// Clearing policy with nil must not panic and must set policy to nil
 	m.SetResultPolicy(nil)
 	if m.ResultPolicy() != nil {
 		t.Fatal("expected policy to be nil after SetResultPolicy(nil)")
@@ -204,7 +193,7 @@ func TestManager_MarkResult_ResultPolicy_EmptyAuthIDAborts(t *testing.T) {
 	m, auth := newCooldownMonotonicManager(t, "model-abort")
 
 	policy := ResultPolicyFunc(func(_ context.Context, res Result) Result {
-		res.AuthID = "" // Drop result by emptying AuthID
+		res.AuthID = ""
 		return res
 	})
 	m.SetResultPolicy(policy)
@@ -237,7 +226,6 @@ func TestManager_MarkResult_ResultPolicy_ConcurrentSafety(t *testing.T) {
 	})
 	m.SetResultPolicy(p1)
 
-	// Ensure policy is operational before running concurrent swap stress
 	m.MarkResult(context.Background(), Result{
 		AuthID:   auth.ID,
 		Provider: auth.Provider,
@@ -252,7 +240,6 @@ func TestManager_MarkResult_ResultPolicy_ConcurrentSafety(t *testing.T) {
 	var wg sync.WaitGroup
 	wg.Add(goroutines)
 
-	// Goroutines executing MarkResult concurrently
 	for i := 0; i < 20; i++ {
 		go func() {
 			defer wg.Done()
@@ -267,7 +254,6 @@ func TestManager_MarkResult_ResultPolicy_ConcurrentSafety(t *testing.T) {
 		}()
 	}
 
-	// Goroutines concurrently mutating and swapping policy
 	for i := 0; i < 10; i++ {
 		idx := i
 		go func() {

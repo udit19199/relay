@@ -21,8 +21,6 @@ import (
 
 var claudeDateReminderPattern = regexp.MustCompile(`Today's date is (\d{4}-\d{2}-\d{2})`)
 
-// extractClaudeCloakDate pulls the calendar date out of the currentDate
-// reminder injected into the first user message of a cloaked payload.
 func extractClaudeCloakDate(t *testing.T, payload []byte) string {
 	t.Helper()
 	content := ojson.GetBytes(payload, "messages.0.content")
@@ -39,11 +37,6 @@ func extractClaudeCloakDate(t *testing.T, payload []byte) string {
 	return ""
 }
 
-// TestClaudeCloakedDateReminderPinnedToSessionAcrossMidnight verifies that the
-// cloaked currentDate reminder stays identical for one session even when the
-// local calendar date flips between two requests. Rewriting the date on every
-// request would invalidate the prompt-cache prefix in front of the entire
-// conversation, including in-flight turns.
 func TestClaudeCloakedDateReminderPinnedToSessionAcrossMidnight(t *testing.T) {
 	helps.ResetClaudeDiagnosticsForTest()
 	t.Cleanup(helps.ResetClaudeDiagnosticsForTest)
@@ -69,9 +62,6 @@ func TestClaudeCloakedDateReminderPinnedToSessionAcrossMidnight(t *testing.T) {
 		t.Fatalf("first request date = %q, want pinned anchor %q", date1, cCtx1.PinnedDate)
 	}
 
-	// Second request after local midnight: the per-request candidate would be
-	// the flipped date, but the session pin must win. Compute the next calendar day
-	// dynamically from the pinned anchor date rather than hardcoding.
 	parsedAnchor, errParse := time.Parse("2006-01-02", cCtx1.PinnedDate)
 	if errParse != nil {
 		t.Fatalf("parse anchor date: %v", errParse)
@@ -103,17 +93,12 @@ func TestClaudeCloakedDateReminderPinnedToSessionAcrossMidnight(t *testing.T) {
 	}
 }
 
-// roundTripperFunc mirrors the helper used by the cache repro tests.
 type datePinRoundTripperFunc func(req *http.Request) (*http.Response, error)
 
 func (f datePinRoundTripperFunc) RoundTrip(req *http.Request) (*http.Response, error) {
 	return f(req)
 }
 
-// TestClaudeCloakedDateReminderSessionByteStability locks the executor-level
-// behaviour: two requests of the same pinned session produce an identical
-// messages[0] (which carries the currentDate reminder) even across simulated
-// local midnight, and a fresh session re-anchors to the new date.
 func TestClaudeCloakedDateReminderSessionByteStability(t *testing.T) {
 	helps.ResetClaudeDiagnosticsForTest()
 	t.Cleanup(helps.ResetClaudeDiagnosticsForTest)
@@ -175,7 +160,6 @@ func TestClaudeCloakedDateReminderSessionByteStability(t *testing.T) {
 		Headers:      http.Header{"X-Session-ID": []string{"date-pin-session-1"}},
 	}
 
-	// Request 1: before midnight
 	mockTime = time.Date(2026, 8, 1, 23, 59, 0, 0, time.UTC)
 	ctx := context.WithValue(context.Background(), "cliproxy.roundtripper", http.RoundTripper(transport))
 	req := coreexecutor.Request{Model: "claude-opus-5", Payload: []byte(payload)}
@@ -183,13 +167,11 @@ func TestClaudeCloakedDateReminderSessionByteStability(t *testing.T) {
 		t.Fatalf("request 1 failed: %v", err)
 	}
 
-	// Request 2: after midnight in the same session
 	mockTime = time.Date(2026, 8, 2, 0, 1, 0, 0, time.UTC)
 	if _, err := exec.Execute(ctx, auth, req, options); err != nil {
 		t.Fatalf("request 2 failed: %v", err)
 	}
 
-	// Request 2b: after midnight in the same session via ExecuteStream
 	if _, err := exec.ExecuteStream(ctx, auth, req, options); err != nil {
 		t.Fatalf("request 2b (stream) failed: %v", err)
 	}
@@ -218,7 +200,6 @@ func TestClaudeCloakedDateReminderSessionByteStability(t *testing.T) {
 		t.Fatalf("stream session date across midnight = %q, want pinned 2026-08-01", got)
 	}
 
-	// Request 3: a fresh session re-anchors to the new date
 	options.Headers = http.Header{"X-Session-ID": []string{"date-pin-session-2"}}
 	if _, err := exec.Execute(ctx, auth, req, options); err != nil {
 		t.Fatalf("fresh session request failed: %v", err)
@@ -231,7 +212,6 @@ func TestClaudeCloakedDateReminderSessionByteStability(t *testing.T) {
 	}
 }
 
-// Explicit max_tokens overrides must not rerun the built-in probe date policy.
 func TestClaudeCloakedDateReminderProbeOverrideDoesNotReinitializeSessionDate(t *testing.T) {
 	helps.ResetClaudeDiagnosticsForTest()
 	t.Cleanup(helps.ResetClaudeDiagnosticsForTest)
@@ -269,7 +249,6 @@ func TestClaudeCloakedDateReminderProbeOverrideDoesNotReinitializeSessionDate(t 
 		}, nil
 	})
 
-	// Override max_tokens without reclassifying the original probe.
 	cfg := &config.Config{
 		Payload: config.PayloadConfig{
 			Override: []config.PayloadRule{
@@ -292,7 +271,6 @@ func TestClaudeCloakedDateReminderProbeOverrideDoesNotReinitializeSessionDate(t 
 	}
 	exec := NewClaudeExecutor(cfg)
 
-	// Normal request establishing the session on day 1
 	mockTime = time.Date(2026, 8, 1, 23, 59, 0, 0, time.UTC)
 	normalPayload := `{
 		"model": "claude-opus-5",
@@ -309,8 +287,6 @@ func TestClaudeCloakedDateReminderProbeOverrideDoesNotReinitializeSessionDate(t 
 		t.Fatalf("request 1 failed: %v", err)
 	}
 
-	// Request 2: Across midnight, request initially has max_tokens: 1 and content: "probe",
-	// and PayloadOverride changes only the final max_tokens field.
 	mockTime = time.Date(2026, 8, 2, 0, 1, 0, 0, time.UTC)
 	probePayload := `{
 		"model": "claude-opus-5",
@@ -322,7 +298,6 @@ func TestClaudeCloakedDateReminderProbeOverrideDoesNotReinitializeSessionDate(t 
 		t.Fatalf("request 2 (Execute) failed: %v", err)
 	}
 
-	// Request 3: Same thing for ExecuteStream
 	req3 := coreexecutor.Request{Model: "claude-opus-5", Payload: []byte(probePayload)}
 	if _, err := exec.ExecuteStream(ctx, auth, req3, options); err != nil {
 		t.Fatalf("request 3 (ExecuteStream) failed: %v", err)
@@ -332,7 +307,6 @@ func TestClaudeCloakedDateReminderProbeOverrideDoesNotReinitializeSessionDate(t 
 		t.Fatalf("expected 3 captured bodies, got %d", len(capturedBodies))
 	}
 
-	// Payload does not reclassify probes or replay the prior session date.
 	if got := extractClaudeCloakDate(t, capturedBodies[1]); got != "2026-08-02" {
 		t.Fatalf("configured Execute request date = %q, want original probe date 2026-08-02", got)
 	}

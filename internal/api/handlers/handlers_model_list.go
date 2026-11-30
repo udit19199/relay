@@ -7,10 +7,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// ModelDetailIDContextKey requests selection from the final catalog.
 const ModelDetailIDContextKey = "cliproxy.model_detail_id"
 
-// WriteModelListResponse serializes the model-list payload and writes it to the Gin context.
 func (h *BaseAPIHandler) WriteModelListResponse(c *gin.Context, sourceFormat string, payload any) {
 	if c == nil {
 		return

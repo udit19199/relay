@@ -4,7 +4,6 @@ import (
 	"github.com/udit19199/relay/internal/service/usage"
 )
 
-// ObserveMergedStreamUsage updates buffer with merged usage details.
 func ObserveMergedStreamUsage(buffer *StreamUsageBuffer, update usage.Detail) {
 	if buffer == nil {
 		return
@@ -17,7 +16,6 @@ func ObserveMergedStreamUsage(buffer *StreamUsageBuffer, update usage.Detail) {
 	buffer.Observe(update, true)
 }
 
-// MergeStreamUsageDetail merges existing stream usage with a newer update.
 func MergeStreamUsageDetail(existing, update usage.Detail) usage.Detail {
 	merged := update
 	if merged.InputTokens == 0 && existing.InputTokens > 0 {

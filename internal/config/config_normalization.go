@@ -4,8 +4,6 @@ import (
 	"strings"
 )
 
-// SanitizeCodexHeaderDefaults trims surrounding whitespace from the
-// configured Codex header fallback values.
 func (cfg *Config) SanitizeCodexHeaderDefaults() {
 	if cfg == nil {
 		return
@@ -14,9 +12,6 @@ func (cfg *Config) SanitizeCodexHeaderDefaults() {
 	cfg.CodexHeaderDefaults.BetaFeatures = strings.TrimSpace(cfg.CodexHeaderDefaults.BetaFeatures)
 }
 
-// SanitizeClaudeHeaderDefaults trims surrounding whitespace from the
-// configured Claude fingerprint baseline values and normalizes the native
-// entrypoint and beta override lists.
 func (cfg *Config) SanitizeClaudeHeaderDefaults() {
 	if cfg == nil {
 		return
@@ -33,8 +28,6 @@ func (cfg *Config) SanitizeClaudeHeaderDefaults() {
 	cfg.ClaudeHeaderDefaults.Timezone = strings.TrimSpace(cfg.ClaudeHeaderDefaults.Timezone)
 }
 
-// normalizeClaudeEntrypointNames trims and lowercases entrypoint names,
-// dropping empty and duplicate entries while keeping the configured order.
 func normalizeClaudeEntrypointNames(names []string) []string {
 	if len(names) == 0 {
 		return nil
@@ -58,8 +51,6 @@ func normalizeClaudeEntrypointNames(names []string) []string {
 	return out
 }
 
-// normalizeClaudeBetaNames trims beta names and drops empty and duplicate
-// entries while keeping the configured order.
 func normalizeClaudeBetaNames(names []string) []string {
 	if len(names) == 0 {
 		return nil
@@ -83,9 +74,6 @@ func normalizeClaudeBetaNames(names []string) []string {
 	return out
 }
 
-// SanitizeOAuthModelAlias normalizes and deduplicates global OAuth model name aliases.
-// It trims whitespace, normalizes channel keys to lower-case, drops empty entries,
-// allows multiple aliases per upstream name, and ensures aliases are unique within each channel.
 func (cfg *Config) SanitizeOAuthModelAlias() {
 	if cfg == nil || len(cfg.OAuthModelAlias) == 0 {
 		return
@@ -127,9 +115,6 @@ func (cfg *Config) SanitizeOAuthModelAlias() {
 	cfg.OAuthModelAlias = out
 }
 
-// SanitizeOAuthSettings normalizes and deduplicates global OAuth model settings.
-// It trims whitespace, normalizes channel keys to lower-case, drops empty entries,
-// and ensures entries are unique within each channel.
 func (cfg *Config) SanitizeOAuthSettings() {
 	if cfg == nil || len(cfg.OAuthSettings) == 0 {
 		return
@@ -171,8 +156,6 @@ func (cfg *Config) SanitizeOAuthSettings() {
 	cfg.OAuthSettings = out
 }
 
-// SanitizeOAuthRequestScopedErrors normalizes and validates global OAuth request-scoped error rules.
-// It trims whitespace, normalizes channel keys to lower-case, validates status/action, and drops invalid rules.
 func (cfg *Config) SanitizeOAuthRequestScopedErrors() {
 	if cfg == nil || len(cfg.OAuthRequestScopedErrors) == 0 {
 		return
@@ -219,7 +202,6 @@ func (cfg *Config) SanitizeOAuthRequestScopedErrors() {
 	cfg.OAuthRequestScopedErrors = out
 }
 
-// NormalizeHeaders trims header keys and values and removes empty pairs.
 func NormalizeHeaders(headers map[string]string) map[string]string {
 	if len(headers) == 0 {
 		return nil
@@ -239,8 +221,6 @@ func NormalizeHeaders(headers map[string]string) map[string]string {
 	return clean
 }
 
-// NormalizeExcludedModels trims, lowercases, and deduplicates model exclusion patterns.
-// It preserves the order of first occurrences and drops empty entries.
 func NormalizeExcludedModels(models []string) []string {
 	if len(models) == 0 {
 		return nil
@@ -264,8 +244,6 @@ func NormalizeExcludedModels(models []string) []string {
 	return out
 }
 
-// NormalizeOAuthExcludedModels cleans provider -> excluded models mappings by normalizing provider keys
-// and applying model exclusion normalization to each entry.
 func NormalizeOAuthExcludedModels(entries map[string][]string) map[string][]string {
 	if len(entries) == 0 {
 		return nil

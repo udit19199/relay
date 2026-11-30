@@ -276,7 +276,6 @@ func TestConvertClaudeResponseToOpenAI_StreamAndNonStreamParity(t *testing.T) {
 		[]byte(`data: {"type":"message_stop"}`),
 	}
 
-	// 1. Process via streaming
 	ctx := context.Background()
 	var param any
 	var streamReasoning string
@@ -298,7 +297,6 @@ func TestConvertClaudeResponseToOpenAI_StreamAndNonStreamParity(t *testing.T) {
 		}
 	}
 
-	// 2. Process via non-stream
 	var rawBuffer []byte
 	for _, ev := range events {
 		rawBuffer = append(rawBuffer, ev...)
@@ -341,7 +339,6 @@ func TestConvertClaudeResponseToOpenAI_RedactedThinkingIgnored(t *testing.T) {
 		[]byte(`data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"input_tokens":10,"output_tokens":20}}`),
 	}
 
-	// Non-stream check
 	var rawJSON []byte
 	for _, ev := range events {
 		rawJSON = append(rawJSON, ev...)
@@ -359,7 +356,6 @@ func TestConvertClaudeResponseToOpenAI_RedactedThinkingIgnored(t *testing.T) {
 		t.Fatalf("content = %q, want %q", gotContent, "Visible reply.")
 	}
 
-	// Stream check
 	ctx := context.Background()
 	var param any
 	var streamContent string
@@ -453,7 +449,7 @@ func TestConvertClaudeResponseToOpenAI_StreamEmitsTrailingUsageChunkWithCacheDet
 		[]byte(`data: {"type":"content_block_stop","index":0}`),
 		[]byte(`data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":15}}`),
 		[]byte(`data: {"type":"message_stop"}`),
-		[]byte(`data: {"type":"message_stop"}`), // Duplicate message_stop should be ignored via TrailingUsageSent
+		[]byte(`data: {"type":"message_stop"}`),
 	}
 
 	var allChunks [][]byte
@@ -462,7 +458,6 @@ func TestConvertClaudeResponseToOpenAI_StreamEmitsTrailingUsageChunkWithCacheDet
 		allChunks = append(allChunks, chunks...)
 	}
 
-	// Verify exactly one trailing usage chunk with empty choices array exists as expected by OpenAI streaming spec and LiteLLM
 	var trailingUsageChunk []byte
 	var trailingUsageChunkIndex = -1
 	var finishReasonChunkIndex = -1

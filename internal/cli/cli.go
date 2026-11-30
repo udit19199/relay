@@ -1,7 +1,3 @@
-// Package cli is Relay's command line for people and coding agents. Management
-// commands talk to the running proxy through its management API, print plain
-// text by default, and print one JSON object with --json so an agent can read
-// the result.
 package cli
 
 import (
@@ -23,8 +19,6 @@ const (
 	serviceLabel = "com.relay.proxy"
 )
 
-// Run handles a Relay subcommand. handled is false when args do not start with
-// one, so the caller falls through to the normal server flags.
 func Run(args []string) (code int, handled bool) {
 	if len(args) == 0 {
 		return 0, false
@@ -73,7 +67,6 @@ Stop the login service with: launchctl bootout gui/$(id -u)/com.relay.proxy
 	return 0
 }
 
-// paths holds Relay's files. RELAY_HOME overrides ~/.relay.
 type paths struct {
 	home, config, managementKey, auths, log, plist string
 }
@@ -94,8 +87,6 @@ func relayPaths() paths {
 	}
 }
 
-// relayConfig reads only the fields the CLI needs. Both the v8 layout and the
-// legacy spellings are accepted.
 type relayConfig struct {
 	Server struct {
 		Port int `yaml:"port"`
@@ -150,14 +141,11 @@ func (c *relayConfig) secretKey() string {
 
 func baseURL(port int) string { return fmt.Sprintf("http://127.0.0.1:%d", port) }
 
-// client talks to a running Relay with the management key.
 type client struct {
 	base, managementKey, clientKey string
 	http                           *http.Client
 }
 
-// newClient reads the config and the management key file. Commands that need
-// a running Relay call it first.
 func newClient() (*client, error) {
 	p := relayPaths()
 	cfg, errCfg := loadConfig(p.config)
@@ -176,7 +164,6 @@ func newClient() (*client, error) {
 	}, nil
 }
 
-// do sends a management request and decodes a JSON reply into out (if not nil).
 func (c *client) do(method, path string, body, out any) error {
 	var reader io.Reader
 	if body != nil {
@@ -227,7 +214,6 @@ func (e *httpError) Error() string {
 	return fmt.Sprintf("Relay answered %d", e.status)
 }
 
-// credential is one entry from GET /v8/management/credentials.
 type credential struct {
 	Name          string `json:"name"`
 	Provider      string `json:"provider"`
@@ -262,18 +248,14 @@ func (c *client) credentials() ([]credential, error) {
 	return reply.Files, nil
 }
 
-// output prints value as JSON when asJSON is set, otherwise calls text.
 func output(asJSON bool, value any, text func()) {
 	if asJSON {
-		// One object per line, so a command that reports progress (accounts
-		// add) can be read line by line.
 		_ = json.NewEncoder(os.Stdout).Encode(value)
 		return
 	}
 	text()
 }
 
-// fail reports an error in the requested format and returns exit code 1.
 func fail(asJSON bool, err error) int {
 	if asJSON {
 		output(true, map[string]any{"ok": false, "error": err.Error()}, nil)
@@ -283,7 +265,6 @@ func fail(asJSON bool, err error) int {
 	return 1
 }
 
-// hasFlag removes a boolean flag from args and reports whether it was present.
 func hasFlag(args *[]string, name string) bool {
 	found := false
 	kept := (*args)[:0]

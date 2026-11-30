@@ -1,4 +1,3 @@
-// Package thinking provides unified thinking configuration processing logic.
 package thinking
 
 import (
@@ -9,32 +8,6 @@ import (
 	"github.com/udit19199/relay/internal/registry"
 )
 
-// ValidateConfig validates a thinking configuration against model capabilities.
-//
-// This function performs comprehensive validation:
-//   - Checks if the model supports thinking
-//   - Auto-converts between Budget and Level formats based on model capability
-//   - Validates that requested level is in the model's supported levels list
-//   - Clamps budget values to model's allowed range
-//   - When converting Budget -> Level for level-only models, clamps the derived standard level to the nearest supported level
-//     (special values none/auto are preserved)
-//   - When config comes from a model suffix, strict budget validation is disabled (we clamp instead of error)
-//
-// Parameters:
-//   - config: The thinking configuration to validate
-//   - support: Model's ThinkingSupport properties (nil means no thinking support)
-//   - fromFormat: Source provider format (used to determine strict validation rules)
-//   - toFormat: Target provider format
-//   - fromSuffix: Whether config was sourced from model suffix
-//
-// Returns:
-//   - Normalized ThinkingConfig with clamped values
-//   - ThinkingError if validation fails (ErrThinkingNotSupported, ErrLevelNotSupported, etc.)
-//
-// Auto-conversion behavior:
-//   - Budget-only model + Level config → Level converted to Budget
-//   - Level-only model + Budget config → Budget converted to Level
-//   - Hybrid model → preserve original format
 func ValidateConfig(config ThinkingConfig, modelInfo *registry.ModelInfo, fromFormat, toFormat string, fromSuffix bool) (*ThinkingConfig, error) {
 	fromFormat, toFormat = strings.ToLower(strings.TrimSpace(fromFormat)), strings.ToLower(strings.TrimSpace(toFormat))
 	model := "unknown"
@@ -53,15 +26,6 @@ func ValidateConfig(config ThinkingConfig, modelInfo *registry.ModelInfo, fromFo
 		return &config, nil
 	}
 
-	// allowClampUnsupported determines whether to clamp unsupported levels instead of returning an error.
-	// This applies when crossing provider families (e.g., openai→gemini, claude→gemini) and the target
-	// model supports discrete levels. Same-family conversions require strict validation.
-	//
-	// modelFamilyMismatch covers providers that reuse another protocol on the wire
-	// (e.g. a delegated Claude-compatible /v1/messages upstream). In that path fromFormat and
-	// toFormat both look like "claude", but the model itself is not Claude-family, so
-	// unsupported levels such as "max" should clamp to the nearest supported level
-	// (typically "high") instead of failing validation.
 	toCapability := detectModelCapability(modelInfo)
 	toHasLevelSupport := toCapability == CapabilityLevelOnly || toCapability == CapabilityHybrid
 	modelFamilyMismatch := false
@@ -76,10 +40,6 @@ func ValidateConfig(config ThinkingConfig, modelInfo *registry.ModelInfo, fromFo
 	}
 	allowClampUnsupported := toHasLevelSupport && (!isSameProviderFamily(fromFormat, toFormat) || modelFamilyMismatch)
 
-	// strictBudget determines whether to enforce strict budget range validation.
-	// This applies when: (1) config comes from request body (not suffix), (2) source format is known,
-	// and (3) source and target are in the same provider family. Cross-family or suffix-based configs
-	// are clamped instead of rejected to improve interoperability.
 	strictBudget := !fromSuffix && fromFormat != "" && isSameProviderFamily(fromFormat, toFormat) && !modelFamilyMismatch
 	budgetDerivedFromLevel := false
 
@@ -105,8 +65,6 @@ func ValidateConfig(config ThinkingConfig, modelInfo *registry.ModelInfo, fromFo
 			if !ok {
 				return nil, NewThinkingError(ErrUnknownLevel, fmt.Sprintf("budget %d cannot be converted to a valid level", config.Budget))
 			}
-			// When converting Budget -> Level for level-only models, clamp the derived standard level
-			// to the nearest supported level. Special values (none/auto) are preserved.
 			config.Mode = ModeLevel
 			config.Level = clampLevel(ThinkingLevel(level), modelInfo, toFormat)
 			config.Budget = 0
@@ -135,8 +93,6 @@ func ValidateConfig(config ThinkingConfig, modelInfo *registry.ModelInfo, fromFo
 				config.Level = clampLevel(config.Level, modelInfo, toFormat)
 			}
 			if !isLevelSupported(string(config.Level), support.Levels) {
-				// User explicitly specified an unsupported level - return error
-				// (budget-derived levels may be clamped based on source format)
 				validLevels := normalizeLevels(support.Levels)
 				message := fmt.Sprintf("level %q not supported, valid levels: %s", strings.ToLower(string(config.Level)), strings.Join(validLevels, ", "))
 				return nil, NewThinkingError(ErrLevelNotSupported, message)
@@ -154,13 +110,8 @@ func ValidateConfig(config ThinkingConfig, modelInfo *registry.ModelInfo, fromFo
 		}
 	}
 
-	// Convert ModeAuto to mid-range if dynamic not allowed
 	if config.Mode == ModeAuto && !support.DynamicAllowed {
 		config = convertAutoToMidRange(config, support, toFormat, model)
-		// The canonical mid-range level may not be present in a model's discrete
-		// level subset (for example, Levels=[low, high]). Clamp the generated
-		// fallback just like a budget-derived level so providers never receive an
-		// unsupported value.
 		if config.Mode == ModeLevel && len(support.Levels) > 0 && !isLevelSupported(string(config.Level), support.Levels) {
 			config.Level = clampLevel(config.Level, modelInfo, toFormat)
 		}
@@ -169,9 +120,6 @@ func ValidateConfig(config ThinkingConfig, modelInfo *registry.ModelInfo, fromFo
 	if config.Mode == ModeNone && toFormat == "claude" {
 		if !support.ZeroAllowed {
 			if lowest, ok := lowestSupportedLevel(support.Levels); ok {
-				// Adaptive-only Claude models (for example claude-opus-5-5, claude-fable-5,
-				// and claude-fable-5-1) reject thinking.type="disabled". Like other models
-				// that cannot be disabled, fall back to the lowest supported level.
 				config.Mode = ModeLevel
 				config.Budget = 0
 				config.Level = lowest
@@ -180,8 +128,6 @@ func ValidateConfig(config ThinkingConfig, modelInfo *registry.ModelInfo, fromFo
 				config.Level = ""
 			}
 		} else {
-			// Claude supports explicit disable via thinking.type="disabled" (or the
-			// model's DisableType). Keep Budget=0 so applier can omit budget_tokens.
 			config.Budget = 0
 			config.Level = ""
 		}
@@ -191,10 +137,6 @@ func ValidateConfig(config ThinkingConfig, modelInfo *registry.ModelInfo, fromFo
 			config.Budget = clampBudget(config.Budget, modelInfo, toFormat)
 		}
 
-		// ModeNone for a model that cannot be disabled falls back to the lowest
-		// supported level. Budget-capable models reach this path with Budget > 0;
-		// level-only models need the capability flags checked explicitly because
-		// their Min/Max range is zero.
 		cannotDisableLevelModel := !support.ZeroAllowed && !isLevelSupported(string(LevelNone), support.Levels)
 		if config.Mode == ModeNone && len(support.Levels) > 0 && (config.Budget > 0 || cannotDisableLevelModel) {
 			if lowest, ok := lowestSupportedLevel(support.Levels); ok {
@@ -206,18 +148,7 @@ func ValidateConfig(config ThinkingConfig, modelInfo *registry.ModelInfo, fromFo
 	return &config, nil
 }
 
-// convertAutoToMidRange converts ModeAuto to a mid-range value when dynamic is not allowed.
-//
-// This function handles the case where a model does not support dynamic/auto thinking.
-// The auto mode is silently converted to a fixed value based on model capability:
-//   - Level-only models: convert to ModeLevel with LevelMedium
-//   - Budget models: convert to ModeBudget with mid = (Min + Max) / 2
-//
-// Logging:
-//   - Debug level when conversion occurs
-//   - Fields: original_mode, clamped_to, reason
 func convertAutoToMidRange(config ThinkingConfig, support *registry.ThinkingSupport, provider, model string) ThinkingConfig {
-	// For level-only models (has Levels but no Min/Max range), use ModeLevel with medium
 	if len(support.Levels) > 0 && support.Min == 0 && support.Max == 0 {
 		config.Mode = ModeLevel
 		config.Level = LevelMedium
@@ -231,7 +162,6 @@ func convertAutoToMidRange(config ThinkingConfig, support *registry.ThinkingSupp
 		return config
 	}
 
-	// For budget models, use mid-range budget
 	mid := (support.Min + support.Max) / 2
 	if mid <= 0 && support.ZeroAllowed {
 		config.Mode = ModeNone
@@ -252,11 +182,8 @@ func convertAutoToMidRange(config ThinkingConfig, support *registry.ThinkingSupp
 	return config
 }
 
-// standardLevelOrder defines the canonical ordering of thinking levels from lowest to highest.
 var standardLevelOrder = []ThinkingLevel{LevelMinimal, LevelLow, LevelMedium, LevelHigh, LevelXHigh, LevelMax}
 
-// lowestSupportedLevel returns the lowest canonical effort level in supported,
-// ignoring mode markers such as "none" and "auto".
 func lowestSupportedLevel(supported []string) (ThinkingLevel, bool) {
 	bestIdx := -1
 	for _, s := range supported {
@@ -272,8 +199,6 @@ func lowestSupportedLevel(supported []string) (ThinkingLevel, bool) {
 	return "", false
 }
 
-// clampLevel clamps the given level to the nearest supported level.
-// On tie, prefers the lower level.
 func clampLevel(level ThinkingLevel, modelInfo *registry.ModelInfo, provider string) ThinkingLevel {
 	model := "unknown"
 	var supported []string
@@ -317,7 +242,6 @@ func clampLevel(level ThinkingLevel, modelInfo *registry.ModelInfo, provider str
 	return level
 }
 
-// clampBudget clamps a budget value to the model's supported range.
 func clampBudget(value int, modelInfo *registry.ModelInfo, provider string) int {
 	model := "unknown"
 	support := (*registry.ThinkingSupport)(nil)
@@ -331,7 +255,6 @@ func clampBudget(value int, modelInfo *registry.ModelInfo, provider string) int 
 		return value
 	}
 
-	// Auto value (-1) passes through without clamping.
 	if value == -1 {
 		return value
 	}
@@ -349,7 +272,6 @@ func clampBudget(value int, modelInfo *registry.ModelInfo, provider string) int 
 		return min
 	}
 
-	// Some models are level-only and do not define numeric budget ranges.
 	if min == 0 && max == 0 {
 		return value
 	}
@@ -394,8 +316,6 @@ func normalizeLevels(levels []string) []string {
 	return out
 }
 
-// isBudgetCapableProvider returns true if the provider supports budget-based thinking.
-// These providers may also support level-based thinking (hybrid models).
 func isBudgetCapableProvider(provider string) bool {
 	switch provider {
 	case "claude":

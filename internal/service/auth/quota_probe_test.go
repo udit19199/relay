@@ -10,8 +10,6 @@ import (
 	coreexecutor "github.com/udit19199/relay/internal/service/executor"
 )
 
-// quotaProbeFixture registers a Claude credential blocked by a credential-wide
-// quota and returns a picker for the requested selection path.
 func quotaProbeFixture(t *testing.T, path string, probeAfter time.Time) (*Manager, *Auth, string) {
 	t.Helper()
 	const model = "claude-sonnet-4-6"

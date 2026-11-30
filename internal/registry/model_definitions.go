@@ -1,12 +1,9 @@
-// Package registry provides model definitions and lookup helpers for various AI providers.
-// Static model metadata is loaded from the embedded models.json file and can be refreshed from network.
 package registry
 
 import (
 	"strings"
 )
 
-// staticModelsJSON mirrors the top-level structure of models.json.
 type staticModelsJSON struct {
 	Claude    []*ModelInfo `json:"claude"`
 	CodexFree []*ModelInfo `json:"codex-free"`
@@ -17,27 +14,22 @@ type staticModelsJSON struct {
 	Devin     []*ModelInfo `json:"devin"`
 }
 
-// GetClaudeModels returns the standard Claude model definitions.
 func GetClaudeModels() []*ModelInfo {
 	return cloneModelInfos(getModels().Claude)
 }
 
-// GetCodexFreeModels returns model definitions for the Codex free plan tier.
 func GetCodexFreeModels() []*ModelInfo {
 	return cloneModelInfos(getModels().CodexFree)
 }
 
-// GetCodexTeamModels returns model definitions for the Codex team plan tier.
 func GetCodexTeamModels() []*ModelInfo {
 	return cloneModelInfos(getModels().CodexTeam)
 }
 
-// GetCodexPlusModels returns model definitions for the Codex plus plan tier.
 func GetCodexPlusModels() []*ModelInfo {
 	return cloneModelInfos(getModels().CodexPlus)
 }
 
-// GetCodexProModels returns model definitions for the Codex pro plan tier.
 func GetCodexProModels() []*ModelInfo {
 	return cloneModelInfos(getModels().CodexPro)
 }
@@ -167,7 +159,6 @@ var staticDevinModels = []*ModelInfo{
 	},
 }
 
-// GetXAIModels returns the standard xAI Grok model definitions.
 func GetXAIModels() []*ModelInfo {
 	return cloneModelInfos(getModels().XAI)
 }
@@ -217,7 +208,6 @@ func upsertModelInfos(models []*ModelInfo, extras ...*ModelInfo) []*ModelInfo {
 	return filtered
 }
 
-// cloneModelInfos returns a shallow copy of the slice with each element deep-cloned.
 func cloneModelInfos(models []*ModelInfo) []*ModelInfo {
 	if len(models) == 0 {
 		return nil
@@ -229,15 +219,6 @@ func cloneModelInfos(models []*ModelInfo) []*ModelInfo {
 	return out
 }
 
-// GetStaticModelDefinitionsByChannel returns static model definitions for a given channel/provider.
-// It returns nil when the channel is unknown.
-//
-// Supported channels:
-//   - claude
-//   - codex
-//   - xai
-//   - devin
-//   - meta
 func GetStaticModelDefinitionsByChannel(channel string) []*ModelInfo {
 	key := strings.ToLower(strings.TrimSpace(channel))
 	switch key {
@@ -254,8 +235,6 @@ func GetStaticModelDefinitionsByChannel(channel string) []*ModelInfo {
 	}
 }
 
-// LookupStaticModelInfoByChannel searches one provider-specific static section.
-// It does not fall back across providers, so callers can preserve provenance.
 func LookupStaticModelInfoByChannel(modelID, channel string) *ModelInfo {
 	modelID = strings.TrimSpace(modelID)
 	if modelID == "" {
@@ -279,8 +258,6 @@ func LookupStaticModelInfoByChannel(modelID, channel string) *ModelInfo {
 	return nil
 }
 
-// LookupStaticModelInfo searches all static model definitions for a model by ID.
-// Returns nil if no matching model is found.
 func LookupStaticModelInfo(modelID string) *ModelInfo {
 	if modelID == "" {
 		return nil
@@ -301,8 +278,6 @@ func LookupStaticModelInfo(modelID string) *ModelInfo {
 		}
 	}
 
-	// Dated and bracketed Claude variants (claude-sonnet-5-5-20261001,
-	// claude-opus-5-5[1m]) share the capabilities of their catalog entry.
 	for _, familyID := range claudeFamilyModelIDs(modelID) {
 		for _, m := range data.Claude {
 			if m != nil && m.ID == familyID {
@@ -314,8 +289,6 @@ func LookupStaticModelInfo(modelID string) *ModelInfo {
 	return nil
 }
 
-// claudeFamilyModelIDs returns the catalog IDs a Claude model variant may belong
-// to: without a "[...]" context suffix, then also without a "-YYYYMMDD" date.
 func claudeFamilyModelIDs(modelID string) []string {
 	if !strings.HasPrefix(modelID, "claude-") {
 		return nil

@@ -1,12 +1,9 @@
 package auth
 
-// ApplyPatchSupport optionally advertises the actual executor's tool contract.
-// It does not change the ProviderExecutor interface.
 type ApplyPatchSupport interface {
 	SupportsApplyPatch() bool
 }
 
-// SupportsApplyPatchForProviders requires support from every routing candidate.
 func (m *Manager) SupportsApplyPatchForProviders(providers []string) bool {
 	if m == nil || len(providers) == 0 {
 		return false

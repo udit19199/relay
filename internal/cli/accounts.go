@@ -15,7 +15,6 @@ import (
 	"github.com/udit19199/relay/internal/util"
 )
 
-// oauthProviders are the browser sign-ins Relay offers.
 var oauthProviders = []string{"claude", "codex", "xai", "devin"}
 
 func runAccounts(args []string) int {
@@ -38,8 +37,6 @@ func runAccounts(args []string) int {
 	return fail(asJSON, errors.New("usage: relay accounts add <provider> | relay accounts remove <name>"))
 }
 
-// addOAuth starts a browser sign-in, prints the link, and waits until the new
-// credential appears. The person signs in; the agent only hands over the link.
 func addOAuth(asJSON bool, provider string, noBrowser bool) int {
 	if provider == "anthropic" {
 		provider = "claude"
@@ -66,8 +63,6 @@ func addOAuth(asJSON bool, provider string, noBrowser bool) int {
 		URL   string `json:"url"`
 		State string `json:"state"`
 	}
-	// is_webui opens the local callback listener; without it the browser
-	// fails on the final redirect.
 	query := url.Values{"provider": {provider}, "is_webui": {"true"}}
 	if errStart := c.do(http.MethodGet, "/v8/management/oauth/auth-url?"+query.Encode(), nil, &start); errStart != nil {
 		return fail(asJSON, errStart)
@@ -132,7 +127,6 @@ func addOAuth(asJSON bool, provider string, noBrowser bool) int {
 	return fail(asJSON, errors.New("sign-in timed out after 5 minutes"))
 }
 
-// newCredentials waits briefly for credentials that were not in before.
 func (c *client) newCredentials(before map[string]bool) []accountStatus {
 	for i := 0; i < 10; i++ {
 		if creds, errList := c.credentials(); errList == nil {
@@ -151,9 +145,6 @@ func (c *client) newCredentials(before map[string]bool) []accountStatus {
 	return nil
 }
 
-// addOpenCodeGo saves an OpenCode Go API key and checks it against OpenCode.
-// The key comes from OPENCODE_API_KEY or stdin, never from an argument, so it
-// stays out of shell history and agent transcripts.
 func addOpenCodeGo(asJSON, keyStdin bool) int {
 	key := strings.TrimSpace(os.Getenv("OPENCODE_API_KEY"))
 	if keyStdin {

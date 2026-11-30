@@ -38,7 +38,6 @@ func TestAuthManager_ConcurrentSuccessDoesNotClearActiveCredentialCooldown(t *te
 		t.Fatalf("register auth: %v", err)
 	}
 
-	// 1. Request A fails with 7d credential-scoped cooldown
 	sevenDayDuration := 7 * 24 * time.Hour
 	manager.MarkResult(context.Background(), Result{
 		AuthID:          auth.ID,
@@ -50,7 +49,6 @@ func TestAuthManager_ConcurrentSuccessDoesNotClearActiveCredentialCooldown(t *te
 		Error:           &Error{HTTPStatus: http.StatusTooManyRequests, Message: "7d limit rejected"},
 	})
 
-	// 2. An earlier in-flight request on opus returns 200 OK after the 429
 	manager.MarkResult(context.Background(), Result{
 		AuthID:   auth.ID,
 		Provider: "claude",
@@ -58,7 +56,6 @@ func TestAuthManager_ConcurrentSuccessDoesNotClearActiveCredentialCooldown(t *te
 		Success:  true,
 	})
 
-	// 3. The credential MUST still be blocked for all models
 	updatedAuth, ok := manager.GetByID(auth.ID)
 	if !ok || updatedAuth == nil {
 		t.Fatal("auth not found")
@@ -67,7 +64,6 @@ func TestAuthManager_ConcurrentSuccessDoesNotClearActiveCredentialCooldown(t *te
 		t.Fatalf("auth quota was cleared or shortened by concurrent success: quota=%+v", updatedAuth.Quota)
 	}
 
-	// Selecting any model on this credential must be blocked locally
 	for _, m := range []string{"claude-3-5-sonnet-20241022", "claude-3-opus-20240229", "claude-3-7-sonnet-20250219"} {
 		blocked, reason, next := isAuthBlockedForModel(updatedAuth, m, time.Now())
 		if !blocked {
@@ -115,7 +111,6 @@ func TestAuthManager_UpdatePreservesActiveCredentialCooldown(t *testing.T) {
 		Error:           &Error{HTTPStatus: http.StatusTooManyRequests, Message: "7d limit rejected"},
 	})
 
-	// Reload/update auth (e.g. config reload or token refresh)
 	updatedAuth := &Auth{
 		ID:       auth.ID,
 		Provider: "claude",
@@ -166,7 +161,6 @@ func TestAuthManager_NonClaudeProvider_Model429DoesNotBlockSiblingModels(t *test
 		t.Fatalf("register auth: %v", err)
 	}
 
-	// Regular model 429 on gpt-4o (CredentialScope is false)
 	manager.MarkResult(context.Background(), Result{
 		AuthID:          auth.ID,
 		Provider:        "openai",
@@ -176,14 +170,12 @@ func TestAuthManager_NonClaudeProvider_Model429DoesNotBlockSiblingModels(t *test
 		Error:           &Error{HTTPStatus: http.StatusTooManyRequests, Message: "rate limit"},
 	})
 
-	// gpt-4o should be blocked
 	updatedAuth, _ := manager.GetByID(auth.ID)
 	blocked4o, _, _ := isAuthBlockedForModel(updatedAuth, "gpt-4o", time.Now())
 	if !blocked4o {
 		t.Fatal("gpt-4o should be blocked after 429")
 	}
 
-	// gpt-4o-mini MUST remain selectable (unaffected by sibling model 429)
 	blockedMini, _, _ := isAuthBlockedForModel(updatedAuth, "gpt-4o-mini", time.Now())
 	if blockedMini {
 		t.Fatal("gpt-4o-mini was incorrectly blocked by sibling model 429")
@@ -228,7 +220,6 @@ func TestAuthManager_CooldownPersistenceAcrossRestore(t *testing.T) {
 		t.Fatal("expected cooldown state records to be captured")
 	}
 
-	// Create a new manager instance and restore state
 	newManager := NewManager(nil, nil, nil)
 	newAuth := &Auth{
 		ID:       auth.ID,

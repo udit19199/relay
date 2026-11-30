@@ -17,9 +17,6 @@ import (
 
 const embeddedCatalogSource = "embed"
 
-// catalogUpdater serializes source changes with publication, not network I/O.
-// Cancellation saves work; the generation check also protects against readers
-// that finish after cancellation (including local file reads).
 type catalogUpdater struct {
 	mu              sync.Mutex
 	source          string
@@ -80,7 +77,6 @@ func (u *catalogUpdater) configure(ctx context.Context, source string) {
 	}()
 }
 
-// CatalogSourceStatus reports the outcome of refreshing a single model catalog.
 type CatalogSourceStatus struct {
 	Source           string   `json:"source"`
 	Refreshed        bool     `json:"refreshed"`
@@ -89,7 +85,6 @@ type CatalogSourceStatus struct {
 	Error            string   `json:"error,omitempty"`
 }
 
-// CatalogRefreshResult reports the outcome of an on-demand model catalog refresh.
 type CatalogRefreshResult struct {
 	Catalog          string                         `json:"catalog"`
 	CodexCatalog     string                         `json:"codex_catalog"`
@@ -375,15 +370,12 @@ var catalogRuntime struct {
 	sources CatalogSources
 }
 
-// SetLocalModelCatalogs sets the process default before the service starts.
-// Explicit catalog sources still take precedence over this default.
 func SetLocalModelCatalogs(local bool) {
 	catalogRuntime.Lock()
 	defer catalogRuntime.Unlock()
 	catalogRuntime.local = local
 }
 
-// StartModelCatalogUpdaters binds process-wide readers to the service lifetime.
 func StartModelCatalogUpdaters(ctx context.Context, sources CatalogSources) {
 	catalogRuntime.Lock()
 	defer catalogRuntime.Unlock()
@@ -392,8 +384,6 @@ func StartModelCatalogUpdaters(ctx context.Context, sources CatalogSources) {
 	configureCatalogs(ctx, sources, catalogRuntime.local)
 }
 
-// UpdateModelCatalogSources updates an already-started process policy on reload.
-// Updates before service startup or after shutdown do not start readers.
 func UpdateModelCatalogSources(sources CatalogSources) {
 	catalogRuntime.Lock()
 	defer catalogRuntime.Unlock()
@@ -403,7 +393,6 @@ func UpdateModelCatalogSources(sources CatalogSources) {
 	}
 }
 
-// RefreshModelCatalogs triggers an immediate on-demand refresh across all model catalog updaters.
 func RefreshModelCatalogs(ctx context.Context) (CatalogRefreshResult, error) {
 	catalogRuntime.Lock()
 	sources := catalogRuntime.sources
@@ -411,8 +400,6 @@ func RefreshModelCatalogs(ctx context.Context) (CatalogRefreshResult, error) {
 	return RefreshModelCatalogsWithPolicy(ctx, sources)
 }
 
-// RefreshModelCatalogsWithPolicy triggers an immediate on-demand refresh using fallbackSources
-// when process-wide catalog updaters have not been started.
 func RefreshModelCatalogsWithPolicy(ctx context.Context, fallbackSources CatalogSources) (CatalogRefreshResult, error) {
 	if errValidate := fallbackSources.Validate(); errValidate != nil {
 		return CatalogRefreshResult{

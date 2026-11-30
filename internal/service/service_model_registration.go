@@ -33,14 +33,8 @@ type executorRegistrationOptions struct {
 	auths             []*coreauth.Auth
 }
 
-// modelRegistrationTaskHook, if set, runs after auth-update commits and before
-// model registration workers start. Tests use it to prove registration no longer
-// holds authUpdateMu.
 var modelRegistrationTaskHook func()
 
-// modelRegistrationTaskPostRunHook, if set, runs synchronously inside model registration
-// tasks after completeModelRegistrationForAuthWithCache completes. Tests use it to inject
-// concurrent auth updates before batch registration finishes.
 var modelRegistrationTaskPostRunHook func(authID string)
 
 func (s *Service) registerModelsForAuthBatch(ctx context.Context, auths []*coreauth.Auth) {
@@ -208,10 +202,6 @@ func modelRegistrationMaxWorkersForCategory(category string) int {
 }
 
 func (s *Service) registerModelRefreshCallback() {
-	// Register callback for startup and periodic model catalog refresh.
-	// When remote model definitions change, re-register models for affected providers.
-	// This intentionally rebuilds per-auth model availability from the latest catalog
-	// snapshot instead of preserving prior registry suppression state.
 	registry.SetModelRefreshCallback(func(changedProviders []string) {
 		if s == nil || s.coreManager == nil || len(changedProviders) == 0 {
 			return

@@ -9,8 +9,6 @@ import (
 	"github.com/udit19199/relay/internal/util"
 )
 
-// EnsureSessionContext ensures that ctx carries the internal session identity
-// for $CPA-SESSION-ID expansion in custom headers.
 func EnsureSessionContext(ctx context.Context, opts coreexecutor.Options, payload []byte) context.Context {
 	if ctx == nil {
 		ctx = context.Background()

@@ -1,6 +1,5 @@
 package registry
 
-// Common format identifiers.
 const (
 	FormatOpenAI         Format = "openai"
 	FormatOpenAIResponse Format = "openai-response"

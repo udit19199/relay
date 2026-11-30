@@ -9,7 +9,6 @@ import (
 	coreexecutor "github.com/udit19199/relay/internal/service/executor"
 )
 
-// EmitWebSocketResponseEvent delivers an upstream WebSocket response frame to any configured observer.
 func EmitWebSocketResponseEvent(ctx context.Context, opts coreexecutor.Options, auth *coreauth.Auth, provider, model string, payload []byte) {
 	if opts.WebSocketResponseObserver == nil || len(payload) == 0 {
 		return

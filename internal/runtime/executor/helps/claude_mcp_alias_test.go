@@ -222,9 +222,6 @@ func assertClaudeMCPAliasWords(t *testing.T, alias string) {
 }
 
 func TestClaudeMCPAliasWordlistIntegrity(t *testing.T) {
-	// The wordlist is embedded, so a truncated or reordered file would silently
-	// disable aliasing (AllocateClaudeMCPToolAlias returns false for every tool)
-	// instead of failing loudly. Pin the exact BIP-39 English dictionary.
 	if got := ClaudeMCPAliasWordCount(); got != 2048 {
 		t.Fatalf("wordlist size = %d, want the 2048-word BIP-39 English dictionary", got)
 	}
@@ -252,9 +249,6 @@ func TestClaudeMCPAliasWordlistIntegrity(t *testing.T) {
 }
 
 func TestAllocateClaudeMCPToolAliasMatchesSingleShotConstruction(t *testing.T) {
-	// Both entry points must build identical names; the exhaustion tests above
-	// use ClaudeMCPToolAlias to seed the reserved set, so any drift between the
-	// two would make them silently stop testing the production path.
 	const secret = "shared-construction"
 	for _, original := range []string{"Bash", "read_file", strings.Repeat("long_tool_name_", 9)} {
 		reserved := make(map[string]bool, ClaudeMCPAliasWordCount())

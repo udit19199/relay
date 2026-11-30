@@ -15,7 +15,6 @@ var (
 	localErr     error
 )
 
-// ConfigureLocal enables, reconfigures, or disables the local bbolt-backed KV store.
 func ConfigureLocal(enabled bool, rawPath string) error {
 	controllerMu.Lock()
 	defer controllerMu.Unlock()
@@ -67,7 +66,6 @@ func ConfigureLocal(enabled bool, rawPath string) error {
 	return nil
 }
 
-// ShutdownLocal closes any open local BoltStore and resets local KV state to disabled.
 func ShutdownLocal() error {
 	controllerMu.Lock()
 	defer controllerMu.Unlock()
@@ -86,8 +84,6 @@ func shutdownLocalLocked() error {
 	return errClose
 }
 
-// CurrentKVClient returns the local BoltStore when enabled, or
-// (nil, false, nil) for default in-memory storage.
 func CurrentKVClient() (KVClient, bool, error) {
 	controllerMu.RLock()
 	defer controllerMu.RUnlock()

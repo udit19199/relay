@@ -54,11 +54,6 @@ type configCommit struct {
 	sequence uint64
 }
 
-// routingRuntimeState holds the configurable part of credential selection.
-// Session affinity itself is always on with a one-hour binding TTL and subagent
-// inheritance enabled. Bindings stay sticky within the highest available
-// priority tier, while a recovered higher-priority tier takes precedence unless
-// rebind-on is never.
 type routingRuntimeState struct {
 	sessionAffinityRebindOn string
 }
@@ -100,9 +95,6 @@ func (s *Service) applyConfigUpdateWithAuthSynthesis(ctx context.Context, newCfg
 	return s.applyConfigRuntime(ctx, commit, synthesizeConfigAuths)
 }
 
-// commitConfigUpdate applies only in-memory configuration state. Runtime work that
-// may block on storage or networking is deliberately deferred. Catalog
-// source generations change here so an older commit cannot restart stale readers.
 func (s *Service) commitConfigUpdate(newCfg *config.Config) configCommit {
 	if s == nil {
 		return configCommit{}
@@ -123,7 +115,6 @@ func (s *Service) commitConfigUpdate(newCfg *config.Config) configCommit {
 		log.WithError(errValidate).Warn("rejected invalid model catalog sources")
 		return configCommit{}
 	}
-	// Clone before assigning the generation: callers may still hold the input snapshot.
 	newCfg = newCfg.CloneForRuntime()
 	helps.AdvanceProxyPoolGeneration(s.proxyPoolPublisher, newCfg)
 	s.cfgMu.Lock()

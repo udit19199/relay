@@ -9,7 +9,6 @@ import (
 	"github.com/udit19199/relay/internal/config"
 )
 
-// DoXAILogin triggers the OAuth device-code flow for the xAI provider and saves tokens.
 func DoXAILogin(cfg *config.Config, options *LoginOptions) {
 	if options == nil {
 		options = &LoginOptions{}

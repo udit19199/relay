@@ -17,8 +17,6 @@ func init() {
 			NonStream: ConvertClaudeResponseToOpenAIResponsesNonStream,
 		},
 	)
-	// The envelope form receives the request context, which carries the
-	// upstream.claude.tool-search value the executor pinned for the request.
 	translatorreg.RegisterRequestEnvelope(
 		translatorreg.FormatOpenAIResponse,
 		translatorreg.FormatClaude,

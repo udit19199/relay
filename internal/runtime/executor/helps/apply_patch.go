@@ -8,10 +8,8 @@ import (
 	"github.com/udit19199/relay/internal/util"
 )
 
-// ApplyPatchUpstreamErrorMessage deliberately excludes upstream JSON and patch text.
 const ApplyPatchUpstreamErrorMessage = "Invalid apply_patch tool arguments received from upstream."
 
-// ApplyPatchTranslationError consumes only the optional translator error state.
 func ApplyPatchTranslationError(param any) error {
 	state, okState := param.(interface{ ToolInputError() error })
 	if !okState {
@@ -20,8 +18,6 @@ func ApplyPatchTranslationError(param any) error {
 	return state.ToolInputError()
 }
 
-// FinalizeApplyPatchStream notifies request-local state of a transport ending.
-// It must never manufacture a successful protocol terminator.
 func FinalizeApplyPatchStream(param any) [][]byte {
 	state, okState := param.(interface{ FinalizeToolInput() [][]byte })
 	if !okState {
@@ -30,18 +26,15 @@ func FinalizeApplyPatchStream(param any) [][]byte {
 	return state.FinalizeToolInput()
 }
 
-// CanFinalizeResponseStream reports whether EOF can safely synthesize the source terminator.
 func CanFinalizeResponseStream(param any) bool {
 	state, okState := param.(interface{ CanFinalizeResponseStream() bool })
 	return okState && state.CanFinalizeResponseStream()
 }
 
-// RecordApplyPatchStreamFailure records validation before delivery can be canceled.
 func RecordApplyPatchStreamFailure(ctx context.Context, param any, reporter *UsageReporter, gatewayErr error) bool {
 	return RecordApplyPatchStreamFailureWithUsage(ctx, param, reporter, nil, gatewayErr)
 }
 
-// RecordApplyPatchStreamFailureWithUsage records validation with buffered upstream usage.
 func RecordApplyPatchStreamFailureWithUsage(ctx context.Context, param any, reporter *UsageReporter, streamUsage *StreamUsageBuffer, gatewayErr error) bool {
 	if ApplyPatchTranslationError(param) == nil {
 		return false
@@ -53,13 +46,10 @@ func RecordApplyPatchStreamFailureWithUsage(ctx context.Context, param any, repo
 	return true
 }
 
-// StopApplyPatchStream propagates a retained failure after its one translated frame.
-// The caller supplies its existing sanitized gateway status error.
 func StopApplyPatchStream(ctx context.Context, param any, reporter *UsageReporter, out chan<- coreexecutor.StreamChunk, gatewayErr error) bool {
 	return StopApplyPatchStreamWithUsage(ctx, param, reporter, nil, out, gatewayErr)
 }
 
-// StopApplyPatchStreamWithUsage propagates a retained failure with buffered upstream usage.
 func StopApplyPatchStreamWithUsage(ctx context.Context, param any, reporter *UsageReporter, streamUsage *StreamUsageBuffer, out chan<- coreexecutor.StreamChunk, gatewayErr error) bool {
 	if !RecordApplyPatchStreamFailureWithUsage(ctx, param, reporter, streamUsage, gatewayErr) {
 		return false
@@ -71,7 +61,6 @@ func StopApplyPatchStreamWithUsage(ctx context.Context, param any, reporter *Usa
 	return true
 }
 
-// EndApplyPatchStream checks EOF before any synthetic success or usage publication.
 func EndApplyPatchStream(ctx context.Context, param any, reporter *UsageReporter, out chan<- coreexecutor.StreamChunk, gatewayErr error) bool {
 	chunks := FinalizeApplyPatchStream(param)
 	RecordApplyPatchStreamFailure(ctx, param, reporter, gatewayErr)
@@ -85,7 +74,6 @@ func EndApplyPatchStream(ctx context.Context, param any, reporter *UsageReporter
 	return StopApplyPatchStream(ctx, param, reporter, out, gatewayErr)
 }
 
-// ApplyPatchRequested resolves only original winning custom declarations.
 func ApplyPatchRequested(original []byte) bool {
 	for _, identity := range util.ResponsesToolReverseIdentityMap(original) {
 		if identity.ApplyPatch {
@@ -95,13 +83,10 @@ func ApplyPatchRequested(original []byte) bool {
 	return false
 }
 
-// IsApplyPatchUpstreamTool preserves the original declaration's provenance.
 func IsApplyPatchUpstreamTool(original []byte, name string) bool {
 	return util.ResponsesToolReverseIdentityMap(original)[name].ApplyPatch
 }
 
-// InitializeApplyPatchStream prepares optional canonical state even for an empty EOF.
-// An empty source has no progress events and does not opt native Codex into bridging.
 func InitializeApplyPatchStream(ctx context.Context, from, to translatorreg.Format, model string, original, effective []byte, param *any) {
 	if to != translatorreg.FormatOpenAIResponse || !ApplyPatchRequested(original) {
 		return
@@ -109,7 +94,6 @@ func InitializeApplyPatchStream(ctx context.Context, from, to translatorreg.Form
 	_ = translatorreg.TranslateStream(ctx, from, to, model, original, effective, nil, param)
 }
 
-// ApplyPatchOriginalRequest retains source declarations when SDK callers omit OriginalRequest.
 func ApplyPatchOriginalRequest(req coreexecutor.Request, opts coreexecutor.Options) []byte {
 	if len(opts.OriginalRequest) > 0 {
 		return opts.OriginalRequest

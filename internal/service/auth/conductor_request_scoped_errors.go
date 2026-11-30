@@ -10,7 +10,6 @@ import (
 	coreexecutor "github.com/udit19199/relay/internal/service/executor"
 )
 
-// Request-scoped error actions.
 const (
 	RequestScopedActionStop                = "stop"
 	RequestScopedActionStopAndCooldown     = "stop-and-cooldown"
@@ -64,7 +63,6 @@ func (m *Manager) runtimeConfigSnapshot() *internalconfig.Config {
 	return cfg
 }
 
-// extractRequestScopedErrorRules retrieves the configured RequestScopedErrorRule list for an auth.
 func extractRequestScopedErrorRules(auth *Auth, cfg *internalconfig.Config) []internalconfig.RequestScopedErrorRule {
 	if auth != nil && auth.Metadata != nil {
 		raw, ok := auth.Metadata["request_scoped_errors"]
@@ -124,9 +122,6 @@ func extractErrorBody(err error) string {
 	return err.Error()
 }
 
-// matchRequestScopedErrorAction evaluates an error against the auth's RequestScopedErrors rules.
-// If a rule matches, it returns (action, true).
-// If no rule matches, it returns ("", false).
 func matchRequestScopedErrorAction(auth *Auth, err error, cfg *internalconfig.Config) (string, bool) {
 	if err == nil || coreexecutor.IsUpstreamWebsocketTurnError(err) {
 		return "", false

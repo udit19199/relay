@@ -14,7 +14,6 @@ import (
 
 const codexResponsesLiteHeaderName = "X-OpenAI-Internal-Codex-Responses-Lite"
 
-// CodexModelUsesResponsesLite identifies models whose native Codex route uses Responses Lite.
 func CodexModelUsesResponsesLite(model string) bool {
 	slug := strings.ToLower(strings.TrimSpace(thinking.ParseSuffix(model).ModelName))
 	if idx := strings.LastIndex(slug, "/"); idx >= 0 {
@@ -23,7 +22,6 @@ func CodexModelUsesResponsesLite(model string) bool {
 	return slug != "" && (strings.HasPrefix(slug, "gpt-6") || registry.CodexClientModelUsesResponsesLite(slug))
 }
 
-// CodexResponsesLiteRequestDoc reads the route hints without changing the payload.
 func CodexResponsesLiteRequestDoc(doc *ojson.Doc, headers http.Header) bool {
 	if strings.EqualFold(strings.TrimSpace(headers.Get(codexResponsesLiteHeaderName)), "true") {
 		return true
@@ -35,9 +33,6 @@ func CodexResponsesLiteRequestDoc(doc *ojson.Doc, headers http.Header) bool {
 	return value.Type == ojson.True || (value.Type == ojson.String && strings.EqualFold(strings.TrimSpace(value.String()), "true"))
 }
 
-// CodexResponsesLiteRequestForAuthDoc reports whether the request uses the
-// Codex Responses-Lite protocol after resolving client_metadata, client
-// headers, credential header: attributes, and models.json override_header.
 func CodexResponsesLiteRequestForAuthDoc(doc *ojson.Doc, modelName string, auth *coreauth.Auth, headers http.Header) bool {
 	if CodexResponsesLiteRequestDoc(doc, nil) {
 		return true
@@ -62,5 +57,3 @@ func CodexResponsesLiteRequestForAuthDoc(doc *ojson.Doc, modelName string, auth 
 	}
 	return strings.EqualFold(effective, "true")
 }
-
-// This file intentionally retains only Responses-Lite detection helpers.

@@ -20,8 +20,6 @@ import (
 	translator "github.com/udit19199/relay/internal/translator/registry"
 )
 
-// The server waits for all explicit creates before rejecting one. This makes
-// queue ownership deterministic without sleeps or production timeouts.
 func TestCodexDuplexRejectedCreateMetadata(t *testing.T) {
 	for _, scenario := range []struct {
 		name                     string

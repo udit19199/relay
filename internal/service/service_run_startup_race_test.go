@@ -103,8 +103,6 @@ func TestServiceRun_WatcherReloadConcurrentWithStartupModelRegistration_Issue658
 					reloadFn(clonedReload)
 				}()
 			}
-			// Do not block inside the hook on commit completion so the second pass of
-			// registerModelsForAuthBatch in Service.Run races freely against reloadFn.
 			startupBatchEnteredOnce.Do(func() { close(startupBatchEntered) })
 		}
 	}

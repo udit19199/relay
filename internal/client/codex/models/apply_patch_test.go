@@ -73,7 +73,6 @@ func TestCodexCatalogApplyPatchCapability(t *testing.T) {
 						if !present || value != want {
 							t.Fatalf("apply_patch_tool_type = %#v (present %v), want %#v", value, present, want)
 						}
-						// Capability opt-in must not modify any other catalog metadata.
 						delete(entry, "apply_patch_tool_type")
 						delete(baseline["models"].([]map[string]any)[0], "apply_patch_tool_type")
 						if !reflect.DeepEqual(response, baseline) {
@@ -146,8 +145,6 @@ func TestApplyPatchFieldModalities(t *testing.T) {
 }
 
 func TestCodexCatalogApplyPatch_TemplateModelsRetainFreeformByDefault_Issue6286(t *testing.T) {
-	// Models defined in codex_client_models.json with "apply_patch_tool_type": "freeform"
-	// must retain "freeform" under pure Codex providers even when enable-apply-patch is false (capability == nil).
 	canonicalTemplateModels := []string{
 		"gpt-6.1-sol",
 		"gpt-6-astra",
@@ -163,8 +160,6 @@ func TestCodexCatalogApplyPatch_TemplateModelsRetainFreeformByDefault_Issue6286(
 	for _, modelID := range canonicalTemplateModels {
 		t.Run(modelID, func(t *testing.T) {
 			available := []map[string]any{{"id": modelID}}
-			// capability is nil (simulates client.codex.enable-apply-patch: false)
-			// providersForModel is nil (pure Codex default)
 			resp := BuildResponseForClientWithToolCapabilities(available, nil, nil, nil, nil, false, "0.153.4")
 			entries, ok := resp["models"].([]map[string]any)
 			if !ok || len(entries) != 1 {
@@ -177,7 +172,6 @@ func TestCodexCatalogApplyPatch_TemplateModelsRetainFreeformByDefault_Issue6286(
 		})
 	}
 
-	// Non-template models without freeform in template must still default to null when capability is nil.
 	t.Run("non-template model defaults to null", func(t *testing.T) {
 		available := []map[string]any{{"id": "non-template-custom-model"}}
 		resp := BuildResponseForClientWithToolCapabilities(available, nil, nil, nil, nil, false, "0.153.4")

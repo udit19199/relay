@@ -25,8 +25,6 @@ func (m *Manager) executionModelCandidates(auth *Auth, routeModel string) []stri
 	return []string{resolved}
 }
 
-// ResolveExecutionModel returns the credential-aware upstream model used by
-// normal execution. It strips auth prefixes, applies configured aliases, and
 func (m *Manager) ResolveExecutionModel(auth *Auth, routeModel string) string {
 	routeModel = strings.TrimSpace(routeModel)
 	if m == nil {
@@ -86,8 +84,6 @@ func (m *Manager) clientModelProjectionForAuth(auth *Auth, routeModel string, no
 	if state != nil {
 		modelSuspended := state.Status == StatusDisabled || state.Unavailable || (!state.NextRetryAfter.IsZero() && state.NextRetryAfter.After(now))
 		if probeDue && (state.credentialQuotaPropagated || state.Quota.Reason == "credential_quota") {
-			// The scheduled probe makes the credential selectable again; the
-			// projection must not keep the propagated block visible.
 			modelSuspended = false
 		}
 		if modelSuspended {
@@ -101,10 +97,6 @@ func (m *Manager) clientModelProjectionForAuth(auth *Auth, routeModel string, no
 		}
 	}
 	if !probeDue && len(auth.ModelStates) == 0 && auth.Unavailable && auth.NextRetryAfter.After(now) {
-		// With no per-model states, scheduling falls back to the credential-wide
-		// cooldown (isAuthBlockedForModel); the projection must agree with it.
-		// When states exist, unmatched models stay schedulable by design, so the
-		// credential-wide fields must not suspend them here either.
 		isSuspended = true
 	}
 	if isSuspended && suspendReason == "" {

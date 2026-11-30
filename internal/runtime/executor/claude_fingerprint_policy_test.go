@@ -324,10 +324,6 @@ func TestClaudeExecutor_ClaudeCodeCLIFingerprintOnThirdPartyGateway(t *testing.T
 	if !strings.HasPrefix(billing, "x-anthropic-billing-header:") {
 		t.Fatalf("system.0.text = %q, want billing header", billing)
 	}
-	// Native only emits cch for firstParty on api.anthropic.com or for vertex. A
-	// third-party gateway therefore gets the billing header without a per-request
-	// hash, which is both the measured shape and what keeps the gateway's prompt
-	// cache stable.
 	if strings.Contains(billing, "cch=") {
 		t.Fatalf("billing = %q, want no cch on a third-party gateway", billing)
 	}
@@ -499,8 +495,6 @@ func TestClaudeExecutor_OfficialAPIKeyClaudeCodeCLIFingerprintIncludesDiagnostic
 	if diagnostics := ojson.GetBytes(seenBody, "diagnostics"); !diagnostics.IsObject() {
 		t.Fatalf("diagnostics = %s, want object after fingerprint-profile opt-in", diagnostics.Raw)
 	}
-	// api.anthropic.com is the one API-key origin where native emits cch, so the
-	// opt-in must produce a finalized signature here.
 	billing := ojson.GetBytes(seenBody, "system.0.text").String()
 	if !strings.HasPrefix(billing, "x-anthropic-billing-header:") || !strings.Contains(billing, "cch=") {
 		t.Fatalf("billing = %q, want signed cch on api.anthropic.com", billing)
@@ -637,12 +631,8 @@ func TestApplyClaudeHeaders_CallerOwnedScopesOperatorHeaderOverrides(t *testing.
 		}
 	}
 	body := []byte(`{"model":"claude-opus-4-6"}`)
-	// The caller deliberately sends neither header; only the operator configured them.
 	incoming := http.Header{}
 
-	// Non-streaming custom gateway: the documented escape hatch wins. This is the
-	// case the caller-owned branch used to break by resetting on "caller sent none"
-	// instead of on upstream/stream scope.
 	gatewayReq := httptest.NewRequest(http.MethodPost, "https://gateway.example/v1/messages", nil)
 	if err := applyClaudeHeaders(gatewayReq, newAuth(), "key-operator-headers", false, nil, body, nil, incoming, false); err != nil {
 		t.Fatalf("applyClaudeHeaders(gateway) error = %v", err)
@@ -654,8 +644,6 @@ func TestApplyClaudeHeaders_CallerOwnedScopesOperatorHeaderOverrides(t *testing.
 		t.Fatalf("gateway Accept-Encoding = %q, want the operator override preserved", got)
 	}
 
-	// Streaming custom gateway: transport negotiation is restored so an Accept
-	// override cannot silently disable SSE.
 	streamReq := httptest.NewRequest(http.MethodPost, "https://gateway.example/v1/messages", nil)
 	if err := applyClaudeHeaders(streamReq, newAuth(), "key-operator-headers", true, nil, body, nil, incoming, false); err != nil {
 		t.Fatalf("applyClaudeHeaders(stream) error = %v", err)
@@ -664,7 +652,6 @@ func TestApplyClaudeHeaders_CallerOwnedScopesOperatorHeaderOverrides(t *testing.
 		t.Fatalf("stream Accept = %q, want event-stream negotiation restored", got)
 	}
 
-	// api.anthropic.com: first-party identity is never operator-overridable.
 	directReq := newClaudeHeaderTestRequest(t, nil)
 	if err := applyClaudeHeaders(directReq, newAuth(), "key-operator-headers", false, nil, body, nil, incoming, false); err != nil {
 		t.Fatalf("applyClaudeHeaders(direct) error = %v", err)
@@ -674,8 +661,6 @@ func TestApplyClaudeHeaders_CallerOwnedScopesOperatorHeaderOverrides(t *testing.
 	}
 }
 
-// Restoring transport negotiation must restore the caller's own choice, not CPA's
-// default: this mode is caller-owned.
 func TestApplyClaudeHeaders_CallerOwnedRestoreKeepsCallerAccept(t *testing.T) {
 	auth := &coreauth.Auth{
 		ID: "caller-owned-restore",
@@ -695,9 +680,6 @@ func TestApplyClaudeHeaders_CallerOwnedRestoreKeepsCallerAccept(t *testing.T) {
 	}
 }
 
-// A caller that sends no User-Agent must not reach the upstream as Go's transport
-// default, which reads as a bot signature. Uses a real socket because that default
-// is added by the transport, not by the header builder.
 func TestClaudeExecutor_CallerOwnedNeverSendsGoTransportUserAgent(t *testing.T) {
 	var seen http.Header
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -725,7 +707,6 @@ func TestClaudeExecutor_CallerOwnedNeverSendsGoTransportUserAgent(t *testing.T) 
 	}
 }
 
-// A caller that does send a User-Agent keeps it verbatim.
 func TestClaudeExecutor_CallerOwnedForwardsCallerUserAgent(t *testing.T) {
 	var seen http.Header
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -752,9 +733,6 @@ func TestClaudeExecutor_CallerOwnedForwardsCallerUserAgent(t *testing.T) {
 	}
 }
 
-// Without a profile opt-in the caller owns its count_tokens body. A caller that
-// deliberately sends context_management expects the returned count to reflect it,
-// so CPA must not quietly reshape the request into the CLI contract.
 func TestClaudeExecutor_DefaultCountTokensStillStripsAnthropicRejectedFields(t *testing.T) {
 	var seenBody []byte
 	transport := roundTripperFunc(func(req *http.Request) (*http.Response, error) {
@@ -822,9 +800,6 @@ func TestNormalizeClaudeFingerprintProfileWarnsOncePerValue(t *testing.T) {
 	}
 }
 
-// The CLI profile is credential-scoped: the same credential resolves the same
-// policy regardless of which upstream URL the request is being built for. Origin
-// only decides CCH signing, through claudeCCHSigningEnabled.
 func TestResolveClaudeFingerprintPolicyIsOriginIndependent(t *testing.T) {
 	t.Parallel()
 

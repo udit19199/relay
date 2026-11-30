@@ -11,9 +11,6 @@ import (
 	coreauth "github.com/udit19199/relay/internal/service/auth"
 )
 
-// Stable identity seeds for fingerprint-profile=claude-code-cli on non-OAuth credentials.
-// Real OAuth credentials keep their stored account/device pool; this only fills gaps
-// so ApplyClaudeCredentialMetadata can run as the single identity algorithm.
 var claudeCLIIdentityNamespace = uuid.MustParse("6ba7b812-9dad-11d1-80b4-00c04fd430c8")
 
 func stableClaudeCLIDeviceID(seed string) string {
@@ -25,13 +22,10 @@ func stableClaudeCLIAccountUUID(seed string) string {
 	return uuid.NewSHA1(claudeCLIIdentityNamespace, []byte("cpa-claude-code-cli-account|"+seed)).String()
 }
 
-// StableClaudeCLIAccountUUID returns a deterministic UUIDv5 account ID derived from a seed.
 func StableClaudeCLIAccountUUID(seed string) string {
 	return stableClaudeCLIAccountUUID(seed)
 }
 
-// ClaudeCLIAuthIdentitySeed returns a stable credential identity that does not
-// rotate with delegated-provider access tokens.
 func ClaudeCLIAuthIdentitySeed(auth *coreauth.Auth) string {
 	if auth != nil {
 		if id := strings.TrimSpace(auth.ID); id != "" {
@@ -47,10 +41,6 @@ func ClaudeCLIAuthIdentitySeed(auth *coreauth.Auth) string {
 	return ""
 }
 
-// PrepareClaudeCLIFingerprintAuth returns the auth object that should receive
-// ApplyClaudeCredentialMetadata. Synthesized API-key / delegated-provider
-// identity is written to a clone so the shared credential metadata map is not
-// mutated on the request path.
 func PrepareClaudeCLIFingerprintAuth(auth *coreauth.Auth, seed string, synthesizeMissing bool) (*coreauth.Auth, error) {
 	if auth == nil {
 		return nil, fmt.Errorf("auth is nil")
@@ -65,14 +55,6 @@ func PrepareClaudeCLIFingerprintAuth(auth *coreauth.Auth, seed string, synthesiz
 	return local, nil
 }
 
-// EnsureClaudeCLIFingerprintIdentity prepares auth.Metadata so the shared
-// ApplyClaudeCredentialMetadata path can run.
-//
-// When synthesizeMissing is false (real OAuth), this is a no-op: missing account
-// or device data must surface as credential errors.
-// When synthesizeMissing is true (fingerprint-profile=claude-code-cli on API keys),
-// missing account_uuid / device pool are filled with stable values derived from seed.
-// Callers that hold a shared Auth must use PrepareClaudeCLIFingerprintAuth instead.
 func EnsureClaudeCLIFingerprintIdentity(auth *coreauth.Auth, seed string, synthesizeMissing bool) error {
 	if auth == nil {
 		return fmt.Errorf("auth is nil")

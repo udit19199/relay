@@ -13,19 +13,12 @@ import (
 	coreauth "github.com/udit19199/relay/internal/service/auth"
 )
 
-// OpenCode Go is a first-class quota provider in Relay: an auth file with
-// "type": "opencode-go" and an "api_key" becomes an account whose rolling
-// (5-hour), weekly, and monthly limits come from OpenCode's usage API.
 const (
-	openCodeGoProvider = "opencode-go"
-	openCodeGoUsageURL = "https://opencode.ai/inference/go/v1/usage"
-	// Management quota calls are bounded like the management APICall.
+	openCodeGoProvider     = "opencode-go"
+	openCodeGoUsageURL     = "https://opencode.ai/inference/go/v1/usage"
 	openCodeGoQuotaTimeout = 20 * time.Second
 )
 
-// errOpenCodeGoKeyRejected means OpenCode answered 401/403 for the key. The
-// quota endpoint reports it as 422 so the notch app can tell a bad key apart
-// from a network or upstream failure.
 var errOpenCodeGoKeyRejected = errors.New("OpenCode Go rejected this key")
 
 func isOpenCodeGoAuth(auth *coreauth.Auth) bool {
@@ -57,9 +50,6 @@ func (h *Handler) fetchOpenCodeGoQuota(ctx context.Context, auth *coreauth.Auth)
 	return parseOpenCodeGoUsage(body)
 }
 
-// parseOpenCodeGoUsage maps {"usage":{"rolling":{"status","percent","resetsAt"},...}}
-// to Relay's quota shape. "percent" is the share used; a rate-limited window
-// has nothing left whatever its percent says.
 func parseOpenCodeGoUsage(body []byte) (QuotaFetchResponse, error) {
 	var decoded struct {
 		Usage map[string]struct {

@@ -1,6 +1,3 @@
-// Package cliproxy provides the core service implementation for the CLI Proxy API.
-// It includes service lifecycle management, authentication handling, file watching,
-// and integration with various AI service providers through a unified interface.
 package service
 
 import (
@@ -12,62 +9,23 @@ import (
 	"github.com/udit19199/relay/internal/watcher"
 )
 
-// TokenClientProvider loads clients backed by stored authentication tokens.
-// It provides an interface for loading authentication tokens from various sources
-// and creating clients for AI service providers.
 type TokenClientProvider interface {
-	// Load loads token-based clients from the configured source.
-	//
-	// Parameters:
-	//   - ctx: The context for the loading operation
-	//   - cfg: The application configuration
-	//
-	// Returns:
-	//   - *TokenClientResult: The result containing loaded clients
-	//   - error: An error if loading fails
 	Load(ctx context.Context, cfg *config.Config) (*TokenClientResult, error)
 }
 
-// TokenClientResult represents clients generated from persisted tokens.
-// It contains metadata about the loading operation and the number of successful authentications.
 type TokenClientResult struct {
-	// SuccessfulAuthed is the number of successfully authenticated clients.
 	SuccessfulAuthed int
 }
 
-// APIKeyClientProvider loads clients backed directly by configured API keys.
-// It provides an interface for loading API key-based clients for various AI service providers.
 type APIKeyClientProvider interface {
-	// Load loads API key-based clients from the configuration.
-	//
-	// Parameters:
-	//   - ctx: The context for the loading operation
-	//   - cfg: The application configuration
-	//
-	// Returns:
-	//   - *APIKeyClientResult: The result containing loaded clients
-	//   - error: An error if loading fails
 	Load(ctx context.Context, cfg *config.Config) (*APIKeyClientResult, error)
 }
 
-// APIKeyClientResult is returned by APIKeyClientProvider.Load()
 type APIKeyClientResult struct {
 }
 
-// WatcherFactory creates a watcher for configuration and token changes.
-// The reload callback receives the updated configuration when changes are detected.
-//
-// Parameters:
-//   - configPath: The path to the configuration file to watch
-//   - authDir: The directory containing authentication tokens to watch
-//   - reload: The callback function to call when changes are detected
-//
-// Returns:
-//   - *WatcherWrapper: A watcher wrapper instance
-//   - error: An error if watcher creation fails
 type WatcherFactory func(configPath, authDir string, reload func(*config.Config)) (*WatcherWrapper, error)
 
-// WatcherWrapper exposes the subset of watcher methods required by the SDK.
 type WatcherWrapper struct {
 	start func(ctx context.Context) error
 	stop  func() error
@@ -83,7 +41,6 @@ type WatcherWrapper struct {
 	reloadConfigIfChanged        func()
 }
 
-// Start proxies to the underlying watcher Start implementation.
 func (w *WatcherWrapper) Start(ctx context.Context) error {
 	if w == nil || w.start == nil {
 		return nil
@@ -91,7 +48,6 @@ func (w *WatcherWrapper) Start(ctx context.Context) error {
 	return w.start(ctx)
 }
 
-// Stop proxies to the underlying watcher Stop implementation.
 func (w *WatcherWrapper) Stop() error {
 	if w == nil || w.stop == nil {
 		return nil
@@ -99,7 +55,6 @@ func (w *WatcherWrapper) Stop() error {
 	return w.stop()
 }
 
-// SetConfig updates the watcher configuration cache.
 func (w *WatcherWrapper) SetConfig(cfg *config.Config) {
 	if w == nil || w.setConfig == nil {
 		return
@@ -107,7 +62,6 @@ func (w *WatcherWrapper) SetConfig(cfg *config.Config) {
 	w.setConfig(cfg)
 }
 
-// ReloadConfigIfChanged asks the underlying watcher to reload config from disk.
 func (w *WatcherWrapper) ReloadConfigIfChanged() bool {
 	if w == nil || w.reloadConfigIfChanged == nil {
 		return false
@@ -116,8 +70,6 @@ func (w *WatcherWrapper) ReloadConfigIfChanged() bool {
 	return true
 }
 
-// DispatchPersistedAuthUpdateWithRevision forwards already-persisted file auth updates
-// and returns whether it was enqueued along with its assigned watcher revision.
 func (w *WatcherWrapper) DispatchPersistedAuthUpdateWithRevision(update *watcher.AuthUpdate) (bool, uint64) {
 	if w == nil {
 		return false, 0
@@ -132,13 +84,6 @@ func (w *WatcherWrapper) DispatchPersistedAuthUpdateWithRevision(update *watcher
 	return false, 0
 }
 
-// SetClients updates the watcher file-backed clients registry.
-// SetClients and SetAPIKeyClients removed; watcher manages its own caches
-
-// SnapshotClients returns the current combined clients snapshot from the underlying watcher.
-// SnapshotClients removed; use SnapshotAuths
-
-// SnapshotAuthFile re-synthesizes a single file and preserves parsing errors.
 func (w *WatcherWrapper) SnapshotAuthFile(path string) ([]*coreauth.Auth, error) {
 	if w == nil || w.snapshotAuthFile == nil {
 		return nil, fmt.Errorf("file auth snapshot is unavailable")
@@ -146,8 +91,6 @@ func (w *WatcherWrapper) SnapshotAuthFile(path string) ([]*coreauth.Auth, error)
 	return w.snapshotAuthFile(path)
 }
 
-// RereadDiscardedFileSnapshot asks the underlying watcher to invalidate and
-// re-read a file snapshot discarded by the manager's digest fence.
 func (w *WatcherWrapper) RereadDiscardedFileSnapshot(auth *coreauth.Auth) {
 	if w == nil || w.rereadDiscardedFileSnapshot == nil {
 		return
@@ -155,7 +98,6 @@ func (w *WatcherWrapper) RereadDiscardedFileSnapshot(auth *coreauth.Auth) {
 	w.rereadDiscardedFileSnapshot(auth)
 }
 
-// SetAuthUpdateQueue registers the channel used to propagate auth updates.
 func (w *WatcherWrapper) SetAuthUpdateQueue(queue chan<- watcher.AuthUpdate) {
 	if w == nil || w.setUpdateQueue == nil {
 		return

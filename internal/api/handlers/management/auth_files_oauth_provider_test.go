@@ -73,7 +73,6 @@ func TestAuthFilesList_ReportsOAuthProvider(t *testing.T) {
 		if attributes == nil {
 			attributes = make(map[string]string)
 		}
-		// Runtime-only entries do not require files on disk.
 		attributes["runtime_only"] = "true"
 		if _, errRegister := manager.Register(context.Background(), &coreauth.Auth{
 			ID: tc.id, FileName: tc.id + ".json", Provider: "vendor", Attributes: attributes, Metadata: tc.metadata,

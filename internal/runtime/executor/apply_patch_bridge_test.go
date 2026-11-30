@@ -51,7 +51,6 @@ func applyPatchTestPayloads(chunk []byte) [][]byte {
 	return payloads
 }
 
-// applyPatchTestFrames separates real parameter fragments from terminal snapshots.
 func applyPatchTestFrames(protocol, name string) (string, string) {
 	args := applyPatchTestPartial + applyPatchTestRemainder
 	switch protocol {
@@ -140,7 +139,6 @@ func applyPatchTestWireField(data []byte, target protowire.Number) []byte {
 	return nil
 }
 
-// Use a real downstream socket, not ResponseRecorder, to prove flush reaches a client.
 func newApplyPatchTestGateway(t *testing.T, exec coreauth.ProviderExecutor, auth *coreauth.Auth) *httptest.Server {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
@@ -165,8 +163,6 @@ func newApplyPatchTestGateway(t *testing.T, exec coreauth.ProviderExecutor, auth
 	return server
 }
 
-// The server cannot send the suffix or terminal frame until the client acknowledges
-// a complete decoded line. Snapshot paths instead acknowledge unrelated text.
 func TestApplyPatchBridgeLiveHTTPPreviewMatrix(t *testing.T) {
 	for _, tc := range []struct {
 		provider, protocol string
@@ -219,7 +215,6 @@ func TestApplyPatchBridgeLiveHTTPPreviewMatrix(t *testing.T) {
 				auth.Metadata = map[string]any{"account_uuid": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}
 			}
 			gateway := newApplyPatchTestGateway(t, exec, auth)
-			// Catalog claims must be backed by the executor used by the POST below.
 			for _, version := range []string{"0.137.0", "0.153.4", "cpa"} {
 				applyPatchTestCatalog(t, gateway, version)
 			}
@@ -627,7 +622,6 @@ func TestApplyPatchBridgeOrdinaryFunctionStreamControl(t *testing.T) {
 }
 
 func TestApplyPatchBridgeInvalidStreamArguments(t *testing.T) {
-	// Valid decoded prefixes can precede EOF failure; raw envelope fields must not leak.
 	for _, args := range []string{`{"input":7}`, `{}`, `{"input":null}`, `{"input":"x","input":"y"}`, `{"input":"x","extra":"RAW_SECRET"}`, `{"input":"unfinished"`, `{"input":"x"} trailing`} {
 		t.Run(args, func(t *testing.T) {
 			reply := strings.ReplaceAll(task6ProviderFixture("custom-compat", "stream", "apply_patch"), fmt.Sprintf("%q", `{"input":7,"secret":"RAW_SECRET"}`), fmt.Sprintf("%q", args))

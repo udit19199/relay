@@ -9,8 +9,6 @@ import (
 	"github.com/udit19199/relay/internal/config"
 )
 
-// ResolvePath normalizes the configured bbolt database file path into an absolute file path.
-// Empty values default to config.DefaultKVStorePath ("kv.db") in the current working directory.
 func ResolvePath(raw string) (string, error) {
 	resolved := strings.TrimSpace(raw)
 	if resolved == "" {
@@ -41,8 +39,6 @@ func ResolvePath(raw string) (string, error) {
 	return resolved, nil
 }
 
-// ResolvePathWithAuthDir resolves rawPath when non-empty, or falls back to
-// "<auth-dir>/kv.db" (using config.DefaultAuthDir when authDir is empty).
 func ResolvePathWithAuthDir(rawPath, authDir string) (string, error) {
 	return ResolvePath((config.KVStoreConfig{Path: rawPath}).EffectivePathForAuthDir(authDir))
 }

@@ -6,7 +6,6 @@ import (
 	"github.com/udit19199/relay/internal/config"
 )
 
-// NewFileTokenClientProvider returns the default token-backed client loader.
 func NewFileTokenClientProvider() TokenClientProvider {
 	return &fileTokenClientProvider{}
 }
@@ -14,13 +13,11 @@ func NewFileTokenClientProvider() TokenClientProvider {
 type fileTokenClientProvider struct{}
 
 func (p *fileTokenClientProvider) Load(ctx context.Context, cfg *config.Config) (*TokenClientResult, error) {
-	// Stateless executors handle tokens
 	_ = ctx
 	_ = cfg
 	return &TokenClientResult{SuccessfulAuthed: 0}, nil
 }
 
-// NewAPIKeyClientProvider returns the default API key client loader that reuses existing logic.
 func NewAPIKeyClientProvider() APIKeyClientProvider {
 	return &apiKeyClientProvider{}
 }

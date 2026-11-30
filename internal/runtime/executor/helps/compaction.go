@@ -31,7 +31,6 @@ type responsesCompactionCapsuleData struct {
 	CreatedAt int64  `json:"created_at"`
 }
 
-// RecognizedResponsesCompactionCapsule reports whether encrypted content uses the CPA capsule prefix.
 func RecognizedResponsesCompactionCapsule(encryptedContent string) bool {
 	return strings.HasPrefix(strings.TrimSpace(encryptedContent), responsesCompactionCapsulePrefix)
 }
@@ -46,7 +45,6 @@ func isRecognizedCPACompactionItem(item ojson.Result) bool {
 	return strings.HasPrefix(strings.TrimSpace(item.Get("id").String()), responsesCompactionItemIDPrefix)
 }
 
-// HasRecognizedResponsesCompactionItem checks whether input contains a CPA-minted compaction item.
 func HasRecognizedResponsesCompactionItem(payload []byte) bool {
 	input := ojson.GetBytesNoCopy(payload, "input")
 	if !input.IsArray() {
@@ -60,7 +58,6 @@ func HasRecognizedResponsesCompactionItem(payload []byte) bool {
 	return false
 }
 
-// HasResponsesCompactionTrigger checks whether input contains a compaction_trigger item.
 func HasResponsesCompactionTrigger(payload []byte) bool {
 	input := ojson.GetBytesNoCopy(payload, "input")
 	if !input.IsArray() {
@@ -74,12 +71,10 @@ func HasResponsesCompactionTrigger(payload []byte) bool {
 	return false
 }
 
-// HasResponsesCompactionTriggerRequest reports whether req.Payload or opts.OriginalRequest contains a compaction_trigger item.
 func HasResponsesCompactionTriggerRequest(req coreexecutor.Request, opts coreexecutor.Options) bool {
 	return HasResponsesCompactionTrigger(req.Payload) || HasResponsesCompactionTrigger(opts.OriginalRequest)
 }
 
-// ResponsesCompactionSourcePayload selects the source payload containing the compaction trigger or request history.
 func ResponsesCompactionSourcePayload(req coreexecutor.Request, opts coreexecutor.Options) []byte {
 	payload := req.Payload
 	if !HasResponsesCompactionTrigger(payload) && HasResponsesCompactionTrigger(opts.OriginalRequest) {
@@ -91,7 +86,6 @@ func ResponsesCompactionSourcePayload(req coreexecutor.Request, opts coreexecuto
 	return payload
 }
 
-// DropForeignResponsesCompactionItemsDoc removes non-CPA compaction items in place on doc.
 func DropForeignResponsesCompactionItemsDoc(doc *ojson.Doc, provider string) bool {
 	if doc == nil || doc.Len() == 0 {
 		return false
@@ -116,7 +110,6 @@ func DropForeignResponsesCompactionItemsDoc(doc *ojson.Doc, provider string) boo
 	return doc.SetRaw("input", "["+strings.Join(items, ",")+"]") == nil
 }
 
-// ExpandResponsesCompactionCapsules drops foreign compaction items and expands recognized CPA compaction capsules in req and opts.
 func ExpandResponsesCompactionCapsules(req *coreexecutor.Request, opts *coreexecutor.Options, provider string) error {
 	sameOriginal := req != nil && opts != nil && len(opts.OriginalRequest) > 0 && bytes.Equal(req.Payload, opts.OriginalRequest)
 	if req != nil && len(req.Payload) > 0 {
@@ -148,7 +141,6 @@ func ExpandResponsesCompactionCapsules(req *coreexecutor.Request, opts *coreexec
 	return nil
 }
 
-// ExpandRecognizedResponsesCompactionCapsules expands recognized CPA compaction capsules in req and opts while preserving foreign compaction items.
 func ExpandRecognizedResponsesCompactionCapsules(req *coreexecutor.Request, opts *coreexecutor.Options) error {
 	sameOriginal := req != nil && opts != nil && len(opts.OriginalRequest) > 0 && bytes.Equal(req.Payload, opts.OriginalRequest)
 	if req != nil && HasRecognizedResponsesCompactionItem(req.Payload) {
@@ -174,7 +166,6 @@ func ExpandRecognizedResponsesCompactionCapsules(req *coreexecutor.Request, opts
 	return nil
 }
 
-// PrepareResponsesCompactionSummaryPayload prepares a payload for non-stream Responses summary generation.
 func PrepareResponsesCompactionSummaryPayload(payload []byte, modelName string) []byte {
 	if len(payload) == 0 {
 		return payload
@@ -184,7 +175,6 @@ func PrepareResponsesCompactionSummaryPayload(payload []byte, modelName string) 
 	return doc.Bytes()
 }
 
-// PrepareResponsesCompactionSummaryPayloadDoc prepares doc in place for non-stream Responses summary generation.
 func PrepareResponsesCompactionSummaryPayloadDoc(doc *ojson.Doc, modelName string) {
 	if doc == nil || doc.Len() == 0 {
 		return
@@ -214,7 +204,6 @@ func PrepareResponsesCompactionSummaryPayloadDoc(doc *ojson.Doc, modelName strin
 		_ = doc.SetRaw("input", newInput)
 	}
 
-	// Remove fields not needed or incompatible with summary generation
 	for _, field := range []string{
 		"stream",
 		"tools",
@@ -231,13 +220,11 @@ func PrepareResponsesCompactionSummaryPayloadDoc(doc *ojson.Doc, modelName strin
 	_ = doc.Set("stream", false)
 }
 
-// deriveResponsesCompactionKey derives an AES-256 key from the fixed CLIProxyAPI secret.
 func deriveResponsesCompactionKey() []byte {
 	h := sha256.Sum256([]byte(fixedCompactionKeySecret))
 	return h[:]
 }
 
-// SealResponsesCompaction encrypts summary data into an opaque capsule using AES-GCM.
 func SealResponsesCompaction(summary, modelName string) (string, error) {
 	data := responsesCompactionCapsuleData{
 		Summary:   summary,
@@ -269,7 +256,6 @@ func SealResponsesCompaction(summary, modelName string) (string, error) {
 	return responsesCompactionCapsulePrefix + base64.RawURLEncoding.EncodeToString(ciphertext), nil
 }
 
-// UnsealResponsesCompaction decrypts and validates an opaque capsule.
 func UnsealResponsesCompaction(encryptedContent string) (string, error) {
 	encryptedContent = strings.TrimSpace(encryptedContent)
 	if !strings.HasPrefix(encryptedContent, responsesCompactionCapsulePrefix) {
@@ -311,7 +297,6 @@ func UnsealResponsesCompaction(encryptedContent string) (string, error) {
 	return data.Summary, nil
 }
 
-// ExpandCPACompactionCapsulesDoc expands compaction items in input into developer context in place on doc.
 func ExpandCPACompactionCapsulesDoc(doc *ojson.Doc) (bool, error) {
 	if doc == nil || doc.Len() == 0 {
 		return false, nil
@@ -351,7 +336,6 @@ func ExpandCPACompactionCapsulesDoc(doc *ojson.Doc) (bool, error) {
 	return true, nil
 }
 
-// ExpandRecognizedCPACompactionCapsules expands recognized CPA compaction items in input into developer context while leaving non-CPA compaction items untouched.
 func ExpandRecognizedCPACompactionCapsules(payload []byte) ([]byte, error) {
 	if len(payload) == 0 {
 		return payload, nil
@@ -367,7 +351,6 @@ func ExpandRecognizedCPACompactionCapsules(payload []byte) ([]byte, error) {
 	return doc.Bytes(), nil
 }
 
-// ExpandRecognizedCPACompactionCapsulesDoc expands recognized CPA compaction items in input in place on doc.
 func ExpandRecognizedCPACompactionCapsulesDoc(doc *ojson.Doc) (bool, error) {
 	if doc == nil || doc.Len() == 0 {
 		return false, nil
@@ -407,9 +390,7 @@ func ExpandRecognizedCPACompactionCapsulesDoc(doc *ojson.Doc) (bool, error) {
 	return true, nil
 }
 
-// ExtractResponsesSummaryText extracts summary text from Responses response.
 func ExtractResponsesSummaryText(respPayload []byte) (string, error) {
-	// 1. OpenAI Responses format: iterate through output array and skip reasoning
 	output := ojson.GetBytesNoCopy(respPayload, "output")
 	if output.IsArray() {
 		var textParts []string
@@ -435,7 +416,6 @@ func ExtractResponsesSummaryText(respPayload []byte) (string, error) {
 		}
 	}
 
-	// 2. Gemini-family response format: response.candidates.0.content.parts or candidates.0.content.parts
 	candidates := ojson.GetBytesNoCopy(respPayload, "response.candidates")
 	if !candidates.Exists() {
 		candidates = ojson.GetBytesNoCopy(respPayload, "candidates")
@@ -458,7 +438,6 @@ func ExtractResponsesSummaryText(respPayload []byte) (string, error) {
 		}
 	}
 
-	// 3. Claude format: content array
 	content := ojson.GetBytesNoCopy(respPayload, "content")
 	if content.IsArray() {
 		var textParts []string
@@ -474,7 +453,6 @@ func ExtractResponsesSummaryText(respPayload []byte) (string, error) {
 		}
 	}
 
-	// 4. OpenAI Chat format: choices.0.message.content
 	if text := ojson.GetBytesNoCopy(respPayload, "choices.0.message.content").String(); text != "" {
 		return strings.Clone(text), nil
 	}
@@ -482,7 +460,6 @@ func ExtractResponsesSummaryText(respPayload []byte) (string, error) {
 	return "", fmt.Errorf("no summary text found in upstream response")
 }
 
-// BuildResponsesCompactionStreamChunks creates SSE frames for compaction stream response.
 func BuildResponsesCompactionStreamChunks(modelName, capsule string, inputTokens, outputTokens, totalTokens int) [][]byte {
 	now := time.Now().Unix()
 	responseID := fmt.Sprintf("resp_ag_compact_%d", time.Now().UnixNano())
@@ -551,7 +528,6 @@ func BuildResponsesCompactionStreamChunks(modelName, capsule string, inputTokens
 	return frames
 }
 
-// BuildResponsesCompactionResponse creates JSON response for non-stream response.compaction.
 func BuildResponsesCompactionResponse(modelName, capsule string, inputTokens, outputTokens, totalTokens int) []byte {
 	now := time.Now().Unix()
 	responseID := fmt.Sprintf("resp_ag_compact_%d", time.Now().UnixNano())
@@ -576,7 +552,6 @@ func BuildResponsesCompactionResponse(modelName, capsule string, inputTokens, ou
 	return respDoc.Bytes()
 }
 
-// ExtractResponsesCompactionUsage extracts usage counters from an OpenAI Responses summary payload.
 func ExtractResponsesCompactionUsage(payload []byte) (inputTokens, outputTokens, totalTokens, cachedTokens, reasoningTokens int) {
 	if detail, ok := ParseCodexUsage(payload); ok && (detail.TotalTokens > 0 || detail.InputTokens > 0 || detail.OutputTokens > 0) {
 		return int(detail.InputTokens), int(detail.OutputTokens), int(detail.TotalTokens), int(detail.CachedTokens), int(detail.ReasoningTokens)
@@ -585,7 +560,6 @@ func ExtractResponsesCompactionUsage(payload []byte) (inputTokens, outputTokens,
 	return int(parsed.InputTokens), int(parsed.OutputTokens), int(parsed.TotalTokens), int(parsed.CachedTokens), int(parsed.ReasoningTokens)
 }
 
-// PatchResponsesCompactionStreamUsage updates usage counters on a compaction SSE chunk.
 func PatchResponsesCompactionStreamUsage(chunk []byte, inputTokens, outputTokens, totalTokens, cachedTokens, reasoningTokens int) []byte {
 	const dataPrefix = "data: "
 	idx := bytes.Index(chunk, []byte(dataPrefix))
@@ -616,7 +590,6 @@ func PatchResponsesCompactionStreamUsage(chunk []byte, inputTokens, outputTokens
 	return buf.Bytes()
 }
 
-// ValidateResponsesCompactionSummaryStatus ensures the upstream summary response finished with status "completed".
 func ValidateResponsesCompactionSummaryStatus(summaryPayload []byte) error {
 	status := strings.ToLower(strings.TrimSpace(ojson.GetBytesNoCopy(summaryPayload, "status").String()))
 	if status == "" {
@@ -647,7 +620,6 @@ func ValidateResponsesCompactionSummaryStatus(summaryPayload []byte) error {
 	return nil
 }
 
-// BuildResponsesCompactionResponseFromSummary seals summary text from an OpenAI Responses payload into a response.compaction payload.
 func BuildResponsesCompactionResponseFromSummary(modelName string, summaryPayload []byte) ([]byte, error) {
 	if errStatus := ValidateResponsesCompactionSummaryStatus(summaryPayload); errStatus != nil {
 		return nil, errStatus
@@ -668,7 +640,6 @@ func BuildResponsesCompactionResponseFromSummary(modelName string, summaryPayloa
 	return respDoc.Bytes(), nil
 }
 
-// BuildResponsesCompactionStreamChunksFromResponse converts a sealed response.compaction payload into SSE stream chunks.
 func BuildResponsesCompactionStreamChunksFromResponse(modelName string, compactionPayload []byte) ([][]byte, error) {
 	item := ojson.GetBytesNoCopy(compactionPayload, "output.0")
 	capsule := item.Get("encrypted_content").String()

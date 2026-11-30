@@ -1,4 +1,3 @@
-// Package clienterror classifies upstream failures caused by the client request.
 package clienterror
 
 import (
@@ -11,8 +10,6 @@ import (
 	"github.com/MoeForge/moego/ojson"
 )
 
-// StatusClientClosedRequest is the nginx-style status used when the client
-// aborts the request before the proxy finishes (context.Canceled).
 const StatusClientClosedRequest = 499
 
 var requestFaultCodes = map[string]struct{}{
@@ -34,9 +31,6 @@ var requestFaultTypes = map[string]struct{}{
 	"invalid_prompt":        {},
 }
 
-// HTTPStatusFromError extracts an HTTP status from err.
-// Explicit StatusCode() values win. Otherwise context.Canceled maps to 499
-// and context.DeadlineExceeded maps to 504. Returns 0 when unknown.
 func HTTPStatusFromError(err error) int {
 	if err == nil {
 		return 0
@@ -63,8 +57,6 @@ func HTTPStatusFromError(err error) int {
 	return 0
 }
 
-// HTTPStatusFromErrorOr is like HTTPStatusFromError but returns fallback when
-// the error does not carry a known status.
 func HTTPStatusFromErrorOr(err error, fallback int) int {
 	if code := HTTPStatusFromError(err); code > 0 {
 		return code
@@ -72,8 +64,6 @@ func HTTPStatusFromErrorOr(err error, fallback int) int {
 	return fallback
 }
 
-// IsRequestFault reports whether an upstream failure is caused by the request
-// and therefore must not rotate or penalize credentials.
 func IsRequestFault(status int, err error) bool {
 	if status <= 0 && err != nil {
 		type statusCoder interface {
@@ -84,36 +74,21 @@ func IsRequestFault(status int, err error) bool {
 			status = statusErr.StatusCode()
 		}
 	}
-	// Payment and rate-limit statuses are authoritative even when an upstream
-	// pairs them with a generic invalid_request_error body. The credential must
-	// remain eligible for cooldown and rotation.
 	if status == http.StatusPaymentRequired || status == http.StatusTooManyRequests {
 		return false
 	}
-	// DeepSeek reports an invalid API key as 401 with the authentication_error
-	// type alongside the same generic code. Preserve that credential failure
-	// classification without weakening generic request-fault handling.
 	if status == http.StatusUnauthorized && hasAuthenticationErrorBody(err) {
 		return false
 	}
-	// Claude's missing thread state is tied to the stale continuation ID rather
-	// than the selected credential. Let the client replay the full conversation.
 	if IsClaudeThreadNotFound(status, err) {
 		return true
 	}
-	// Devin's MCP tool configuration and content-policy rejections are caused by
-	// the request payload rather than credential permissions.
 	if IsDevinRequestPermissionDenied(status, err) {
 		return true
 	}
-	// Anthropic reports an exhausted API credit balance as 400 with an
-	// invalid_request_error body. Preserve credential cooldown and rotation
-	// without weakening generic 400 request-fault handling.
 	if IsCreditBalanceTooLow(status, err) {
 		return false
 	}
-	// Model not found indicates a credential-model capability mismatch rather than
-	// a caller request error. Preserve rotation and cooldown for the model.
 	if hasModelNotFoundErrorBody(err) {
 		return false
 	}
@@ -134,14 +109,6 @@ func IsRequestFault(status int, err error) bool {
 	}
 }
 
-// IsItemNotPersisted matches the upstream 404 raised when a request references a
-// response item the upstream never stored because `store` was false. The upstream
-// sends this as a plain-text message rather than a JSON body, so it cannot be
-// recognized through the structured identifiers above.
-//
-// The request can only succeed once the client rebuilds it without the stale
-// reference, so it is a request fault: rotating credentials cannot help, and the
-// client must be told rather than left to retry the same broken input.
 func IsItemNotPersisted(message string) bool {
 	lower := strings.ToLower(message)
 	return strings.Contains(lower, "item with id") &&
@@ -149,17 +116,10 @@ func IsItemNotPersisted(message string) bool {
 		strings.Contains(lower, "items are not persisted when `store` is set to false")
 }
 
-// GeminiFilterBlockMessagePrefix is the leading text of Gemini's mid-stream content filter block frame.
 const GeminiFilterBlockMessagePrefix = "This request was blocked by Gemini's filters."
 
-// GeminiFilterBlockPolicyURL is the policy URL embedded in Gemini's mid-stream content filter block frame.
 const GeminiFilterBlockPolicyURL = "https://policies.google.com/terms/generative-ai/use-policy"
 
-// GeminiFilterBlockMessage inspects a raw Gemini-family JSON payload and returns the filter
-// block message when the payload is an injected mid-stream Gemini content filter frame.
-//
-// Upstream injects this frame inside an HTTP 200 SSE stream with only candidates[0].content.parts[0].text
-// and without content.role, responseId, modelVersion, or usageMetadata.
 func GeminiFilterBlockMessage(payload []byte) (string, bool) {
 	if len(payload) == 0 || !bytes.Contains(payload, []byte(GeminiFilterBlockMessagePrefix)) || !ojson.ValidBytes(payload) {
 		return "", false
@@ -203,7 +163,6 @@ func GeminiFilterBlockMessage(payload []byte) (string, bool) {
 	return "", false
 }
 
-// IsGeminiFilterBlockError reports whether err carries a Gemini mid-stream content filter block message.
 func IsGeminiFilterBlockError(err error) bool {
 	if err == nil {
 		return false
@@ -232,9 +191,6 @@ func isGeminiFilterBlockText(text string) bool {
 		strings.Contains(trimmed, GeminiFilterBlockPolicyURL)
 }
 
-// ClaudePolicyRefusalMessage inspects a Claude Messages JSON payload (either a non-stream
-// message object or a streaming message_delta event) and returns the refusal explanation
-// when stop_details indicates a policy/cyber refusal block.
 func ClaudePolicyRefusalMessage(payload []byte) (string, bool) {
 	if len(payload) == 0 || !bytes.Contains(payload, []byte("stop_details")) || !ojson.ValidBytes(payload) {
 		return "", false
@@ -273,7 +229,6 @@ func ClaudePolicyRefusalMessage(payload []byte) (string, bool) {
 	return "", false
 }
 
-// IsClaudePolicyRefusalError reports whether err represents a Claude policy/cyber refusal block.
 func IsClaudePolicyRefusalError(err error) bool {
 	if err == nil {
 		return false
@@ -308,9 +263,6 @@ func isClaudePolicyRefusalText(text string) bool {
 			strings.Contains(lower, "anthropic's usage policy"))
 }
 
-// IsClaudeThreadNotFound reports the Claude 404 response for a stale
-// previous_message_id continuation from either a structured JSON response
-// or a plain-text error message.
 func IsClaudeThreadNotFound(status int, err error) bool {
 	if status != http.StatusNotFound || err == nil {
 		return false
@@ -336,10 +288,6 @@ func IsClaudeThreadNotFound(status int, err error) bool {
 	return strings.Contains(lower, "thread state") && strings.Contains(lower, "previous_message_id")
 }
 
-// IsDevinRequestPermissionDenied reports whether a 403 error from Devin is
-// deterministically caused by the request payload (such as the MCP tool
-// configuration filter or the prompt content policy filter) rather than
-// credential permissions.
 func IsDevinRequestPermissionDenied(status int, err error) bool {
 	if status <= 0 && err != nil {
 		status = HTTPStatusFromError(err)
@@ -369,8 +317,6 @@ func isDevinRequestPermissionDeniedText(text string) bool {
 		strings.Contains(lower, "blocked by our content policy")
 }
 
-// IsCreditBalanceTooLow reports the Anthropic 400 response returned when a
-// credential's API credit balance is exhausted.
 func IsCreditBalanceTooLow(status int, err error) bool {
 	if status <= 0 && err != nil {
 		status = HTTPStatusFromError(err)
@@ -461,8 +407,6 @@ func hasRequestFaultBody(err error) bool {
 	return false
 }
 
-// IsClientCancellation reports whether an HTTP status code or error represents
-// a client-initiated cancellation (HTTP 499 StatusClientClosedRequest or context.Canceled).
 func IsClientCancellation(status int, err error) bool {
 	if status == StatusClientClosedRequest {
 		return true

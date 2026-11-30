@@ -6,9 +6,6 @@ import (
 	"time"
 )
 
-// refreshAccessError keeps an expired access token blocked without turning an
-// uncertain refresh exchange into evidence of an upstream access-token rejection.
-// wasTerminalUnauthorized describes the state before applying this refresh result.
 func refreshAccessError(auth *Auth, message string, accessTokenRejected, wasTerminalUnauthorized bool) *Error {
 	if authProviderIs(auth, "codex") &&
 		!accessTokenRejected && !wasTerminalUnauthorized &&
@@ -16,7 +13,6 @@ func refreshAccessError(auth *Auth, message string, accessTokenRejected, wasTerm
 		auth.RefreshError != nil && auth.RefreshError.Code == "refresh_outcome_unknown" {
 		outcome := cloneError(auth.RefreshError)
 		if outcome.HTTPStatus == http.StatusUnauthorized {
-			// A diagnostic 401 must not turn this recovery state into access rejection.
 			outcome.HTTPStatus = http.StatusServiceUnavailable
 		}
 		return outcome
@@ -24,8 +20,6 @@ func refreshAccessError(auth *Auth, message string, accessTokenRejected, wasTerm
 	return &Error{Code: "unauthorized", Message: message, HTTPStatus: http.StatusUnauthorized}
 }
 
-// codexRefreshMissingAccessForRequest keeps model-level availability from
-// admitting a missing token while its grant still requires recovery.
 func codexRefreshMissingAccessForRequest(ctx context.Context, auth *Auth, headers ...http.Header) bool {
 	if !authProviderIs(auth, "codex") || !auth.RequiresSignIn ||
 		auth.RefreshError == nil || auth.RefreshError.Code != "refresh_outcome_unknown" {
@@ -34,8 +28,6 @@ func codexRefreshMissingAccessForRequest(ctx context.Context, auth *Auth, header
 	return authAccessTokenForRequest(ctx, auth, headers...) == ""
 }
 
-// codexRefreshUnavailableForRequest lets a request use a healthy outer token
-// while SIWC requires recovery. Ordinary cooldowns and model failures still apply.
 func codexRefreshUnavailableForRequest(ctx context.Context, auth *Auth, now time.Time, headers ...http.Header) bool {
 	if !auth.Unavailable || !authProviderIs(auth, "codex") ||
 		auth.LastError == nil || auth.LastError.Code != "refresh_outcome_unknown" || !auth.RequiresSignIn ||

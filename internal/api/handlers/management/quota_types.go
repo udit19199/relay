@@ -2,14 +2,12 @@ package management
 
 import "encoding/json"
 
-// QuotaSubscription describes plan and tier information in normalized quota.
 type QuotaSubscription struct {
 	Plan     string `json:"plan,omitempty"`
 	TierName string `json:"tierName,omitempty"`
 	TierID   string `json:"tierId,omitempty"`
 }
 
-// UnmarshalJSON supports both camelCase and snake_case field names.
 func (s *QuotaSubscription) UnmarshalJSON(data []byte) error {
 	type Alias QuotaSubscription
 	aux := struct {
@@ -29,13 +27,11 @@ func (s *QuotaSubscription) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// QuotaGroup describes a group of quota buckets in normalized quota.
 type QuotaGroup struct {
 	DisplayName string        `json:"displayName,omitempty"`
 	Buckets     []QuotaBucket `json:"buckets,omitempty"`
 }
 
-// UnmarshalJSON supports both camelCase and snake_case field names.
 func (g *QuotaGroup) UnmarshalJSON(data []byte) error {
 	type Alias QuotaGroup
 	aux := struct {
@@ -51,7 +47,6 @@ func (g *QuotaGroup) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// QuotaBucket describes a single quota window or limit bucket.
 type QuotaBucket struct {
 	Window            string  `json:"window,omitempty"`
 	RemainingFraction float64 `json:"remainingFraction"`
@@ -59,7 +54,6 @@ type QuotaBucket struct {
 	Description       string  `json:"description,omitempty"`
 }
 
-// UnmarshalJSON supports both camelCase and snake_case field names.
 func (b *QuotaBucket) UnmarshalJSON(data []byte) error {
 	type Alias QuotaBucket
 	aux := struct {
@@ -82,7 +76,6 @@ func (b *QuotaBucket) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// QuotaMetric is a bounded numeric account summary for management UI rendering.
 type QuotaMetric struct {
 	Key      string  `json:"key"`
 	Label    string  `json:"label"`
@@ -92,7 +85,6 @@ type QuotaMetric struct {
 	Currency string  `json:"currency,omitempty"`
 }
 
-// QuotaFetchResponse carries normalized quota information for management UI rendering.
 type QuotaFetchResponse struct {
 	Subscription       *QuotaSubscription `json:"subscription,omitempty"`
 	Summary            []QuotaMetric      `json:"summary,omitempty"`
@@ -100,7 +92,6 @@ type QuotaFetchResponse struct {
 	Groups             []QuotaGroup       `json:"groups,omitempty"`
 }
 
-// UnmarshalJSON supports both camelCase and snake_case field names.
 func (r *QuotaFetchResponse) UnmarshalJSON(data []byte) error {
 	type Alias QuotaFetchResponse
 	aux := struct {

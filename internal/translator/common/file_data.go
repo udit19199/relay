@@ -7,7 +7,6 @@ import (
 	"github.com/udit19199/relay/internal/misc"
 )
 
-// NormalizeOpenAIFileData returns the MIME type and raw base64 payload for OpenAI file content.
 func NormalizeOpenAIFileData(filename, fallbackMIMEType, fileData string) (mimeType, data string, ok bool) {
 	if fileData == "" {
 		return "", "", false

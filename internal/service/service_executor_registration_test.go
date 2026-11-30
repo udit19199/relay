@@ -61,7 +61,6 @@ func TestRegisterAvailableExecutors(t *testing.T) {
 		t.Fatal("baseline registration must not create a bare openai-compatibility executor")
 	}
 
-	// Fork: Google families and Antigravity must not register executors.
 	for _, provider := range []string{
 		"gemini",
 		"gemini-interactions",

@@ -470,7 +470,6 @@ func TestConfigV8EmptyExcludedModelsSurvivesSave(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// Later manual legacy edits must remain shadowed by the explicit v8 empty map.
 			saved = append(saved, []byte("\noauth-excluded-models: {codex: [legacy-blocked-model]}\n")...)
 			if err = os.WriteFile(path, saved, 0600); err != nil {
 				t.Fatal(err)
@@ -547,7 +546,6 @@ routing:
 		if errLoad != nil {
 			t.Fatal(errLoad)
 		}
-		// SourceHash is runtime-only metadata of a file load, not persisted config.
 		loaded.SourceHash = ""
 		select {
 		case snapshot := <-reloads:
@@ -561,8 +559,6 @@ routing:
 	_, original := read()
 	request(http.MethodDelete, "routing/retry/request-retry", http.StatusOK, "")
 	checkReload()
-	// Simulate a new sibling written on the server after the first deletion.
-	// The next request must use the latest file, not a stale runtime projection.
 	data, _ := read()
 	data = []byte(strings.Replace(string(data), "max-retry-interval: 30", "max-retry-interval: 30\n        request-retry: 7 # Keep new sibling", 1))
 	if err = os.WriteFile(file, data, 0600); err != nil {
@@ -578,8 +574,6 @@ routing:
 		request(http.MethodGet, path, http.StatusNotFound, "")
 	}
 	request(http.MethodGet, "routing/retry/request-retry", http.StatusOK, "7")
-	// Apart from the requested removals and the server-side sibling, the whole
-	// document must retain the same presence and values (including null/maps).
 	expected := cloneConfigV8Node(original)
 	deleteConfigV8Path(expected, []string{"routing", "retry", "request-retry"})
 	retry := configV8Node(expected, []string{"routing", "retry"})
@@ -604,15 +598,3 @@ routing:
 	}
 
 }
-
-// Send JSON update simulating v8 management panel saving complex items
-
-// Ensure the saved config does NOT contain inline JSON / flow style for complex collections
-
-// Also test PATCH at root /v8/management/config with JSON
-
-// Verify that empty sequence retains flow style []
-
-// Also test root PUT with entire JSON document
-
-// Verify the final saved file loads correctly into Config

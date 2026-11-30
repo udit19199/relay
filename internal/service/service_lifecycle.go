@@ -16,15 +16,6 @@ import (
 	"github.com/udit19199/relay/internal/service/usage"
 )
 
-// Run starts the service and blocks until the context is cancelled or the server stops.
-// It initializes all components including authentication, file watching, HTTP server,
-// and starts processing requests. The method blocks until the context is cancelled.
-//
-// Parameters:
-//   - ctx: The context for controlling the service lifecycle
-//
-// Returns:
-//   - error: An error if the service fails to start or run
 func (s *Service) Run(ctx context.Context) error {
 	if s == nil {
 		return fmt.Errorf("cliproxy: service is nil")
@@ -98,9 +89,6 @@ func (s *Service) Run(ctx context.Context) error {
 		apiKeyResult = &APIKeyClientResult{}
 	}
 
-	// legacy clients removed; no caches to refresh
-
-	// handlers no longer depend on legacy clients; pass nil slice initially
 	s.server = api.NewServer(cfg, s.coreManager, s.accessManager, s.configPath, s.serverOptions...)
 
 	if s.authManager == nil {
@@ -178,15 +166,6 @@ func (s *Service) Run(ctx context.Context) error {
 	}
 }
 
-// Shutdown stops background workers and immediately closes the HTTP server.
-// It ensures all resources are properly cleaned up and connections are closed.
-// The shutdown is idempotent and can be called multiple times safely.
-//
-// Parameters:
-//   - ctx: The context for controlling the shutdown timeout
-//
-// Returns:
-//   - error: An error if shutdown fails
 func (s *Service) Shutdown(ctx context.Context) error {
 	if s == nil {
 		return nil
@@ -203,8 +182,6 @@ func (s *Service) Shutdown(ctx context.Context) error {
 		if runCancel != nil {
 			runCancel()
 		}
-
-		// legacy refresh loop removed; only stopping core auth manager below
 
 		s.cfgMu.RLock()
 		watcherCancel := s.watcherCancel
@@ -232,8 +209,6 @@ func (s *Service) Shutdown(ctx context.Context) error {
 				shutdownErr = errShutdownPprof
 			}
 		}
-
-		// no legacy clients to persist
 
 		if s.server != nil {
 			if errStop := s.server.Stop(ctx); errStop != nil {
@@ -280,7 +255,6 @@ func (s *Service) ensureAuthDir() error {
 	return nil
 }
 
-// startModelCatalogUpdaters applies the same catalog policy for SDK and CLI users.
 func (s *Service) startModelCatalogUpdaters(ctx context.Context) {
 	s.cfgMu.RLock()
 	cfg := s.cfg

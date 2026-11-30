@@ -8,43 +8,20 @@ import (
 	"time"
 )
 
-// RequestScopedErrorRule configures custom classification and handling for upstream errors.
 type RequestScopedErrorRule struct {
-	// Status matches the HTTP status code of the upstream response (e.g. 400).
-	Status int `yaml:"status,omitempty" json:"status,omitempty"`
-	// Match matches substrings in the upstream error body.
-	Match []string `yaml:"match,omitempty" json:"match,omitempty"`
-	// MatchRegexr matches regular expressions in the upstream error body.
+	Status      int      `yaml:"status,omitempty" json:"status,omitempty"`
+	Match       []string `yaml:"match,omitempty" json:"match,omitempty"`
 	MatchRegexr []string `yaml:"match-regexr,omitempty" json:"match-regexr,omitempty"`
-	// Action specifies the handling behavior: "stop", "stop-and-cooldown", "continue", "continue-and-cooldown".
-	Action string `yaml:"action,omitempty" json:"action,omitempty"`
+	Action      string   `yaml:"action,omitempty" json:"action,omitempty"`
 }
 
-// ClaudeConfig configures provider-wide Claude request behavior.
 type ClaudeConfig struct {
-	// ModelLevelCooling scopes Claude quota cooldowns to the requested model
-	// rather than cooling down the entire credential across all sibling models.
 	ModelLevelCooling bool `yaml:"model-level-cooling" json:"model-level-cooling"`
-	// ToolSearch enables Codex client tool_search on Claude Responses routes:
-	// Anthropic native tool search where the credential supports it, a pre-tool_search
-	// translation elsewhere, and per-credential search advertising in the Codex
-	// catalog. Default false keeps the translation that predates tool_search support.
-	ToolSearch bool `yaml:"tool-search" json:"tool-search"`
+	ToolSearch        bool `yaml:"tool-search" json:"tool-search"`
 }
 
-// DefaultClaudeSessionDatePinDays is the fixed session date pin retention in
-// days, applied while no KV store is active. When a KV store (local bbolt or
-// Home KV) is active, session date pins are persisted permanently instead.
 const DefaultClaudeSessionDatePinDays = 7
 
-// ClaudeHeaderDefaults configures the measured Claude Code software baseline.
-// Verified native requests preserve their entrypoint and software shape only when their
-// Claude Code, package, and runtime versions exactly match this baseline; unmeasured
-// versions use the configured values. Timeout remains a fallback. Stabilized profiles
-// also pin OS and Arch and never learn newer software versions automatically.
-// NativeEntrypoints extends the built-in native Claude Code entrypoint allowlist.
-// AnthropicBetaStrip and AnthropicBetaAppend are exact-name operator overrides applied
-// to the final Anthropic-Beta set.
 type ClaudeHeaderDefaults struct {
 	UserAgent              string   `yaml:"user-agent" json:"user-agent"`
 	PackageVersion         string   `yaml:"package-version" json:"package-version"`
@@ -59,84 +36,30 @@ type ClaudeHeaderDefaults struct {
 	AnthropicBetaAppend    []string `yaml:"anthropic-beta-append,omitempty" json:"anthropic-beta-append,omitempty"`
 }
 
-// CodexHeaderDefaults configures fallback header values injected into Codex
-// model requests for OAuth/file-backed auth when the client omits them.
-// UserAgent applies to HTTP and websocket requests; BetaFeatures only applies to websockets.
 type CodexHeaderDefaults struct {
 	UserAgent    string `yaml:"user-agent" json:"user-agent"`
 	BetaFeatures string `yaml:"beta-features" json:"beta-features"`
 }
 
-// ProxyConnectionPoolConfig configures upstream connection reuse for one api-key
-// credential (group level or per key).
-//
-// Pools are per credential: two API keys never share a connection, and OAuth
-// credentials are not poolable at all. The transport cache is bounded, so a deployment with very many keys degrades to the
-// historical one-transport-per-request behavior instead of growing without limit.
 type ProxyConnectionPoolConfig struct {
-	// Enabled controls whether connection reuse is active for this credential.
-	// Writing the connection-pool block is the opt-in, so an omitted or true
-	// value enables pooling; an explicit false opts a key out of its group pool.
 	Enabled *bool `yaml:"enabled,omitempty" json:"enabled,omitempty"`
 
-	// IdleConnTimeout is how long an idle pooled connection survives before it
-	// is closed. Defaults to "300s". Measured against ollama.com, an idle
-	// connection was still reused after 600s, so 300s sits inside the upstream
-	// window while covering the multi-minute gaps between interactive requests.
-	// Zero or a negative value disables keep-alives, so every request dials
-	// afresh.
 	IdleConnTimeout string `yaml:"idle-conn-timeout,omitempty" json:"idle-conn-timeout,omitempty"`
 
-	// MaxIdleConnsPerHost caps idle connections kept per upstream host.
-	// Defaults to 2, matching net/http's DefaultMaxIdleConnsPerHost. Zero or a
-	// negative value disables keep-alives as well.
 	MaxIdleConnsPerHost *int `yaml:"max-idle-conns-per-host,omitempty" json:"max-idle-conns-per-host,omitempty"`
 }
 
-// CodexConfig configures provider-wide Codex request behavior.
 type CodexConfig struct {
-	// UpstreamRequestCompression enables zstd request bodies for the ChatGPT Codex backend.
-	UpstreamRequestCompression bool `yaml:"upstream-request-compression" json:"upstream-request-compression"`
-	// UpstreamRequestCompressionMinBytes defaults to 1024 when zero or negative.
-	UpstreamRequestCompressionMinBytes int `yaml:"upstream-request-compression-min-bytes,omitempty" json:"upstream-request-compression-min-bytes,omitempty"`
-	// DisableCodexCloaking disables forcing the official Codex identity headers on HTTP/SSE and WebSocket requests.
-	DisableCodexCloaking bool `yaml:"disable-codex-cloaking" json:"disable-codex-cloaking"`
-	// StreamBootstrapBuffering holds back the frames that arrive before generation starts, none of
-	// which the client has seen anything from - the handshake (response.created, response.in_progress,
-	// the websocket metadata frames), keepalive heartbeats, and the *.added announcements of an item
-	// or part that is still empty - until the first generated event arrives. The upstream delivers
-	// server_is_overloaded rejections inside an HTTP 200 stream right after those frames instead of
-	// returning 503 on the wire, so buffering them keeps the downstream response headers uncommitted
-	// long enough to retry on another credential. Trade-off: the response headers are delayed until
-	// the upstream starts generating, which on a slow reasoning turn now means several heartbeat
-	// intervals rather than one, and can trip client or reverse-proxy read timeouts. The hold is
-	// bounded by a frame and a byte budget, not by wall-clock time, and neither budget is advanced
-	// by a websocket peer that sends only control frames or by an upstream that never terminates an
-	// SSE line. Only overload and rate-limit rejections fail over deliberately. A stream that ends
-	// while the bootstrap is still holding ends the attempt rather than reaching the client, and
-	// what follows is pre-existing but now far more likely, since the hold can span the whole
-	// reasoning phase instead of ending at the first keepalive: a clean end with no terminal event
-	// is request-scoped on SSE and stops there, while a websocket close or a transport error on
-	// either transport is not, so the request may be retried on another credential.
-	// Default is false.
-	StreamBootstrapBuffering bool `yaml:"stream-bootstrap-buffering" json:"stream-bootstrap-buffering"`
-	// StreamBootstrapTimeout specifies an optional maximum duration to hold back uncommitted response
-	// headers during bootstrap buffering before releasing the stream to the client.
-	// Defaults to "0" (unlimited time, relying purely on the 48-frame and 1MB byte bounds).
-	// When set (e.g. "20s"), the stream is released once the time ceiling is reached, avoiding
-	// reverse-proxy timeouts (e.g. Nginx 60s proxy_read_timeout).
-	StreamBootstrapTimeout string `yaml:"stream-bootstrap-timeout,omitempty" json:"stream-bootstrap-timeout,omitempty"`
-	// OrphanDelegationCompatibility enables opt-in compatibility for orphan Codex delegation outputs.
-	OrphanDelegationCompatibility bool `yaml:"orphan-delegation-compatibility" json:"orphan-delegation-compatibility"`
-	// ModelLevelCooling scopes Codex usage_limit_reached quota cooldowns to the requested model
-	// rather than cooling down the entire credential across all sibling models.
-	ModelLevelCooling bool `yaml:"model-level-cooling" json:"model-level-cooling"`
-	// ResponseSteering enables full-duplex Codex WebSockets, bound to one
-	// upstream model/account/socket for their entire lifetime. Default is false.
-	ResponseSteering bool `yaml:"response-steering" json:"response-steering"`
+	UpstreamRequestCompression         bool   `yaml:"upstream-request-compression" json:"upstream-request-compression"`
+	UpstreamRequestCompressionMinBytes int    `yaml:"upstream-request-compression-min-bytes,omitempty" json:"upstream-request-compression-min-bytes,omitempty"`
+	DisableCodexCloaking               bool   `yaml:"disable-codex-cloaking" json:"disable-codex-cloaking"`
+	StreamBootstrapBuffering           bool   `yaml:"stream-bootstrap-buffering" json:"stream-bootstrap-buffering"`
+	StreamBootstrapTimeout             string `yaml:"stream-bootstrap-timeout,omitempty" json:"stream-bootstrap-timeout,omitempty"`
+	OrphanDelegationCompatibility      bool   `yaml:"orphan-delegation-compatibility" json:"orphan-delegation-compatibility"`
+	ModelLevelCooling                  bool   `yaml:"model-level-cooling" json:"model-level-cooling"`
+	ResponseSteering                   bool   `yaml:"response-steering" json:"response-steering"`
 }
 
-// RequestCompressionMinBytes returns the minimum request size eligible for compression.
 func (c *CodexConfig) RequestCompressionMinBytes() int {
 	if c == nil || c.UpstreamRequestCompressionMinBytes <= 0 {
 		return 1024
@@ -144,20 +67,12 @@ func (c *CodexConfig) RequestCompressionMinBytes() int {
 	return c.UpstreamRequestCompressionMinBytes
 }
 
-// DefaultSignInWithChatGPTIdentifier is the default identifier (agent_name_hint and User-Agent prefix)
-// used for Codex Sign in with ChatGPT (SIWC) OAuth authorization and API requests.
 const DefaultSignInWithChatGPTIdentifier = "CLIProxyAPI"
 
-// DefaultCodexStreamBootstrapTimeout is the default maximum duration to buffer bootstrap events.
-// By default, it is 0 (unlimited time, relying purely on the 48-frame and 1MB byte bounds).
 const DefaultCodexStreamBootstrapTimeout = 0
 
 const maxBootstrapTimeoutSeconds = int64(math.MaxInt64 / time.Second)
 
-// StreamBootstrapTimeoutDuration returns the maximum duration to buffer bootstrap events.
-// Defaults to 0 (unlimited time, relying purely on the 48-frame and 1MB byte bounds).
-// If explicitly set to a positive duration (e.g. "10s", "500ms", "15"), returns that duration.
-// If set to "0", "0s", "none", "unlimited", "disabled", "off", "never", or invalid strings, returns 0.
 func (c *CodexConfig) StreamBootstrapTimeoutDuration() time.Duration {
 	if c == nil {
 		return DefaultCodexStreamBootstrapTimeout
@@ -178,22 +93,15 @@ func (c *CodexConfig) StreamBootstrapTimeoutDuration() time.Duration {
 	return DefaultCodexStreamBootstrapTimeout
 }
 
-// PprofConfig holds pprof HTTP server settings.
 type PprofConfig struct {
-	// Enable toggles the pprof HTTP debug server.
-	Enable bool `yaml:"enable" json:"enable"`
-	// Addr is the host:port address for the pprof HTTP server.
-	Addr string `yaml:"addr" json:"addr"`
+	Enable bool   `yaml:"enable" json:"enable"`
+	Addr   string `yaml:"addr" json:"addr"`
 }
 
-// KVStoreConfig holds configuration for the local persistent bbolt KV store.
 type KVStoreConfig struct {
-	// Path is the file system path to the bbolt database file.
-	// When empty, it defaults to "<auth-dir>/kv.db".
 	Path string `yaml:"path,omitempty" json:"path,omitempty"`
 }
 
-// EffectivePath returns the trimmed Path or DefaultKVStorePath ("kv.db") when empty.
 func (c KVStoreConfig) EffectivePath() string {
 	if trimmed := strings.TrimSpace(c.Path); trimmed != "" {
 		return trimmed
@@ -201,9 +109,6 @@ func (c KVStoreConfig) EffectivePath() string {
 	return DefaultKVStorePath
 }
 
-// EffectivePathForAuthDir returns the trimmed Path when explicitly configured,
-// or joins the given authDir (falling back to DefaultAuthDir when authDir is empty)
-// with DefaultKVStorePath ("<auth-dir>/kv.db").
 func (c KVStoreConfig) EffectivePathForAuthDir(authDir string) string {
 	if trimmed := strings.TrimSpace(c.Path); trimmed != "" {
 		return trimmed
@@ -215,7 +120,6 @@ func (c KVStoreConfig) EffectivePathForAuthDir(authDir string) string {
 	return filepath.Join(baseDir, DefaultKVStorePath)
 }
 
-// EffectiveKVStorePath returns the configured KVStore.Path or "<auth-dir>/kv.db" when empty.
 func (cfg *Config) EffectiveKVStorePath() string {
 	if cfg == nil {
 		return filepath.Join(DefaultAuthDir, DefaultKVStorePath)
@@ -223,62 +127,33 @@ func (cfg *Config) EffectiveKVStorePath() string {
 	return cfg.KVStore.EffectivePathForAuthDir(cfg.AuthDir)
 }
 
-// RemoteManagement holds management API configuration under 'remote-management'.
 type RemoteManagement struct {
-	// SecretKey is the management key (plaintext or bcrypt hashed). YAML key intentionally 'secret-key'.
 	SecretKey string `yaml:"secret-key"`
 }
 
-// RoutingConfig configures how credentials are selected for requests.
-// Session affinity is always on: explicit Claude Code, Codex, OpenCode, and pi
-// session headers are preferred, followed by prompt_cache_key, Responses
-// conversation IDs, legacy body IDs, execution or derived session identity,
-// and the message-content hash fallback. Bindings live for one hour, subagents
-// inherit their parent binding, and automatic failover applies when the bound
-// auth becomes unavailable.
 type RoutingConfig struct {
-	// SessionAffinityRebindOn controls which credential failures rebind an established session
-	// to the failover credential.
-	// Supported values:
-	//   - "any" (default): any credential-attributed failure unbinds and rebinds on failover.
-	//   - "quota": transient errors (408, 5xx, empty stream, buffer limit) fail over for that
-	//     request only while keeping the session bound to its original credential; quota and
-	//     auth errors (429, 401/402/403, 404/model support, invalid_grant) rebind as normal.
-	//   - "never": never move or fail over an established session to another credential;
-	//     keep the binding and return the error (or retry the same credential) instead.
 	SessionAffinityRebindOn string `yaml:"session-affinity-rebind-on,omitempty" json:"session-affinity-rebind-on,omitempty"`
 }
 
-// OAuthModelAlias defines a model ID alias for a specific channel.
-// It maps the upstream model name (Name) to the client-visible alias (Alias).
-// When Fork is true, the alias is added as an additional model in listings while
-// keeping the original model ID available.
 type OAuthModelAlias struct {
 	Name  string `yaml:"name" json:"name"`
 	Alias string `yaml:"alias" json:"alias"`
 	Fork  bool   `yaml:"fork,omitempty" json:"fork,omitempty"`
 
-	// DisplayName is the optional human-readable name shown in model catalogs.
 	DisplayName string `yaml:"display-name,omitempty" json:"display-name,omitempty"`
 
 	ForceMapping bool `yaml:"force-mapping,omitempty" json:"force-mapping,omitempty"`
 }
 
-// OAuthModelSetting defines provider/channel model settings (such as context window overrides) for OAuth credentials.
 type OAuthModelSetting struct {
 	Name  string `yaml:"name" json:"name"`
 	Alias string `yaml:"alias,omitempty" json:"alias,omitempty"`
 
-	// MaxContextLength overrides the context window advertised to Codex clients.
 	MaxContextLength int `yaml:"max-context-length,omitempty" json:"max-context-length,omitempty"`
 }
 
-// GetMaxContextLength returns the configured maximum context length override.
 func (s OAuthModelSetting) GetMaxContextLength() int { return s.MaxContextLength }
 
-// ResolveOAuthModelSetting finds the best matching OAuthModelSetting for a given model.
-// An exact Alias match on the model ID takes precedence over a general Name match.
-// Within the same match specificity, later entries in the slice override earlier ones.
 func ResolveOAuthModelSetting(settings []OAuthModelSetting, modelID, metadataModelID, modelName string) *OAuthModelSetting {
 	if len(settings) == 0 {
 		return nil
@@ -311,53 +186,31 @@ func ResolveOAuthModelSetting(settings []OAuthModelSetting, modelID, metadataMod
 	return nameMatch
 }
 
-// PayloadConfig defines default and override parameter rules applied to provider payloads.
 type PayloadConfig struct {
-	// Default defines rules that only set parameters when they are missing in the payload.
-	Default []PayloadRule `yaml:"default" json:"default"`
-	// DefaultRaw defines rules that set raw JSON values only when they are missing.
-	DefaultRaw []PayloadRule `yaml:"default-raw" json:"default-raw"`
-	// Override defines rules that always set parameters, overwriting any existing values.
-	Override []PayloadRule `yaml:"override" json:"override"`
-	// OverrideRaw defines rules that always set raw JSON values, overwriting any existing values.
-	OverrideRaw []PayloadRule `yaml:"override-raw" json:"override-raw"`
-	// Filter defines rules that remove parameters from the payload by JSON path.
-	Filter []PayloadFilterRule `yaml:"filter" json:"filter"`
+	Default     []PayloadRule       `yaml:"default" json:"default"`
+	DefaultRaw  []PayloadRule       `yaml:"default-raw" json:"default-raw"`
+	Override    []PayloadRule       `yaml:"override" json:"override"`
+	OverrideRaw []PayloadRule       `yaml:"override-raw" json:"override-raw"`
+	Filter      []PayloadFilterRule `yaml:"filter" json:"filter"`
 }
 
-// PayloadFilterRule describes a rule to remove specific JSON paths from matching model payloads.
 type PayloadFilterRule struct {
-	// Models lists model entries with name pattern and protocol constraint.
 	Models []PayloadModelRule `yaml:"models" json:"models"`
-	// Params lists JSON paths (gjson/sjson syntax) to remove from the payload.
-	Params []string `yaml:"params" json:"params"`
+	Params []string           `yaml:"params" json:"params"`
 }
 
-// PayloadRule describes a single rule targeting a list of models with parameter updates.
 type PayloadRule struct {
-	// Models lists model entries with name pattern and protocol constraint.
 	Models []PayloadModelRule `yaml:"models" json:"models"`
-	// Params maps JSON paths (gjson/sjson syntax) to values written into the payload.
-	// For *-raw rules, values are treated as raw JSON fragments (strings are used as-is).
-	Params map[string]any `yaml:"params" json:"params"`
+	Params map[string]any     `yaml:"params" json:"params"`
 }
 
-// PayloadModelRule ties a model name pattern to a specific translator protocol.
 type PayloadModelRule struct {
-	// Name is the model name or wildcard pattern (e.g., "gpt-*", "*-5", "claude-*").
-	Name string `yaml:"name" json:"name"`
-	// Protocol restricts the rule to a specific translator format (e.g., "claude", "responses").
-	Protocol string `yaml:"protocol" json:"protocol"`
-	// Headers restricts the rule to requests whose headers match all configured wildcard patterns.
-	Headers map[string]string `yaml:"headers" json:"headers"`
-	// FromProtocol restricts the rule to a specific source protocol (e.g., "claude", "responses").
-	FromProtocol string `yaml:"from-protocol" json:"from-protocol"`
-	// Match requires payload JSON paths to equal the configured values.
-	Match []map[string]any `yaml:"match" json:"match"`
-	// NotMatch requires payload JSON paths to not equal the configured values.
-	NotMatch []map[string]any `yaml:"not-match" json:"not-match"`
-	// Exist requires payload JSON paths to exist and not be null.
-	Exist []string `yaml:"exist" json:"exist"`
-	// NotExist requires payload JSON paths to be missing or null.
-	NotExist []string `yaml:"not-exist" json:"not-exist"`
+	Name         string            `yaml:"name" json:"name"`
+	Protocol     string            `yaml:"protocol" json:"protocol"`
+	Headers      map[string]string `yaml:"headers" json:"headers"`
+	FromProtocol string            `yaml:"from-protocol" json:"from-protocol"`
+	Match        []map[string]any  `yaml:"match" json:"match"`
+	NotMatch     []map[string]any  `yaml:"not-match" json:"not-match"`
+	Exist        []string          `yaml:"exist" json:"exist"`
+	NotExist     []string          `yaml:"not-exist" json:"not-exist"`
 }

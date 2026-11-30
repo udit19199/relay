@@ -17,20 +17,14 @@ import (
 	translatorreg "github.com/udit19199/relay/internal/translator/registry"
 )
 
-// RewriteCodexMultiAgentV2InputDoc converts official Codex multi-agent input into
-// standard Responses API messages in place on doc when multi-agent v2 optimization is enabled.
 func RewriteCodexMultiAgentV2InputDoc(doc *ojson.Doc, ctx context.Context, headers http.Header, cfg *config.Config) bool {
 	return multiagentv2.RewriteCodexMultiAgentV2InputDoc(doc, ctx, headers, cfg)
 }
 
-// RewriteCodexOrphanDelegationInputDoc converts orphan Codex delegation outputs into
-// standard user messages in place on doc when orphan delegation compatibility is enabled.
 func RewriteCodexOrphanDelegationInputDoc(doc *ojson.Doc, ctx context.Context, headers http.Header, cfg *config.Config) bool {
 	return multiagentv2.RewriteCodexOrphanDelegationInputForConfigDoc(doc, ctx, headers, cfg)
 }
 
-// TranslateRequestWithCodexMultiAgentV2 normalizes official Codex multi-agent
-// input before translating it to a non-Codex target protocol.
 func TranslateRequestWithCodexMultiAgentV2(ctx context.Context, headers http.Header, cfg *config.Config, from, to translatorreg.Format, model string, payload []byte, stream bool) []byte {
 	if IsCodexUserAgent(headers) {
 		payload = NormalizeCodexToolIntegerTypes(payload, headers)
@@ -38,36 +32,22 @@ func TranslateRequestWithCodexMultiAgentV2(ctx context.Context, headers http.Hea
 	return multiagentv2.TranslateRequestWithCodexMultiAgentV2(ctx, headers, cfg, from, to, model, payload, stream)
 }
 
-// TranslateRequestEnvelopeWithCodexMultiAgentV2 normalizes official Codex
-// multi-agent input while preserving the complete request envelope.
 func TranslateRequestEnvelopeWithCodexMultiAgentV2(ctx context.Context, headers http.Header, cfg *config.Config, from, to translatorreg.Format, req translatorreg.RequestEnvelope) translatorreg.RequestEnvelope {
 	return multiagentv2.TranslateRequestEnvelopeWithCodexMultiAgentV2(ctx, headers, cfg, from, to, req)
 }
 
-// TranslateRequestPairWithCodexMultiAgentV2 translates the untouched baseline
-// payload and the working payload that later stages mutate in place. Executors
-// normally assign the original payload to the request before translating, so the
-// same input is translated once, then copied into a
-// separate working buffer. This avoids a full
-// extra pass over payloads that can reach tens of megabytes.
 func TranslateRequestPairWithCodexMultiAgentV2(ctx context.Context, headers http.Header, cfg *config.Config, from, to translatorreg.Format, model string, originalPayload, requestPayload []byte, stream bool) (original, working []byte) {
 	req := translatorreg.RequestEnvelope{Format: from, Model: model, Stream: stream}
 	original, working, _ = TranslateRequestEnvelopePairWithCodexMultiAgentV2(ctx, headers, cfg, from, to, req, originalPayload, requestPayload)
 	return original, working
 }
 
-// TranslateRequestEnvelopePairWithCodexMultiAgentV2 translates the baseline and
-// working payload while preserving request-scoped metadata in req. The returned
-// error is the one for the working payload, which is the payload sent upstream;
-// a failure of the baseline alone never rejects a working payload that translated.
 func TranslateRequestEnvelopePairWithCodexMultiAgentV2(ctx context.Context, headers http.Header, cfg *config.Config, from, to translatorreg.Format, req translatorreg.RequestEnvelope, originalPayload, requestPayload []byte) (original, working []byte, err error) {
 	originalReq := req
 	originalReq.Body = originalPayload
 	originalTranslated := TranslateRequestEnvelopeWithCodexMultiAgentV2(ctx, headers, cfg, from, to, originalReq)
 	original = originalTranslated.Body
 	if sameByteSlice(originalPayload, requestPayload) {
-		// The caller mutates the working copy, so it must not share the baseline array.
-		// A single translation serves both payloads, so its error is the working error.
 		return original, append([]byte(nil), original...), originalTranslated.Err
 	}
 	workingReq := req
@@ -76,9 +56,6 @@ func TranslateRequestEnvelopePairWithCodexMultiAgentV2(ctx context.Context, head
 	return original, workingTranslated.Body, workingTranslated.Err
 }
 
-// sameByteSlice reports whether both slices describe the same bytes of the same
-// backing array. It compares identity rather than content so the check stays
-// constant time on large payloads.
 func sameByteSlice(a, b []byte) bool {
 	if len(a) != len(b) {
 		return false
@@ -89,14 +66,11 @@ func sameByteSlice(a, b []byte) bool {
 	return &a[0] == &b[0]
 }
 
-// TranslateRequestPairWithAPIKeyModelCompatibility avoids translating identical
-// inputs twice while retaining separate buffers.
 func TranslateRequestPairWithAPIKeyModelCompatibility(ctx context.Context, headers http.Header, cfg *config.Config, from, to translatorreg.Format, model string, originalPayload, requestPayload []byte, stream, isCompat bool) (original, working []byte) {
 	original, working, _ = translateRequestPairWithAPIKeyModelCompatibility(ctx, headers, cfg, from, to, model, originalPayload, requestPayload, stream, isCompat)
 	return original, working
 }
 
-// TranslateRequestPairReturningError reports a content part the target cannot represent.
 func TranslateRequestPairReturningError(ctx context.Context, headers http.Header, cfg *config.Config, from, to translatorreg.Format, model string, originalPayload, requestPayload []byte, stream, isCompat bool) ([]byte, []byte, error) {
 	return translateRequestPairWithAPIKeyModelCompatibility(ctx, headers, cfg, from, to, model, originalPayload, requestPayload, stream, isCompat)
 }
@@ -104,34 +78,25 @@ func TranslateRequestPairReturningError(ctx context.Context, headers http.Header
 func translateRequestPairWithAPIKeyModelCompatibility(ctx context.Context, headers http.Header, cfg *config.Config, from, to translatorreg.Format, model string, originalPayload, requestPayload []byte, stream, isCompat bool) (original, working []byte, err error) {
 	original, err = translateRequestWithAPIKeyModelCompatibilityForExecutor(ctx, headers, cfg, "", from, to, model, originalPayload, stream, isCompat)
 	if sameByteSlice(originalPayload, requestPayload) {
-		// A single translation serves both payloads, so its error is the working error.
 		return original, append([]byte(nil), original...), err
 	}
-	// Only the working payload is sent upstream, so only its error counts.
 	working, err = translateRequestWithAPIKeyModelCompatibilityForExecutor(ctx, headers, cfg, "", from, to, model, requestPayload, stream, isCompat)
 	return original, working, err
 }
 
-// TranslateRequestWithAPIKeyModelCompatibility applies compatibility-aware
-// request translators when a configured API-key model enables compatibility mode.
 func TranslateRequestWithAPIKeyModelCompatibility(ctx context.Context, headers http.Header, cfg *config.Config, from, to translatorreg.Format, model string, payload []byte, stream, isCompat bool) []byte {
 	return TranslateRequestWithAPIKeyModelCompatibilityForExecutor(ctx, headers, cfg, "", from, to, model, payload, stream, isCompat)
 }
 
-// TranslateRequestWithAPIKeyModelCompatibilityForExecutor applies compatibility-aware
-// request translation while preserving the actual target executor's schema policy.
 func TranslateRequestWithAPIKeyModelCompatibilityForExecutor(ctx context.Context, headers http.Header, cfg *config.Config, targetExecutor string, from, to translatorreg.Format, model string, payload []byte, stream, isCompat bool) []byte {
 	body, _ := translateRequestWithAPIKeyModelCompatibilityForExecutor(ctx, headers, cfg, targetExecutor, from, to, model, payload, stream, isCompat)
 	return body
 }
 
-// TranslateRequestReturningError reports a content part the target cannot represent.
 func TranslateRequestReturningError(ctx context.Context, headers http.Header, cfg *config.Config, from, to translatorreg.Format, model string, payload []byte, stream, isCompat bool) ([]byte, error) {
 	return TranslateRequestReturningErrorForExecutor(ctx, headers, cfg, "", from, to, model, payload, stream, isCompat)
 }
 
-// TranslateRequestReturningErrorForExecutor reports a content part the target
-// cannot represent while preserving the actual target executor's schema policy.
 func TranslateRequestReturningErrorForExecutor(ctx context.Context, headers http.Header, cfg *config.Config, targetExecutor string, from, to translatorreg.Format, model string, payload []byte, stream, isCompat bool) ([]byte, error) {
 	return translateRequestWithAPIKeyModelCompatibilityForExecutor(ctx, headers, cfg, targetExecutor, from, to, model, payload, stream, isCompat)
 }
@@ -189,15 +154,10 @@ func translateRequestWithAPIKeyModelCompatibilityForExecutor(ctx context.Context
 	return translated, convertErr
 }
 
-// HasCodexMultiAgentV2NamespaceConflictDoc reports whether doc defines
-// the reserved optimized namespace, which must remain untouched.
 func HasCodexMultiAgentV2NamespaceConflictDoc(doc *ojson.Doc) bool {
 	return multiagentv2.HasCodexMultiAgentV2NamespaceConflictDoc(doc)
 }
 
-// OptimizeCodexMultiAgentV2RequestForAuthDoc applies the standard Codex MultiAgentV2
-// request optimization in place on doc and reports whether the collaboration namespace
-// was renamed for upstream use.
 func OptimizeCodexMultiAgentV2RequestForAuthDoc(doc *ojson.Doc, ctx context.Context, headers http.Header, cfg *config.Config, auth *coreauth.Auth, isCompat bool) bool {
 	if doc == nil || doc.Len() == 0 {
 		return false
@@ -213,14 +173,10 @@ func OptimizeCodexMultiAgentV2RequestForAuthDoc(doc *ojson.Doc, ctx context.Cont
 	return optimized
 }
 
-// RestoreCodexMultiAgentV2Response restores optimized collaboration namespace
-// values before an upstream response is translated and returned to the client.
 func RestoreCodexMultiAgentV2Response(payload []byte, optimized bool) []byte {
 	return multiagentv2.RestoreCodexMultiAgentV2Response(payload, optimized)
 }
 
-// translateRequestWithCodexMultiAgentV2Checked is the multi-agent translation that
-// keeps the envelope failure instead of dropping it with the body.
 func translateRequestWithCodexMultiAgentV2Checked(ctx context.Context, headers http.Header, cfg *config.Config, from, to translatorreg.Format, model string, payload []byte, stream bool) ([]byte, error) {
 	translated := multiagentv2.TranslateRequestEnvelopeWithCodexMultiAgentV2(ctx, headers, cfg, from, to, translatorreg.RequestEnvelope{Format: from, Model: model, Stream: stream, Body: payload})
 	return translated.Body, translated.Err

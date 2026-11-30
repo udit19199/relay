@@ -10,15 +10,12 @@ import (
 	"github.com/udit19199/relay/internal/config"
 )
 
-// BuildConfigChangeDetails computes a redacted, human-readable list of config changes.
-// Secrets are never printed; only structural or non-sensitive fields are surfaced.
 func BuildConfigChangeDetails(oldCfg, newCfg *config.Config) []string {
 	changes := make([]string, 0, 16)
 	if oldCfg == nil || newCfg == nil {
 		return changes
 	}
 
-	// Simple scalars
 	if oldCfg.Client.Codex.EnableApplyPatch != newCfg.Client.Codex.EnableApplyPatch {
 		changes = append(changes, fmt.Sprintf("client.codex.enable-apply-patch: %t -> %t", oldCfg.Client.Codex.EnableApplyPatch, newCfg.Client.Codex.EnableApplyPatch))
 	}
@@ -53,8 +50,6 @@ func BuildConfigChangeDetails(oldCfg, newCfg *config.Config) []string {
 		changes = append(changes, fmt.Sprintf("proxy-url: %s -> %s", formatProxyURL(oldCfg.ProxyURL), formatProxyURL(newCfg.ProxyURL)))
 	}
 
-	// Quota-exceeded behavior
-
 	if oldCfg.Codex.DisableCodexCloaking != newCfg.Codex.DisableCodexCloaking {
 		changes = append(changes, fmt.Sprintf("codex.disable-codex-cloaking: %t -> %t", oldCfg.Codex.DisableCodexCloaking, newCfg.Codex.DisableCodexCloaking))
 	}
@@ -86,7 +81,6 @@ func BuildConfigChangeDetails(oldCfg, newCfg *config.Config) []string {
 		changes = appendPayloadConfigChanges(changes, oldCfg.Payload, newCfg.Payload)
 	}
 
-	// API keys (redacted) and counts
 	if len(oldCfg.APIKeys) != len(newCfg.APIKeys) {
 		changes = append(changes, fmt.Sprintf("api-keys count: %d -> %d", len(oldCfg.APIKeys), len(newCfg.APIKeys)))
 	} else if !reflect.DeepEqual(trimStrings(oldCfg.APIKeys), trimStrings(newCfg.APIKeys)) {
@@ -105,7 +99,6 @@ func BuildConfigChangeDetails(oldCfg, newCfg *config.Config) []string {
 		changes = append(changes, entries...)
 	}
 
-	// Remote management (never print the key)
 	if oldCfg.RemoteManagement.SecretKey != newCfg.RemoteManagement.SecretKey {
 		switch {
 		case oldCfg.RemoteManagement.SecretKey == "" && newCfg.RemoteManagement.SecretKey != "":
@@ -116,8 +109,6 @@ func BuildConfigChangeDetails(oldCfg, newCfg *config.Config) []string {
 			changes = append(changes, "remote-management.secret-key: updated")
 		}
 	}
-
-	// OpenAI compatibility providers (summarized)
 
 	return changes
 }
@@ -229,7 +220,6 @@ func formatURL(raw string) string {
 	host := strings.TrimSpace(parsed.Host)
 	scheme := strings.TrimSpace(parsed.Scheme)
 	if host == "" {
-		// Allow host:port style without scheme.
 		parsed2, err2 := url.Parse("http://" + trimmed)
 		if err2 == nil {
 			host = strings.TrimSpace(parsed2.Host)

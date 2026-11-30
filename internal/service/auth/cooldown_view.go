@@ -6,8 +6,6 @@ import (
 	"time"
 )
 
-// CooldownView describes an unexpired local retry restriction, not overall
-// credential availability. It contains no credential metadata or raw errors.
 type CooldownView struct {
 	Scope            string    `json:"scope"`
 	ModelKey         string    `json:"model_key,omitempty"`
@@ -18,17 +16,11 @@ type CooldownView struct {
 	HTTPStatus       int       `json:"http_status,omitempty"`
 }
 
-// CooldownSnapshotForAuth projects a detached auth snapshot without mutating it.
-// It reports timers even when another restriction (such as disablement or an
-// expired token) also prevents execution. An empty result does not imply that
-// the credential is usable. Callers must handle unavailable/remote state separately.
 func CooldownSnapshotForAuth(auth *Auth, now time.Time) []CooldownView {
 	views := make([]CooldownView, 0)
 	if auth == nil {
 		return views
 	}
-	// Match the explicit credential-wide gate in isAuthBlockedForModel. Other
-	// auth-level fields can be model aggregates and must not become global gates.
 	if auth.Quota.Exceeded && auth.Quota.Reason == "credential_quota" && auth.Quota.NextRecoverAt.After(now) {
 		views = append(views, newCooldownView("credential", "", auth.Quota.NextRecoverAt, now, auth.Quota, auth.StatusMessage, auth.LastError))
 	} else if len(auth.ModelStates) == 0 {
@@ -37,7 +29,6 @@ func CooldownSnapshotForAuth(auth *Auth, now time.Time) []CooldownView {
 		}
 	}
 
-	// Sorting source keys makes ties deterministic after selector precedence.
 	keys := make([]string, 0, len(auth.ModelStates))
 	for key := range auth.ModelStates {
 		keys = append(keys, key)
@@ -97,8 +88,6 @@ func newCooldownView(scope, model string, next, now time.Time, quota QuotaState,
 		Scope: scope, ModelKey: model, Reason: "unknown",
 		RetryAt: next.UTC(), RemainingSeconds: seconds,
 	}
-	// A shorter quota window must not label a longer non-quota retry timer.
-	// Zero recovery times can occur in legacy quota state with only a retry time.
 	if quota.Exceeded && (quota.NextRecoverAt.IsZero() || !quota.NextRecoverAt.Before(next)) {
 		switch quota.Reason {
 		case "credential_quota", "quota":
@@ -109,7 +98,6 @@ func newCooldownView(scope, model string, next, now time.Time, quota QuotaState,
 	}
 	propagatedQuota := quota.Exceeded && quota.Reason == "credential_quota"
 	if view.Reason == "credential_quota" {
-		// The credential-wide gate takes precedence over stale sibling errors.
 		return view
 	}
 	if (view.Reason == "quota" || view.Reason == "cloudflare_challenge") && quota.BackoffLevel >= 0 {
@@ -123,8 +111,6 @@ func newCooldownView(scope, model string, next, now time.Time, quota QuotaState,
 	if view.Reason == "unknown" {
 		view.Reason = cooldownStatusReason(statusMessage)
 	}
-	// Propagation does not replace sibling errors. Avoid attributing a stale
-	// error status to that quota failure, even if a longer retry timer survives.
 	if !propagatedQuota && lastErr != nil && lastErr.HTTPStatus >= 400 && lastErr.HTTPStatus <= 599 && errorReason == view.Reason {
 		view.HTTPStatus = lastErr.HTTPStatus
 	}
@@ -163,8 +149,6 @@ func cooldownErrorReason(err *Error) string {
 }
 
 func cooldownStatusReason(message string) string {
-	// Only exact known markers can become public reason codes. Never return
-	// arbitrary status messages, error codes, or upstream response bodies.
 	switch strings.TrimSpace(message) {
 	case "quota", "quota exhausted":
 		return "quota"

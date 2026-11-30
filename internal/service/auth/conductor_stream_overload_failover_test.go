@@ -12,8 +12,6 @@ import (
 	coreexecutor "github.com/udit19199/relay/internal/service/executor"
 )
 
-// registerOverloadAuths registers n active codex credentials with descending priority so the
-// selection order is deterministic, and returns their IDs in expected pick order.
 func registerOverloadAuths(t *testing.T, m *Manager, n int) []string {
 	t.Helper()
 	reg := registry.GetGlobalRegistry()
@@ -21,10 +19,9 @@ func registerOverloadAuths(t *testing.T, m *Manager, n int) []string {
 	for i := 0; i < n; i++ {
 		id := fmt.Sprintf("auth-overload-%d", i+1)
 		auth := &Auth{
-			ID:       id,
-			Provider: "codex",
-			Status:   StatusActive,
-			// Higher priority is picked first, so descending values keep the order stable.
+			ID:         id,
+			Provider:   "codex",
+			Status:     StatusActive,
 			Attributes: map[string]string{"priority": fmt.Sprintf("%d", 100-i)},
 		}
 		reg.RegisterClient(id, "codex", []*registry.ModelInfo{{ID: "gpt-5.6-terra"}})
@@ -66,10 +63,6 @@ func successStreamResult() *coreexecutor.StreamResult {
 	}
 }
 
-// With stream-bootstrap-buffering enabled the codex executor returns the overload rejection
-// synchronously instead of relaying it in-stream. This test pins the operational question: with
-// request-retry=5 and max-retry-credentials=6, do three consecutive overloaded accounts get
-// skipped so the fourth credential serves the request?
 func TestExecuteStream_BootstrapOverload_SkipsConsecutiveOverloadedCredentials(t *testing.T) {
 
 	m := NewManager(nil, nil, nil)
@@ -174,12 +167,9 @@ func TestExecuteStream_BootstrapCapacity_SkipsConsecutiveOverloadedCredentials(t
 	}
 }
 
-// The credential budget must be honoured: when every credential is overloaded the request fails
-// after max-retry-credentials attempts rather than looping forever.
 func TestExecuteStream_BootstrapOverload_StopsAtCredentialBudget(t *testing.T) {
 
 	m := NewManager(nil, nil, nil)
-	// Six credentials exist and only four may be attempted in one round.
 	m.SetRetryConfig(5, 0)
 	registerOverloadAuths(t, m, 6)
 
@@ -212,8 +202,6 @@ func TestExecuteStream_BootstrapOverload_StopsAtCredentialBudget(t *testing.T) {
 	if attempts == 0 {
 		t.Fatal("expected at least one attempt")
 	}
-	// A no-wait retry round may consume the remaining two credentials after the
-	// first four-credential sweep, but it must not exceed the available set.
 	if attempts < 4 || attempts > 6 {
 		t.Fatalf("attempts = %d, want between 4 and 6", attempts)
 	}

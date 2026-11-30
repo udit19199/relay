@@ -76,8 +76,6 @@ func TestGenerateFromContextHonorsExplicitFalse(t *testing.T) {
 }
 
 func TestRecordOmittedGenerateIsEnabled(t *testing.T) {
-	// Existing callers construct Record without setting Generate.
-	// Omission must remain distinguishable from explicit false and default to true.
 	record := Record{
 		Provider: "openai",
 		Model:    "gpt-5.4",
@@ -199,7 +197,6 @@ func (p *notifyUsageConsumer) HandleUsage(_ context.Context, _ Record) {
 }
 
 type retainedRequestPayload struct {
-	// Large enough to get its own allocation, so the weak pointer tracks it alone.
 	data [64 << 10]byte //nolint:unused
 }
 

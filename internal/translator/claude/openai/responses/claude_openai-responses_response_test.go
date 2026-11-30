@@ -1343,7 +1343,6 @@ func TestConvertClaudeResponseToOpenAIResponses_MaxTokensWithWebSearchEmitsIncom
 		t.Fatalf("response.output.0.status = %q, want incomplete", got)
 	}
 
-	// Non-stream
 	raw := []byte(strings.Join([]string{
 		`data: {"type":"message_start","message":{"id":"msg_ws_incomplete","usage":{"input_tokens":10,"output_tokens":0}}}`,
 		`data: {"type":"content_block_start","index":0,"content_block":{"type":"server_tool_use","id":"srv_1","name":"web_search"}}`,
@@ -2265,7 +2264,6 @@ func TestApplyPatchClaudeSnapshotAfterItemCompletion(t *testing.T) {
 		{"equivalent reencoded snapshot", ` { "input" : "\u0078" } `, false},
 		{"placeholder after item completion", `{}`, false},
 	} {
-		// Reproduce the six-step sequence with a second, still-open patch call.
 		chunks := [][]byte{
 			applyPatchClaudeStart(0, "c1", "apply_patch"),
 			applyPatchClaudeFragment(0, `{"input":"x"}`),
@@ -2427,10 +2425,6 @@ func TestApplyPatchClaudeSuccessfulTerminalSealsState(t *testing.T) {
 	}
 }
 
-// The request body is picked and validated once when the per-stream state is
-// created; later chunks reuse that pinned copy for tool metadata and the
-// completed event instead of re-picking (and re-validating) the full body on
-// every chunk. Regression test for issue #6665.
 func TestConvertClaudeResponseToOpenAIResponses_PinsRequestPerStream(t *testing.T) {
 	originalRequest := []byte(`{
 		"model":"gpt-test",
@@ -2450,9 +2444,6 @@ func TestConvertClaudeResponseToOpenAIResponses_PinsRequestPerStream(t *testing.
 	var param any
 	var added, completed ojson.Result
 	for i, chunk := range chunks {
-		// Only the first chunk carries the request copy; the pinned state
-		// must keep tool metadata and completed-event fields working even
-		// when later chunks do not carry the request again.
 		var requestForChunk []byte
 		if i == 0 {
 			requestForChunk = originalRequest
@@ -2485,7 +2476,6 @@ func TestConvertClaudeResponseToOpenAIResponses_PinsRequestPerStream(t *testing.
 }
 
 func BenchmarkConvertClaudeResponseToOpenAIResponses_TextDelta(b *testing.B) {
-	// A 64 KiB request body, as a Codex session with a long history sends.
 	request := []byte(`{"model":"claude-test","instructions":"` + strings.Repeat("x", 64*1024) + `","tools":[{"name":"shell","description":"run","input_schema":{"type":"object"}}]}`)
 	start := []byte(`data: {"type":"message_start","message":{"id":"msg_1"}}`)
 	blockStart := []byte(`data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`)

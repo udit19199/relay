@@ -9,8 +9,6 @@ import (
 	"github.com/udit19199/relay/internal/util"
 )
 
-// ClaudeMessagesJSONToSSE adapts a native Messages response for the existing SSE
-// aggregators and returns its model. SSE and other payloads pass through unchanged.
 func ClaudeMessagesJSONToSSE(rawJSON []byte) ([]byte, string) {
 	if !ojson.ValidBytes(rawJSON) {
 		return rawJSON, ""
@@ -22,7 +20,6 @@ func ClaudeMessagesJSONToSSE(rawJSON []byte) ([]byte, string) {
 
 	var out bytes.Buffer
 	emit := func(event map[string]any) {
-		// All values are JSON primitives or validated raw JSON from the response.
 		payload, _ := json.Marshal(event)
 		out.WriteString("data: ")
 		out.Write(payload)

@@ -102,7 +102,6 @@ func TestCodexStructuredModelNotFound_SessionAffinityReleased(t *testing.T) {
 		},
 	}
 
-	// 1. Initial pick binds to auth-1
 	picked, errPick := selector.Pick(context.Background(), "codex", "gpt-5.5", opts, candidates)
 	if errPick != nil || picked == nil {
 		t.Fatalf("initial Pick failed: %v", errPick)
@@ -119,7 +118,6 @@ func TestCodexStructuredModelNotFound_SessionAffinityReleased(t *testing.T) {
 		Options:  opts,
 	})
 
-	// 2. Structured model_not_found failure occurs
 	rawErr := &statusBearingError{
 		status: http.StatusBadRequest,
 		msg:    `{"error":{"type":"invalid_request_error","code":"model_not_found","message":"The model gpt-5.5 does not exist or you do not have access to it."}}`,
@@ -135,7 +133,6 @@ func TestCodexStructuredModelNotFound_SessionAffinityReleased(t *testing.T) {
 		Options:  opts,
 	})
 
-	// 3. Next pick with reverse candidate order must NOT return auth-1 because affinity was released
 	reverseCandidates := []*Auth{auth2, auth1}
 	nextPicked, errNextPick := selector.Pick(context.Background(), "codex", "gpt-5.5", opts, reverseCandidates)
 	if errNextPick != nil || nextPicked == nil {

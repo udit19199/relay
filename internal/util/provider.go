@@ -1,6 +1,3 @@
-// Package util provides utility functions used across the CLIProxyAPI application.
-// These functions handle common tasks such as determining AI service providers
-// from model names and managing HTTP proxies.
 package util
 
 import (
@@ -11,23 +8,6 @@ import (
 	"github.com/udit19199/relay/internal/registry"
 )
 
-// GetProviderName determines all AI service providers capable of serving a registered model.
-// It first queries the global model registry to retrieve the providers backing the supplied model name.
-// When the model has not been registered yet, it falls back to legacy string heuristics to infer
-// potential providers.
-//
-// Supported providers include (but are not limited to):
-//   - "gemini" for Google's Gemini family
-//   - "codex" for OpenAI GPT-compatible providers
-//   - "claude" for Anthropic models
-//   - "openai-compatibility" for external OpenAI-compatible providers
-//
-// Parameters:
-//   - modelName: The name of the model to identify providers for.
-//   - cfg: The application configuration containing OpenAI compatibility settings.
-//
-// Returns:
-//   - []string: All provider identifiers capable of serving the model, ordered by preference.
 func GetProviderName(modelName string) []string {
 	if modelName == "" {
 		return nil
@@ -63,20 +43,11 @@ func GetProviderName(modelName string) []string {
 	return providers
 }
 
-// ResolveAutoModel resolves the "auto" model name to an actual available model.
-// It uses an empty handler type to get any available model from the registry.
-//
-// Parameters:
-//   - modelName: The model name to check (should be "auto")
-//
-// Returns:
-//   - string: The resolved model name, or the original if not "auto" or resolution fails
 func ResolveAutoModel(modelName string) string {
 	if modelName != "auto" {
 		return modelName
 	}
 
-	// Use empty string as handler type to get any available model
 	firstModel, err := registry.GetGlobalRegistry().GetFirstAvailableModel("")
 	if err != nil {
 		log.Warnf("Failed to resolve 'auto' model: %v, falling back to original model name", err)
@@ -87,13 +58,6 @@ func ResolveAutoModel(modelName string) string {
 	return firstModel
 }
 
-// HideAPIKey obscures an API key for logging purposes, showing only the first and last few characters.
-//
-// Parameters:
-//   - apiKey: The API key to hide.
-//
-// Returns:
-//   - string: The obscured API key.
 func HideAPIKey(apiKey string) string {
 	if len(apiKey) > 8 {
 		return apiKey[:4] + "..." + apiKey[len(apiKey)-4:]
@@ -105,15 +69,6 @@ func HideAPIKey(apiKey string) string {
 	return apiKey
 }
 
-// maskAuthorizationHeader masks the Authorization header value while preserving the auth type prefix.
-// Common formats: "Bearer <token>", "Basic <credentials>", "ApiKey <key>", etc.
-// It preserves the prefix (e.g., "Bearer ") and only masks the token/credential part.
-//
-// Parameters:
-//   - value: The Authorization header value
-//
-// Returns:
-//   - string: The masked Authorization value with prefix preserved
 func MaskAuthorizationHeader(value string) string {
 	parts := strings.SplitN(strings.TrimSpace(value), " ", 2)
 	if len(parts) < 2 {
@@ -122,19 +77,6 @@ func MaskAuthorizationHeader(value string) string {
 	return parts[0] + " " + HideAPIKey(parts[1])
 }
 
-// MaskSensitiveHeaderValue masks sensitive header values while preserving expected formats.
-//
-// Behavior by header key (case-insensitive):
-//   - "Authorization": Preserve the auth type prefix (e.g., "Bearer ") and mask only the credential part.
-//   - Headers containing "api-key": Mask the entire value using HideAPIKey.
-//   - Others: Return the original value unchanged.
-//
-// Parameters:
-//   - key:   The HTTP header name to inspect (case-insensitive matching).
-//   - value: The header value to mask when sensitive.
-//
-// Returns:
-//   - string: The masked value according to the header type; unchanged if not sensitive.
 func MaskSensitiveHeaderValue(key, value string) string {
 	lowerKey := strings.ToLower(strings.TrimSpace(key))
 	switch {
@@ -150,7 +92,6 @@ func MaskSensitiveHeaderValue(key, value string) string {
 	}
 }
 
-// MaskSensitiveQuery masks sensitive query parameters, e.g. auth_token, within the raw query string.
 func MaskSensitiveQuery(raw string) string {
 	if raw == "" {
 		return ""
@@ -194,8 +135,6 @@ func shouldMaskQueryParam(key string) bool {
 		return false
 	}
 	key = strings.TrimSuffix(key, "[]")
-	// The management API deletes a client API key by ?value=<key>, so a plain
-	// "value" parameter can carry a full secret into the request log.
 	if key == "key" || key == "value" || strings.Contains(key, "api-key") || strings.Contains(key, "apikey") || strings.Contains(key, "api_key") {
 		return true
 	}

@@ -1,6 +1,3 @@
-// catalog_codex fetches the upstream Codex client model catalog with a stored
-// credential and saves it for inspection or offline use. Run it with
-// "relay catalog fetch codex".
 package cli
 
 import (
@@ -300,9 +297,6 @@ func ensureBaselineModel(raw []byte) ([]byte, int, error) {
 	if errUnmarshal := json.Unmarshal(raw, &payload); errUnmarshal != nil {
 		return nil, 0, fmt.Errorf("failed to parse response JSON: %w", errUnmarshal)
 	}
-	// Keep this check intentionally loose: the catalog fetch command dumps the upstream
-	// Codex API payload. Strict CPA catalog validation belongs in
-	// relay catalog validate codex and registry.ValidateCodexClientModelsJSON.
 	if payload.Models == nil {
 		return nil, 0, fmt.Errorf("response JSON does not contain models array")
 	}
@@ -385,9 +379,6 @@ func countCodexModels(raw []byte) (int, error) {
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		return 0, fmt.Errorf("failed to parse response JSON: %w", err)
 	}
-	// Keep this check intentionally loose: the catalog fetch command dumps the upstream
-	// Codex API payload. Strict CPA catalog validation belongs in
-	// relay catalog validate codex and registry.ValidateCodexClientModelsJSON.
 	if payload.Models == nil {
 		return 0, fmt.Errorf("response JSON does not contain models array")
 	}

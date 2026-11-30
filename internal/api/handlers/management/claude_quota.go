@@ -13,10 +13,6 @@ import (
 	coreauth "github.com/udit19199/relay/internal/service/auth"
 )
 
-// Claude Code exposes the account's current subscription usage at this
-// endpoint with the same OAuth token used for inference. Reading it keeps
-// Relay's figures current even while an account serves no proxied traffic;
-// response headers only move when that account answers a request.
 const (
 	claudeUsageURL     = "https://api.anthropic.com/api/oauth/usage"
 	claudeQuotaTimeout = 8 * time.Second
@@ -27,8 +23,6 @@ type claudeUsageWindow struct {
 	ResetsAt    string   `json:"resets_at"`
 }
 
-// isClaudeAuth matches Claude OAuth credentials only. API-key credentials have
-// no OAuth token, and the subscription usage endpoint does not accept one.
 func isClaudeAuth(auth *coreauth.Auth) bool {
 	return auth != nil &&
 		strings.EqualFold(strings.TrimSpace(auth.Provider), "claude") &&
@@ -45,8 +39,6 @@ func claudeAccessToken(auth *coreauth.Auth) string {
 	return misc.MetadataString(auth.Metadata, "access_token")
 }
 
-// claudeTokenExpired reads the OAuth expiry the auth file records. A missing
-// or unparseable value counts as expired: a 401 already proved the token bad.
 func claudeTokenExpired(auth *coreauth.Auth) bool {
 	raw := misc.MetadataString(auth.Metadata, "expired")
 	if raw == "" {
@@ -65,9 +57,6 @@ func (h *Handler) fetchClaudeQuota(ctx context.Context, auth *coreauth.Auth) (Qu
 	if errFetch != nil {
 		return QuotaFetchResponse{}, errFetch
 	}
-	// Subscription access tokens live for hours; an idle credential can be
-	// past its expiry. Refresh once through the normal auth path and retry.
-	// A 403 is a permissions answer, not expiry, so it must not rotate tokens.
 	if status == http.StatusUnauthorized && claudeTokenExpired(auth) && claudeHasRefreshToken(auth) {
 		refreshed := h.refreshClaudeAuth(ctx, auth)
 		if refreshed == nil {
@@ -91,9 +80,6 @@ func (h *Handler) claudeUsageBody(ctx context.Context, auth *coreauth.Auth, toke
 	return h.usageBody(ctx, auth, claudeUsageURL, token, claudeQuotaTimeout, map[string]string{"anthropic-beta": "oauth-2025-04-20"})
 }
 
-// usageBody sends an authenticated GET to a provider usage endpoint and
-// returns at most 1 MiB of the body with the status code, leaving status
-// handling to the caller.
 func (h *Handler) usageBody(ctx context.Context, auth *coreauth.Auth, url, token string, timeout time.Duration, headers map[string]string) ([]byte, int, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -124,8 +110,6 @@ func (h *Handler) refreshClaudeAuth(ctx context.Context, auth *coreauth.Auth) *c
 	if h == nil || h.authManager == nil {
 		return nil
 	}
-	// The app gives up after 20 seconds; let a refresh already underway finish
-	// and land, so the next poll uses the new token.
 	refreshed, errRefresh := h.authManager.ForceRefreshAuth(context.WithoutCancel(ctx), auth.ID)
 	if errRefresh != nil {
 		return nil
@@ -137,10 +121,6 @@ func claudeHasRefreshToken(auth *coreauth.Auth) bool {
 	return misc.MetadataString(auth.Metadata, "refresh_token") != ""
 }
 
-// parseClaudeUsage maps {"five_hour":{"utilization","resets_at"},
-// "seven_day":{...}} to Relay's quota shape. Utilization is the share used,
-// so the remaining fraction is 1 - utilization/100. The weekly window is
-// required because the app and `relay status` show it for every account.
 func parseClaudeUsage(body []byte) (QuotaFetchResponse, error) {
 	var decoded struct {
 		FiveHour *claudeUsageWindow `json:"five_hour"`

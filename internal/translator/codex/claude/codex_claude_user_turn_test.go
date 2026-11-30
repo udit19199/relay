@@ -109,8 +109,6 @@ func TestConvertClaudeRequestToCodex_NonEmptyTextBesideAttachmentStillSucceeds(t
 	}
 }
 
-// claudeImageTurnToCodex translates a conversation of two history turns followed by
-// a final user turn holding the given content parts.
 func claudeImageTurnToCodex(finalContent string) translatorreg.RequestEnvelope {
 	input := `{"model":"m","messages":[{"role":"user","content":"a"},{"role":"assistant","content":"b"},{"role":"user","content":[` + finalContent + `]}]}`
 	return translatorreg.TranslateRequestEnvelope(context.Background(), translatorreg.FormatClaude, translatorreg.FormatCodex, translatorreg.RequestEnvelope{

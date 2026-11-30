@@ -4,7 +4,6 @@ import (
 	"github.com/MoeForge/moego/ojson"
 )
 
-// NormalizeOpenAIMaxTokensDoc normalizes max_completion_tokens to the legacy max_tokens form in place on doc.
 func NormalizeOpenAIMaxTokensDoc(doc *ojson.Doc) bool {
 	if doc == nil || doc.Len() == 0 {
 		return false

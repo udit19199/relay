@@ -108,10 +108,6 @@ func TestConvertOpenAIRequestToInteractionsInfersToolNamesForOutOfOrderResults(t
 		]
 	}`)
 	out, _ := ConvertOpenAIRequestToInteractions("gemini-3.1-flash-lite", raw, false)
-	// input.0: function_call call_1 (lookup)
-	// input.1: function_call call_2 (weather)
-	// input.2: function_result call_2 (weather)
-	// input.3: function_result call_1 (lookup)
 	if got := ojson.GetBytesNoCopy(out, "input.2.call_id").String(); got != "call_2" {
 		t.Fatalf("input.2.call_id = %q, want call_2. Output: %s", got, string(out))
 	}

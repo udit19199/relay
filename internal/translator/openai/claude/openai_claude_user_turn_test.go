@@ -87,8 +87,6 @@ func TestConvertClaudeRequestToOpenAI_ToolResultKeepsTurnBesideUnsendableFile(t 
 	}
 }
 
-// claudeImageTurnToOpenAI translates a conversation of two history turns followed by a final user
-// turn holding the given content parts.
 func claudeImageTurnToOpenAI(finalContent string) translatorreg.RequestEnvelope {
 	input := `{"model":"m","messages":[{"role":"user","content":"a"},{"role":"assistant","content":"b"},{"role":"user","content":[` + finalContent + `]}]}`
 	return translatorreg.TranslateRequestEnvelope(context.Background(), translatorreg.FormatClaude, translatorreg.FormatOpenAI, translatorreg.RequestEnvelope{

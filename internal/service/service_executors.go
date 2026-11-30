@@ -40,8 +40,6 @@ func (s *Service) registerAvailableExecutors(ctx context.Context, opts executorR
 	if ctx.Err() != nil {
 		return
 	}
-	// Keep all Service-owned executor registration paths here so native,
-	// and auth-derived executors stay in the same binding order.
 	if opts.includeBaseline {
 		s.registerExecutorsForAuths(baselineExecutorAuths(), opts.forceReplaceAuths)
 	}
@@ -108,9 +106,6 @@ func (s *Service) registerExecutorForAuth(a *coreauth.Auth, forceReplace bool) {
 		s.coreManager.RegisterExecutor(executor.NewCodexAutoExecutor(cfg))
 		return
 	}
-	// Skip disabled auth entries when (re)binding executors.
-	// Disabled auths can linger during config reloads (e.g., removed OpenAI-compat entries)
-	// and must not override active provider executors.
 	if a.Disabled {
 		return
 	}
@@ -139,7 +134,6 @@ func (s *Service) registerExecutorForAuth(a *coreauth.Auth, forceReplace bool) {
 	}
 }
 
-// registerOpenAICompatProviderExecutor binds a native OpenAI-compat executor.
 func (s *Service) registerOpenAICompatProviderExecutor(providerKey string, auth *coreauth.Auth, cfg *config.Config, forceReplace bool) {
 	if s == nil || s.coreManager == nil {
 		return
@@ -170,14 +164,6 @@ func shouldKeepExistingOpenAICompatExecutor(s *Service, existing, next coreauth.
 	return true
 }
 
-// registerResolvedModelsForAuthFenced publishes models only if fence still
-// matches inherited global exclusions and the current auth snapshot, and the
-// registry epoch has not advanced. A superseded registration must not
-// overwrite or remove a newer one. The returned value is false only when
-// the fence rejected the publication; true also covers no-op inputs, so
-// it never by itself proves models were published. Callers that drive a
-// completion pass use false to reconcile the latest auth instead of
-// losing the registration.
 func (s *Service) registerResolvedModelsForAuthFenced(a *coreauth.Auth, fence modelRegistrationFence, providerKey string, models []*ModelInfo) bool {
 	if a == nil || a.ID == "" {
 		return true
@@ -209,10 +195,6 @@ func (s *Service) registerResolvedModelsForAuthFenced(a *coreauth.Auth, fence mo
 	return true
 }
 
-// unregisterModelsForAuthFenced removes a client's models only if fence
-// still matches inherited global exclusions and the current auth snapshot, and
-// the registry epoch has not advanced since the registration began. The
-// returned value is false only when the fence rejected the removal.
 func (s *Service) unregisterModelsForAuthFenced(a *coreauth.Auth, fence modelRegistrationFence) bool {
 	if a == nil || a.ID == "" {
 		return true

@@ -21,8 +21,6 @@ import (
 	coreauth "github.com/udit19199/relay/internal/service/auth"
 )
 
-// Exercise the actual downstream handler, auth manager and Codex executor.
-// All coordination uses protocol events, never sleep-based timing guesses.
 func TestResponsesSteeringFullDuplexIntegration(t *testing.T) {
 	for _, scenario := range []string{"successor", "tool_pending", "disconnect_accepted", "disconnect_pending"} {
 		t.Run(scenario, func(t *testing.T) {
@@ -177,7 +175,6 @@ func TestResponsesSteeringFullDuplexIntegration(t *testing.T) {
 			if connections.Load() != 1 {
 				t.Fatalf("unexpected reconnect/replay: %d", connections.Load())
 			}
-			// An upstream disconnect can leave the downstream ready for another turn.
 			_ = c.Close()
 			select {
 			case n := <-deferredCount:

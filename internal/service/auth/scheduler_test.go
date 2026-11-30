@@ -320,7 +320,6 @@ func TestReadyViewRoundRobinPreservesSuccessorAcrossRebuild(t *testing.T) {
 		original := readyView{
 			flat: []*scheduledAuth{entry("A"), entry("B"), entry("C")},
 		}
-		// Pick A, then B
 		if got := original.pickRoundRobin(nil); got == nil || got.auth.ID != "A" {
 			t.Fatalf("first pick = %v, want A", got)
 		}
@@ -344,7 +343,6 @@ func TestReadyViewRoundRobinPreservesSuccessorAcrossRebuild(t *testing.T) {
 		original := readyView{
 			flat: []*scheduledAuth{entry("A"), entry("B"), entry("C")},
 		}
-		// Pick A, B, C
 		for _, want := range []string{"A", "B", "C"} {
 			if got := original.pickRoundRobin(nil); got == nil || got.auth.ID != want {
 				t.Fatalf("pick = %v, want %s", got, want)
@@ -372,7 +370,6 @@ func TestReadyViewRoundRobinPreservesSuccessorAcrossRebuild(t *testing.T) {
 		}
 
 		state := snapshotReadyViewCursors(original)
-		// A recovered and is prepended back
 		rebuilt := readyView{
 			flat: []*scheduledAuth{entry("A"), entry("B"), entry("C")},
 		}
@@ -906,7 +903,6 @@ func TestManager_SchedulerSharesThinkingSuffixCooldownAndRegistryState(t *testin
 	if len(auth.ModelStates) != 1 || auth.ModelStates[baseModel] == nil {
 		t.Fatalf("ModelStates = %+v, want only canonical key %q", auth.ModelStates, baseModel)
 	}
-	// Only thinking-auth-a is cooling down; thinking-auth-b remains available.
 	if count := reg.GetModelCount(baseModel); count != 1 {
 		t.Fatalf("registry model count during cooldown = %d, want 1", count)
 	}

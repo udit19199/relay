@@ -14,23 +14,21 @@ import (
 )
 
 type codexToInteractionsStreamState struct {
-	Started              bool
-	Completed            bool
-	Done                 bool
-	ActiveStepOpen       bool
-	ActiveStepType       string
-	ActiveStepIndex      int
-	StepIndex            int
-	ID                   string
-	Model                string
-	CreatedAt            int64
-	HasOutputText        bool
-	HasThoughtSummary    bool
-	StreamedSummaryItems map[string]bool
-	FunctionCallName     string
-	FunctionCallID       string
-	// SeenReasoningSignatures dedupes repeated reasoning output_item.done
-	// events so one signature is emitted as a thought_signature delta once.
+	Started                 bool
+	Completed               bool
+	Done                    bool
+	ActiveStepOpen          bool
+	ActiveStepType          string
+	ActiveStepIndex         int
+	StepIndex               int
+	ID                      string
+	Model                   string
+	CreatedAt               int64
+	HasOutputText           bool
+	HasThoughtSummary       bool
+	StreamedSummaryItems    map[string]bool
+	FunctionCallName        string
+	FunctionCallID          string
 	SeenReasoningSignatures map[[32]byte]bool
 }
 
@@ -427,9 +425,6 @@ func appendCodexReasoningItemToInteractionsStream(out [][]byte, st *codexToInter
 		_ = signatureDeltaDoc.Set("delta.signature", sig)
 		out = append(out, translatorcommon.SSEEventData("step.delta", signatureDeltaDoc.Bytes()))
 	}
-	// Completing a reasoning item resets the current item's summary flag so a
-	// subsequent done-only reasoning item is not suppressed by an earlier
-	// item's streamed deltas.
 	st.HasThoughtSummary = false
 	return out
 }

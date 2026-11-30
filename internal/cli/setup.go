@@ -31,9 +31,6 @@ type setupResult struct {
 	ResetManagement bool     `json:"reset_management_key,omitempty"`
 }
 
-// runSetup creates ~/.relay with a config and both keys when missing, installs
-// the login service, starts Relay, and waits until it answers. Running it again
-// keeps the existing config and keys.
 func runSetup(args []string) int {
 	asJSON := hasFlag(&args, "json")
 	noService := hasFlag(&args, "no-service")
@@ -77,8 +74,6 @@ func runSetup(args []string) int {
 	res.BaseURL = baseURL(cfg.port())
 	res.ClientKey = cfg.clientKey()
 
-	// The login service has one fixed label, so only the default ~/.relay
-	// install may own it. A RELAY_HOME install (tests, sandboxes) runs without it.
 	if os.Getenv("RELAY_HOME") != "" {
 		noService = true
 	}
@@ -161,9 +156,6 @@ func randomKey() (string, error) {
 	return "relay-" + hex.EncodeToString(buf), nil
 }
 
-// createConfig writes a minimal config and the management key file. The key
-// file is written first: Relay replaces the plain key in the config with a hash
-// on start, so the file is the only readable copy.
 func createConfig(p paths, port int) error {
 	clientKey, errClient := randomKey()
 	if errClient != nil {
@@ -190,8 +182,6 @@ oauth:
 	return os.WriteFile(p.config, []byte(config), 0o600)
 }
 
-// resetManagementKey writes a new key file and puts the same plain key in the
-// config, which Relay hashes again on its next start.
 func resetManagementKey(p paths) error {
 	data, errRead := os.ReadFile(p.config)
 	if errRead != nil {
@@ -221,8 +211,6 @@ func resetManagementKey(p paths) error {
 	return os.WriteFile(p.config, []byte(strings.Join(lines, "\n")), 0o600)
 }
 
-// executablePath returns a stable path to this binary. A Homebrew install runs
-// from a versioned Cellar path, so the service uses the brew bin link instead.
 func executablePath() (string, error) {
 	exe, errExe := os.Executable()
 	if errExe != nil {
@@ -267,9 +255,6 @@ func plistContent(exe string, p paths) string {
 `, serviceLabel, exe, p.config, p.log, p.log)
 }
 
-// installService writes the LaunchAgent and makes sure it is loaded. It
-// restarts Relay only when the plist changed or a new management key needs to
-// be picked up.
 func installService(p paths, restart bool) (string, error) {
 	exe, errExe := executablePath()
 	if errExe != nil {
@@ -311,7 +296,6 @@ func installService(p paths, restart bool) (string, error) {
 	}
 }
 
-// waitHealthy polls /v1/models with the client key until Relay answers 200.
 func waitHealthy(base, clientKey string, wait time.Duration) bool {
 	deadline := time.Now().Add(wait)
 	httpClient := &http.Client{Timeout: 3 * time.Second}

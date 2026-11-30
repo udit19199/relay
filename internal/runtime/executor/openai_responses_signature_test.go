@@ -81,8 +81,6 @@ func TestSanitizeOpenAIResponsesReasoningEncryptedContent_KeepsIDsWhenStoreEnabl
 }
 
 func TestSanitizeOpenAIResponsesReasoningEncryptedContent_MovesCleartextContentToSummary(t *testing.T) {
-	// Codex Desktop replays third-party thinking as reasoning.content[reasoning_text].
-	// Official Codex upstream rejects that shape with array_above_max_length (maxItems: 0).
 	body := []byte(`{"store":false,"input":[` +
 		`{"type":"reasoning","summary":[],"content":[{"type":"reasoning_text","text":"The model thinking process from a previous turn with a third-party provider..."}],"encrypted_content":null},` +
 		`{"id":"msg_1","type":"message","role":"user","content":[{"type":"input_text","text":"hi"}]}` +
@@ -228,7 +226,6 @@ func TestSanitizeOpenAIResponsesReasoningEncryptedContentKeepForeign_Issue6450(t
 
 	got := sanitizeOpenAIResponsesReasoningEncryptedContentKeepForeign(context.Background(), "test", body)
 
-	// rs_muse: unknown format signature preserved, cleartext content moved to summary, id kept
 	assertEmptyReasoningContent(t, got, "input.0.content")
 	if gotSig := ojson.GetBytes(got, "input.0.encrypted_content").String(); gotSig != museSig {
 		t.Fatalf("keepForeign encrypted_content = %q, want %q; body=%s", gotSig, museSig, got)
@@ -240,7 +237,6 @@ func TestSanitizeOpenAIResponsesReasoningEncryptedContentKeepForeign_Issue6450(t
 		t.Fatalf("keepForeign summary = %q, want 'cleartext thinking'; body=%s", gotSummary, got)
 	}
 
-	// rs_claude: known foreign signature stripped, id dropped when store=false
 	if ojson.GetBytes(got, "input.1.encrypted_content").Exists() {
 		t.Fatalf("Claude signature should be stripped: %s", got)
 	}
@@ -248,7 +244,6 @@ func TestSanitizeOpenAIResponsesReasoningEncryptedContentKeepForeign_Issue6450(t
 		t.Fatalf("Claude reasoning id should be dropped: %s", got)
 	}
 
-	// rs_empty: empty signature stripped, id dropped
 	if ojson.GetBytes(got, "input.2.encrypted_content").Exists() {
 		t.Fatalf("empty signature should be stripped: %s", got)
 	}
@@ -256,7 +251,6 @@ func TestSanitizeOpenAIResponsesReasoningEncryptedContentKeepForeign_Issue6450(t
 		t.Fatalf("empty reasoning id should be dropped: %s", got)
 	}
 
-	// rs_orphan: missing signature, id dropped when store=false
 	if ojson.GetBytes(got, "input.3.id").Exists() {
 		t.Fatalf("orphan reasoning id should be dropped: %s", got)
 	}
@@ -268,7 +262,6 @@ func TestSanitizeOpenAIResponsesReasoningEncryptedContent_StripsRouterSuffixOnNo
 
 	body := []byte(`{"store":false,"input":[{"type":"reasoning","summary":[],"encrypted_content":"` + gptRouted + `"}]}`)
 
-	// Official Codex / non-OpenRouter upstreams must strip the private OpenRouter suffix.
 	gotOfficial := sanitizeOpenAIResponsesReasoningEncryptedContentWithCompatModelAndBaseURL(
 		context.Background(),
 		"test",
@@ -281,7 +274,6 @@ func TestSanitizeOpenAIResponsesReasoningEncryptedContent_StripsRouterSuffixOnNo
 		t.Fatalf("official Codex encrypted_content = %q, want stripped native %q", gotSig, gptNative)
 	}
 
-	// OpenRouter upstream preserves its router suffix verbatim.
 	gotOpenRouter := sanitizeOpenAIResponsesReasoningEncryptedContentWithCompatModelAndBaseURL(
 		context.Background(),
 		"test",
@@ -294,7 +286,6 @@ func TestSanitizeOpenAIResponsesReasoningEncryptedContent_StripsRouterSuffixOnNo
 		t.Fatalf("OpenRouter encrypted_content = %q, want verbatim %q", gotSig, gptRouted)
 	}
 
-	// Foreign GPT encrypted_content must be stripped when targeting a non-GPT family (e.g. Grok or Gemini on OpenRouter).
 	for _, model := range []string{"openrouter/x-ai/grok-4.7", "openrouter/google/gemini-3.8-flash"} {
 		gotForeign := sanitizeOpenAIResponsesReasoningEncryptedContentWithCompatModelAndBaseURL(
 			context.Background(),
@@ -309,8 +300,6 @@ func TestSanitizeOpenAIResponsesReasoningEncryptedContent_StripsRouterSuffixOnNo
 		}
 	}
 
-	// Cache-prefixed compatible signatures (e.g. "swe#sealed.v1.sig" or "gpt#...")
-	// must be rewritten to their normalized unprefixed form in encrypted_content.
 	prefixedSWEBody := []byte(`{"store":false,"input":[{"type":"reasoning","summary":[],"encrypted_content":"swe#sealed.v1.token"}]}`)
 	gotSWE := sanitizeOpenAIResponsesReasoningEncryptedContentWithCompatModelAndBaseURL(
 		context.Background(),
@@ -324,15 +313,11 @@ func TestSanitizeOpenAIResponsesReasoningEncryptedContent_StripsRouterSuffixOnNo
 		t.Fatalf("prefixed SWE encrypted_content = %q, want normalized %q", gotSig, "sealed.v1.token")
 	}
 
-	// Gemini carrier wrapping a Meta signature must never be misclassified as a
-	// Devin sealed signature.
 	metaCarrier := base64.StdEncoding.EncodeToString([]byte("cpa-codex-gemini-carrier-v1:Q-PaDgE" + strings.Repeat("A", 1419)))
 	if sigBytes, sigType := parseSignatureBytes(metaCarrier); len(sigBytes) != 0 || sigType != "" {
 		t.Fatalf("parseSignatureBytes(metaCarrier) = (%q, %q), want empty", sigBytes, sigType)
 	}
 
-	// Replay cache backfill + channel switch: a routed signature cached from
-	// OpenRouter is preserved on OpenRouter and stripped to native on official Codex.
 	internalcache.ClearCodexReasoningReplayCache()
 	t.Cleanup(internalcache.ClearCodexReasoningReplayCache)
 	const sessionKey = "execution:test-channel-switch"

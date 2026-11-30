@@ -274,15 +274,11 @@ func TestMergeModelStateKeepsNewestObservationSnapshot(t *testing.T) {
 	if target.Quota.Signals["X-Codex-Active-Limit"] != "codex_bengalfox" {
 		t.Fatalf("newest snapshot was lost: %#v", target.Quota.Signals)
 	}
-	// Unioning snapshots taken at different times would resurrect the older
-	// watermark, so the stale key must be gone.
 	if _, ok := target.Quota.Signals["X-Codex-Plan-Type"]; ok {
 		t.Fatalf("stale snapshot key survived the merge: %#v", target.Quota.Signals)
 	}
 }
 
-// A watermark such as Retry-After only appears on the response that produced it.
-// Later responses must not keep advertising it.
 func TestObserveResponseHeadersReplacesStaleWatermarks(t *testing.T) {
 	var quota QuotaState
 	if !quota.ObserveResponseHeadersForProvider("codex", http.Header{
@@ -311,8 +307,6 @@ func TestObserveResponseHeadersReplacesStaleWatermarks(t *testing.T) {
 	}
 }
 
-// Responses without any quota header (transport failures, 5xx) must not erase
-// the last known snapshot.
 func TestObserveResponseHeadersKeepsSnapshotWhenResponseCarriesNoSignal(t *testing.T) {
 	quota := QuotaState{
 		ObservedAt: time.Unix(100, 0),
@@ -328,8 +322,6 @@ func TestObserveResponseHeadersKeepsSnapshotWhenResponseCarriesNoSignal(t *testi
 	}
 }
 
-// ObservedAt must advance even when the watermark values are unchanged,
-// otherwise consumers cannot tell a fresh reading from a stale one.
 func TestObserveResponseHeadersAdvancesObservedAtOnRepeatedValues(t *testing.T) {
 	var quota QuotaState
 	headers := http.Header{"X-Codex-Primary-Used-Percent": []string{"5"}}
@@ -340,8 +332,6 @@ func TestObserveResponseHeadersAdvancesObservedAtOnRepeatedValues(t *testing.T) 
 	}
 }
 
-// Observed values reach the plain-text upstream request log, so control
-// characters must never be stored.
 func TestObserveResponseHeadersRejectsControlCharacterValues(t *testing.T) {
 	var quota QuotaState
 	if quota.ObserveResponseHeadersForProvider("codex", http.Header{
@@ -354,7 +344,6 @@ func TestObserveResponseHeadersRejectsControlCharacterValues(t *testing.T) {
 	}
 }
 
-// Truncation at the header cap must not depend on map iteration order.
 func TestObserveResponseHeadersTruncatesDeterministically(t *testing.T) {
 	headers := make(http.Header, maxQuotaSignalHeaders*2)
 	for i := 0; i < maxQuotaSignalHeaders*2; i++ {

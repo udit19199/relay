@@ -10,7 +10,6 @@ import (
 	"github.com/udit19199/relay/internal/auth/codex"
 	"github.com/udit19199/relay/internal/browser"
 
-	// legacy client removed
 	log "github.com/sirupsen/logrus"
 	"github.com/udit19199/relay/internal/config"
 	"github.com/udit19199/relay/internal/misc"
@@ -18,12 +17,10 @@ import (
 	"github.com/udit19199/relay/internal/util"
 )
 
-// CodexAuthenticator implements the OAuth login flow for Codex accounts.
 type CodexAuthenticator struct {
 	CallbackPort int
 }
 
-// NewCodexAuthenticator constructs a Codex authenticator with default settings.
 func NewCodexAuthenticator() *CodexAuthenticator {
 	return &CodexAuthenticator{CallbackPort: 1455}
 }

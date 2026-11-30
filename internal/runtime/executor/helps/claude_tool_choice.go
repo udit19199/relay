@@ -11,7 +11,6 @@ import (
 
 var claude55Model = regexp.MustCompile(`^claude-(opus|sonnet)-5-5(?:-(high|reasoning))?(?:-[0-9]{8})?(?:\[[^\[\]]+\])?$`)
 
-// NormalizeClaudeToolChoiceDoc downgrades forced tool use on Claude 5.5 to auto in place on doc.
 func NormalizeClaudeToolChoiceDoc(provider, model string, doc *ojson.Doc) bool {
 	if doc == nil || doc.Len() == 0 || provider != "claude" {
 		return false

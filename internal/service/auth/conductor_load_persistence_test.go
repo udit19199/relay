@@ -11,7 +11,6 @@ import (
 	coreexecutor "github.com/udit19199/relay/internal/service/executor"
 )
 
-// reloadAuthStore snapshots records independently of blocked storage I/O.
 type reloadAuthStore struct {
 	mu          sync.Mutex
 	records     map[string]*Auth

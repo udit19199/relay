@@ -26,7 +26,6 @@ func TestCountModels(t *testing.T) {
 		t.Fatalf("countCodexModels(valid) = %d, want 2", count)
 	}
 
-	// Upstream dumps may omit CPA catalog-required fields; counting must still work.
 	count, err = countCodexModels([]byte(`{"models":[{"slug":"gpt-5.6-sol"}]}`))
 	if err != nil {
 		t.Fatalf("countCodexModels(incomplete upstream model): %v", err)

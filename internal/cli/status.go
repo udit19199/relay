@@ -14,7 +14,6 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// window is one usage limit: how much is left and when it resets.
 type window struct {
 	Name    string     `json:"name"`
 	Left    int        `json:"left_percent"`
@@ -106,15 +105,11 @@ func (c *client) accountStatus(cred credential) accountStatus {
 		a.Message = oneLine(cred.StatusMessage)
 	}
 	if a.Provider == "opencode-go" || a.Provider == "claude" {
-		// Prefer the live quota endpoint so an account that serves no proxied
-		// traffic still shows its current usage instead of the last headers.
 		a.Limits = c.quotaEndpointLimits(cred.AuthIndex)
 	}
 	if len(a.Limits) == 0 {
 		a.Limits = signalLimits(cred.Quota.Signals)
 	}
-	// A live quota answer can be ahead of Relay's own cooldown: mark an account
-	// whose window is spent as limited even before its next 429 does.
 	if a.State == "ok" {
 		for _, w := range a.Limits {
 			if w.Left == 0 {
@@ -127,8 +122,6 @@ func (c *client) accountStatus(cred credential) accountStatus {
 	return a
 }
 
-// signalLimits reads the limit headers Relay saw on the account's last
-// response, for example Anthropic-Ratelimit-Unified-5h-Utilization and -Reset.
 func signalLimits(signals map[string]any) []window {
 	lower := make(map[string]string, len(signals))
 	for key, value := range signals {
@@ -149,7 +142,7 @@ func signalLimits(signals map[string]any) []window {
 			if seconds, errReset := strconv.ParseInt(lower[resetKey], 10, 64); errReset == nil {
 				reset := time.Unix(seconds, 0)
 				if reset.Before(time.Now()) {
-					w.Left = 100 // the window already reset since the last response
+					w.Left = 100
 				} else {
 					w.Resets = &reset
 				}
@@ -173,7 +166,6 @@ func (c *client) quotaEndpointLimits(authIndex string) []window {
 			} `json:"buckets"`
 		} `json:"groups"`
 	}
-	// The quota endpoint exists only under /v0; the notch app uses it too.
 	if errDo := c.do(http.MethodPost, "/v0/management/quota/fetch", map[string]string{"auth_index": authIndex}, &reply); errDo != nil {
 		return nil
 	}
@@ -183,7 +175,7 @@ func (c *client) quotaEndpointLimits(authIndex string) []window {
 			w := window{Name: bucket.Window, Left: clampPercent(bucket.RemainingFraction)}
 			if reset, errParse := time.Parse(time.RFC3339, bucket.ResetTime); errParse == nil {
 				if reset.Before(time.Now()) {
-					w.Left = 100 // the window already reset since the answer was built
+					w.Left = 100
 				} else {
 					w.Resets = &reset
 				}
@@ -209,7 +201,6 @@ func oneLine(s string) string {
 	return s
 }
 
-// check is one doctor finding. Level is ok, warn, or fail.
 type check struct {
 	Name   string `json:"name"`
 	Level  string `json:"level"`

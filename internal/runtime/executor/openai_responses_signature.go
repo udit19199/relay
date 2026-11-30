@@ -57,9 +57,6 @@ func sanitizeOpenAIResponsesReasoningEncryptedContentWithCompat(ctx context.Cont
 	return sanitizeOpenAIResponsesReasoningEncryptedContentWithCompatModel(ctx, provider, body, isCompat, "")
 }
 
-// resolveResponsesSignatureTargetModel returns the canonical model name to use
-// for reasoning signature target checks, falling back to the client-requested
-// model when an upstream alias mapping hides the model family name.
 func resolveResponsesSignatureTargetModel(baseModel string, req coreexecutor.Request, opts coreexecutor.Options) string {
 	if signature.SignatureProviderFromModelName(baseModel) != signature.SignatureProviderUnknown {
 		return baseModel
@@ -133,20 +130,10 @@ func sanitizeOpenAIResponsesReasoningEncryptedContentWithOptionsDoc(ctx context.
 		provider = "openai responses upstream"
 	}
 
-	// Codex backend rejects store=true and does not persist items when store=false.
-	// A reasoning item that still carries an id without usable encrypted_content is
-	// treated as a store lookup and returns:
-	//   Item with id '...' not found. Items are not persisted when `store` is set to false.
-	// Strip those orphan ids unless the request explicitly opts into store=true.
 	stripOrphanReasoningIDs := !doc.Get("store").Bool()
 
 	items := inputResult.Array()
 
-	// rebuilt accumulates the edited "input" array as JSON array bytes. It
-	// stays nil while no item needs editing so the common case (nothing to
-	// sanitize) does no allocation or rebuilding. Edits are applied directly
-	// to each item's own Doc rather than re-parsing the whole body,
-	// keeping the cost proportional to the item being edited.
 	var rebuilt []byte
 	itemsWritten := 0
 	keep := func(raw string) {
@@ -163,8 +150,6 @@ func sanitizeOpenAIResponsesReasoningEncryptedContentWithOptionsDoc(ctx context.
 		if rebuilt != nil {
 			return
 		}
-		// First item that needs editing: start the buffer and backfill
-		// it with the raw JSON of every preceding item.
 		rebuilt = make([]byte, 0, len(inputResult.Raw))
 		rebuilt = append(rebuilt, '[')
 		for i := range index {
@@ -193,11 +178,6 @@ func sanitizeOpenAIResponsesReasoningEncryptedContentWithOptionsDoc(ctx context.
 		}
 		changed := false
 
-		// Official Codex schema sets maxItems: 0 on reasoning.content. Third-party
-		// channels replay cleartext thinking there; promote it into summary when
-		// summary is empty, then force content to [].
-		// When isCompat is true, third-party Responses models (such as DeepSeek)
-		// require original reasoning_text inside reasoning.content to be replayed.
 		content := item.Get("content")
 		if !isCompat && content.IsArray() && len(content.Array()) > 0 {
 			if openaiResponsesReasoningSummaryIsEmpty(item.Get("summary")) {

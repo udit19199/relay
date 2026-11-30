@@ -1,4 +1,3 @@
-// Package thinking provides unified thinking configuration processing.
 package thinking
 
 import (
@@ -60,7 +59,6 @@ func stripThinkingFieldsDoc(doc *ojson.Doc, format string, keepTopLevelEffort ..
 		}
 	}
 
-	// Avoid leaving an empty output_config object for Claude when effort was the only field.
 	if provider == "claude" && !keepEffort {
 		if oc := doc.Get("output_config"); oc.Exists() && oc.IsObject() && len(oc.Map()) == 0 {
 			if util.DeleteJSONDocIfExists(doc, "output_config") == nil {

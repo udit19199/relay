@@ -280,7 +280,7 @@ func TestAvailableAuthsForRouteModel_CrossCandidateModelErrorPrioritizedOverNewe
 		Unavailable:   true,
 		Status:        StatusError,
 		StatusMessage: candidateBGlobalErr,
-		UpdatedAt:     now.Add(-10 * time.Second), // Newer timestamp, but only auth-level
+		UpdatedAt:     now.Add(-10 * time.Second),
 	}
 
 	manager := NewManager(nil, nil, nil)
@@ -352,7 +352,7 @@ func TestMixedUnavailableErrorLocked_GlobalModelErrorPriorityAcrossShards(t *tes
 		Unavailable:   true,
 		Status:        StatusError,
 		StatusMessage: geminiAuthErr,
-		UpdatedAt:     now.Add(-10 * time.Second), // Newer timestamp, but only auth-level on gemini
+		UpdatedAt:     now.Add(-10 * time.Second),
 	}); err != nil {
 		t.Fatalf("manager.Register(gemini): %v", err)
 	}
@@ -384,7 +384,6 @@ func TestErrorWithCause_IsDoesNotPanicOnNonComparableError(t *testing.T) {
 	cause := nonComparableSliceError{"err1", "err2"}
 	wrapped := WithCause(&Error{Code: "auth_unavailable", Message: "no auth available"}, cause)
 	target := nonComparableSliceError{"err1", "err2"}
-	// Must not panic on non-comparable error target
 	_ = errors.Is(wrapped, target)
 }
 

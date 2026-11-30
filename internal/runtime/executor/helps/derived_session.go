@@ -9,7 +9,6 @@ import (
 	coresession "github.com/udit19199/relay/internal/service/session"
 )
 
-// DerivedSessionID returns the first context-derived session identity in metadata order.
 func DerivedSessionID(metadataSets ...map[string]any) string {
 	for _, metadata := range metadataSets {
 		if derivedID := coresession.DerivedID(metadata); derivedID != "" {
@@ -19,12 +18,10 @@ func DerivedSessionID(metadataSets ...map[string]any) string {
 	return ""
 }
 
-// DerivedSessionUUID maps a derived session identity to a provider-scoped stable UUID.
 func DerivedSessionUUID(provider string, metadataSets ...map[string]any) string {
 	return stableProviderSessionUUID(provider, "derived-session", DerivedSessionID(metadataSets...))
 }
 
-// ProviderSessionUUID prefers a long-lived execution session and falls back to the derived identity.
 func ProviderSessionUUID(provider string, metadataSets ...map[string]any) string {
 	for _, metadata := range metadataSets {
 		if executionID := misc.MetadataString(metadata, coreexecutor.ExecutionSessionMetadataKey); executionID != "" {

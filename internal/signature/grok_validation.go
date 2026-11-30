@@ -10,42 +10,17 @@ import (
 )
 
 const (
-	// MaxGrokEncryptedContentLen is a transport safety cap for opaque replay blobs.
-	MaxGrokEncryptedContentLen = 8 * 1024 * 1024
-	// MinGrokEncryptedContentDecodedLen is a deliberately loose floor, and the
-	// headroom has already proven necessary. An earlier corpus of 207 samples put
-	// the shortest native payload at exactly 50 bytes, with several samples piled
-	// on that value, which read like a protocol floor; a later 215-sample capture
-	// from grok-4.5 and grok-composer-2.5-fast reached 43 and 48 bytes and moved
-	// it. Both corpora agree there is no structure to anchor on, so the observed
-	// minimum is a sampling artifact that keeps sliding, and sitting on it would
-	// silently reject a future shorter payload as lost reasoning context. Keep the
-	// floor low and let the entropy check do the real filtering.
-	MinGrokEncryptedContentDecodedLen = 32
-	// MinGrokEncryptedContentEntropyRatio rejects obvious non-ciphertext payloads.
-	// Native samples are >= 0.892 against the sample-size entropy ceiling.
+	MaxGrokEncryptedContentLen          = 8 * 1024 * 1024
+	MinGrokEncryptedContentDecodedLen   = 32
 	MinGrokEncryptedContentEntropyRatio = 0.85
 )
 
 type GrokEncryptedContentInfo struct {
-	RawLen     int
-	DecodedLen int
-	// RouterSuffix is the dot-delimited suffix a router such as OpenRouter
-	// appends after the native Grok ciphertext; empty for native values.
+	RawLen       int
+	DecodedLen   int
 	RouterSuffix string
 }
 
-// InspectGrokEncryptedContent validates the transport shape of xAI/Grok
-// reasoning or compaction encrypted_content. This does not prove decryptability.
-//
-// This is NOT a provider classifier and must not be used as one. Unlike Claude,
-// Gemini and GPT, xAI emits no self-describing envelope: observed payloads are
-// indistinguishable from uniform random bytes (no magic prefix, no version byte,
-// no fixed suffix, and decoded lengths spread evenly modulo the AES block size).
-// Every high-entropy unpadded standard-base64 blob therefore satisfies the checks
-// below. Callers must establish provenance before asking this question, either
-// from an explicit provider cache prefix or from a confirmed xAI target model,
-// and treat the result as a replay-safety check rather than an identification.
 func InspectGrokEncryptedContent(raw string) (*GrokEncryptedContentInfo, error) {
 	sig := strings.TrimSpace(raw)
 	if sig == "" {
@@ -75,14 +50,6 @@ func InspectGrokEncryptedContent(raw string) (*GrokEncryptedContentInfo, error) 
 	if index, r, ok := firstInvalidGrokEncryptedContentChar(native); ok {
 		return nil, fmt.Errorf("invalid Grok encrypted_content: contains non-base64 character U+%04X at byte %d", r, index)
 	}
-	// Foreign-envelope rejection only has to run for the narrow set of base64
-	// first characters a self-describing envelope can produce. Native xAI
-	// ciphertext is uniformly distributed, so this skips the whole chain for
-	// roughly 92% of real traffic without decoding anything. Every branch below
-	// stays exhaustive for the candidates that do reach it: Claude CAIS in
-	// particular is high-entropy standard base64 that drops its padding whenever
-	// the decoded length is a multiple of 3, so the padding gate above does not
-	// exclude it on its own.
 	if maybeSelfDescribingSignatureEnvelope(native) {
 		if strings.HasPrefix(native, "gAAAA") {
 			return nil, fmt.Errorf("Grok encrypted_content looks like GPT/Codex reasoning signature")
@@ -97,12 +64,6 @@ func InspectGrokEncryptedContent(raw string) (*GrokEncryptedContentInfo, error) 
 			return nil, fmt.Errorf("Grok encrypted_content looks like Gemini thoughtSignature")
 		}
 	}
-	// Kimi emits no envelope either, so the pre-filter above cannot narrow it and
-	// this check has to run unconditionally. Length is the only separator the two
-	// families have: Kimi is fixed at two code-path constants while xAI payload
-	// length tracks reasoning volume continuously at 1-byte granularity. Neither
-	// observed Kimi length appears anywhere in 1027 catalogued signatures or 215
-	// native Grok samples, so rejecting them here costs no real Grok traffic.
 	if IsValidKimiThinkingSignature(native) {
 		return nil, fmt.Errorf("Grok encrypted_content has a Kimi thinking signature length")
 	}
@@ -140,14 +101,8 @@ func decodeGrokEncryptedContent(sig string) ([]byte, error) {
 	return decoded, nil
 }
 
-// grokEncryptedContentCharSet is the unpadded standard base64 alphabet.
 var grokEncryptedContentCharSet = base64AlphabetSet("+/")
 
-// firstInvalidGrokEncryptedContentChar scans bytes against a lookup table rather
-// than ranging over runes. Every legal character is ASCII, so rune iteration only
-// adds cost, and the table removes the branch mispredictions that dominated this
-// scan on multi-kilobyte payloads. The offending rune is decoded once, for the
-// error message, so multi-byte input is still reported accurately.
 func firstInvalidGrokEncryptedContentChar(sig string) (int, rune, bool) {
 	for index := 0; index < len(sig); index++ {
 		if !grokEncryptedContentCharSet[sig[index]] {

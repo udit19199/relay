@@ -25,10 +25,9 @@ const (
 	apiResponseKey                 = "API_RESPONSE"
 	apiWebsocketTimelineKey        = "API_WEBSOCKET_TIMELINE"
 	deferredAPIRequestBytesKey     = "DEFERRED_API_REQUEST_BYTES"
-	maxDeferredAPIRequestBodyBytes = 32 << 20 // 32 MiB
+	maxDeferredAPIRequestBodyBytes = 32 << 20
 )
 
-// UpstreamRequestLog captures the outbound upstream request details for logging.
 type UpstreamRequestLog struct {
 	URL       string
 	Method    string
@@ -60,12 +59,10 @@ func requestLogCaptureEnabled(cfg *config.Config) bool {
 	return cfg != nil && cfg.RequestLog
 }
 
-// RecordAPIRequest stores the upstream request metadata in Gin context for request logging.
 func RecordAPIRequest(ctx context.Context, cfg *config.Config, info UpstreamRequestLog) {
 	if cfg == nil {
 		return
 	}
-	// Check the immutable policy before accessing the pooled request context.
 	if !cfg.RequestLog && logging.DeferredAPIRequestCaptureDisabled(ctx) {
 		return
 	}
@@ -190,7 +187,6 @@ func newAPIRequestLogBuilder(index int, info UpstreamRequestLog, timestamp time.
 	return builder
 }
 
-// RecordAPIResponseMetadata captures upstream response status/header information for the latest attempt.
 func RecordAPIResponseMetadata(ctx context.Context, cfg *config.Config, status int, headers http.Header) {
 	logging.SetResponseHeaders(ctx, headers)
 	if !requestLogCaptureEnabled(cfg) {
@@ -219,7 +215,6 @@ func RecordAPIResponseMetadata(ctx context.Context, cfg *config.Config, status i
 	updateAggregatedResponseIfMemoryBacked(ginCtx, attempts)
 }
 
-// RecordAPIResponseError adds an error entry for the latest attempt when no HTTP response is available.
 func RecordAPIResponseError(ctx context.Context, cfg *config.Config, err error) {
 	if !requestLogCaptureEnabled(cfg) || err == nil {
 		return
@@ -232,7 +227,6 @@ func RecordAPIResponseError(ctx context.Context, cfg *config.Config, err error) 
 	ensureResponseIntro(ginCtx, attempt)
 
 	if attempt.bodyStarted && !attempt.bodyHasContent {
-		// Ensure body does not stay empty marker if error arrives first.
 		attempt.bodyStarted = false
 	}
 	if attempt.errorWritten {
@@ -244,7 +238,6 @@ func RecordAPIResponseError(ctx context.Context, cfg *config.Config, err error) 
 	updateAggregatedResponseIfMemoryBacked(ginCtx, attempts)
 }
 
-// AppendAPIResponseChunk appends an upstream response chunk to Gin context for request logging.
 func AppendAPIResponseChunk(ctx context.Context, cfg *config.Config, chunk []byte) {
 	if !requestLogCaptureEnabled(cfg) {
 		return
@@ -288,7 +281,6 @@ func AppendAPIResponseChunk(ctx context.Context, cfg *config.Config, chunk []byt
 	updateAggregatedResponseIfMemoryBacked(ginCtx, attempts)
 }
 
-// RecordAPIWebsocketRequest stores an upstream websocket request event in Gin context.
 func RecordAPIWebsocketRequest(ctx context.Context, cfg *config.Config, info UpstreamRequestLog) {
 	if !requestLogCaptureEnabled(cfg) {
 		return
@@ -320,7 +312,6 @@ func RecordAPIWebsocketRequest(ctx context.Context, cfg *config.Config, info Ups
 	appendAPIWebsocketTimeline(ginCtx, []byte(builder.String()))
 }
 
-// RecordAPIWebsocketHandshake stores the upstream websocket handshake response metadata.
 func RecordAPIWebsocketHandshake(ctx context.Context, cfg *config.Config, status int, headers http.Header) {
 	logging.SetResponseHeaders(ctx, headers)
 	if !requestLogCaptureEnabled(cfg) {
@@ -344,7 +335,6 @@ func RecordAPIWebsocketHandshake(ctx context.Context, cfg *config.Config, status
 	appendAPIWebsocketTimeline(ginCtx, []byte(builder.String()))
 }
 
-// RecordAPIWebsocketUpgradeRejection stores a rejected websocket upgrade as an HTTP attempt.
 func RecordAPIWebsocketUpgradeRejection(ctx context.Context, cfg *config.Config, info UpstreamRequestLog, status int, headers http.Header, body []byte) {
 	logging.SetResponseHeaders(ctx, headers)
 	if !requestLogCaptureEnabled(cfg) {
@@ -360,7 +350,6 @@ func RecordAPIWebsocketUpgradeRejection(ctx context.Context, cfg *config.Config,
 	AppendAPIResponseChunk(ctx, cfg, body)
 }
 
-// WebsocketUpgradeRequestURL converts a websocket URL back to its HTTP handshake URL for logging.
 func WebsocketUpgradeRequestURL(rawURL string) string {
 	trimmedURL := strings.TrimSpace(rawURL)
 	if trimmedURL == "" {
@@ -379,7 +368,6 @@ func WebsocketUpgradeRequestURL(rawURL string) string {
 	return parsed.String()
 }
 
-// AppendAPIWebsocketResponse stores an upstream websocket response frame in Gin context.
 func AppendAPIWebsocketResponse(ctx context.Context, cfg *config.Config, payload []byte) {
 	if !requestLogCaptureEnabled(cfg) {
 		return
@@ -403,14 +391,11 @@ func AppendAPIWebsocketResponse(ctx context.Context, cfg *config.Config, payload
 	appendAPIWebsocketTimeline(ginCtx, []byte(builder.String()))
 }
 
-// AppendCodexAPIWebsocketResponse stores a codex upstream websocket response frame and merges any
-// quota event headers carried by the frame into the request log.
 func AppendCodexAPIWebsocketResponse(ctx context.Context, cfg *config.Config, payload []byte) {
 	logging.MergeResponseHeaders(ctx, ParseCodexQuotaEventHeaders(payload))
 	AppendAPIWebsocketResponse(ctx, cfg, payload)
 }
 
-// RecordAPIWebsocketError stores an upstream websocket error event in Gin context.
 func RecordAPIWebsocketError(ctx context.Context, cfg *config.Config, stage string, err error) {
 	if !requestLogCaptureEnabled(cfg) || err == nil {
 		return
@@ -712,7 +697,6 @@ func SummarizeErrorBody(contentType string, body []byte) string {
 		return "[html body omitted]"
 	}
 
-	// Try to extract error message from JSON response
 	if message := extractJSONErrorMessage(body); message != "" {
 		return message
 	}
@@ -744,7 +728,6 @@ func extractHTMLTitle(body []byte) string {
 	return strings.Join(strings.Fields(title), " ")
 }
 
-// extractJSONErrorMessage attempts to extract error.message from JSON error responses
 func extractJSONErrorMessage(body []byte) string {
 	result := ojson.GetBytesNoCopy(body, "error.message")
 	if result.Exists() && result.String() != "" {
@@ -753,8 +736,6 @@ func extractJSONErrorMessage(body []byte) string {
 	return ""
 }
 
-// logWithRequestID returns a logrus Entry with request_id field populated from context.
-// If no request ID is found in context, it returns the standard logger.
 func LogWithRequestID(ctx context.Context) *log.Entry {
 	if ctx == nil {
 		return log.NewEntry(log.StandardLogger())

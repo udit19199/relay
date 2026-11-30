@@ -14,7 +14,6 @@ import (
 	"github.com/udit19199/relay/internal/util"
 )
 
-// CountTokens estimates token count for xAI Responses requests.
 func (e *XAIExecutor) CountTokens(ctx context.Context, auth *coreauth.Auth, req coreexecutor.Request, opts coreexecutor.Options) (coreexecutor.Response, error) {
 	prepared, err := e.prepareResponsesRequestDoc(ctx, req, opts, false)
 	if err != nil {

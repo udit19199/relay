@@ -10,9 +10,6 @@ import (
 	coreexecutor "github.com/udit19199/relay/internal/service/executor"
 )
 
-// Review round 1 regressions: real upstream-attempt marking, Home aggregate
-// scheduling precedence, explicit zero hints, and deadline decay.
-
 type issue7017MarkingExecutor struct {
 	inner error
 }
@@ -20,14 +17,10 @@ type issue7017MarkingExecutor struct {
 func (e *issue7017MarkingExecutor) Identifier() string { return "codex" }
 
 func (e *issue7017MarkingExecutor) Execute(ctx context.Context, _ *Auth, _ coreexecutor.Request, _ coreexecutor.Options) (coreexecutor.Response, error) {
-	// Mirror the HTTP transport: it marks the upstream attempt before the
-	// executor returns its status error.
 	coreexecutor.MarkUpstreamAttempt(ctx)
 	return coreexecutor.Response{}, e.inner
 }
 
-// streamFirstChunkErr selects the bootstrap variant: the executor accepts
-// the stream and the first chunk carries the failure.
 var issue7017StreamFirstChunk bool
 
 func (e *issue7017MarkingExecutor) ExecuteStream(ctx context.Context, _ *Auth, _ coreexecutor.Request, _ coreexecutor.Options) (*coreexecutor.StreamResult, error) {
@@ -187,8 +180,6 @@ func TestIssue7017TransientZeroHintKeepsQuotaDeadline(t *testing.T) {
 }
 
 func TestTrustedRetryAfterIdentityHintMayDifferFromDeadline(t *testing.T) {
-	// The trusted wrapper hides behind the original *Error identity but must
-	// not fabricate one for plain errors.
 	plain := errors.New("plain")
 	hint := time.Minute
 	err := withTrustedRetryAfter(plain, &hint)
@@ -206,8 +197,6 @@ func TestTrustedRetryAfterDeadlineDecays(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected trusted wrapper, got %T", err)
 	}
-	// Move the captured deadline into the past by direct field manipulation
-	// so the remaining calculation is deterministic without sleeping.
 	wrapped.deadline = time.Now().Add(-time.Second)
 	if got := SafeResponseHeaders(err).Get("Retry-After"); got != "" {
 		t.Fatalf("expired trusted deadline must not advertise Retry-After, got %q", got)

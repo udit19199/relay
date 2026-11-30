@@ -24,10 +24,6 @@ import (
 	coreexecutor "github.com/udit19199/relay/internal/service/executor"
 )
 
-// TestResponsesInterruptInFlight verifies that a Codex response.interrupt sent while
-// generation is running is forwarded unchanged to the current upstream socket, and that
-// the same socket accepts the next response.create. Idle, malformed, and disabled-auth
-// interrupts must fail locally without opening or writing that socket.
 func TestResponsesInterruptInFlight(t *testing.T) {
 	for _, steering := range []bool{false, true} {
 		t.Run(fmt.Sprintf("steering_%t", steering), func(t *testing.T) {
@@ -62,7 +58,6 @@ func TestResponsesInterruptInFlight(t *testing.T) {
 					return
 				}
 				write(`{"type":"response.created","response":{"id":"r1"}}`)
-				// Hold completion until the in-flight interrupt arrives unchanged.
 				if payload := read(); !bytes.Equal(payload, interrupt) {
 					t.Errorf("interrupt changed: %s", payload)
 					return
@@ -267,8 +262,6 @@ func TestCompleteResponsesWebsocketLocalInterruptCancelsBeforeWritingIncomplete(
 	}
 }
 
-// TestResponsesInterruptStopsHTTPUpstream verifies that an in-flight interrupt
-// cancels an HTTP upstream turn and lets the same socket continue.
 func TestResponsesInterruptStopsHTTPUpstream(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	executor := &blockingHTTPInterruptExecutor{canceledCh: make(chan struct{})}
@@ -352,6 +345,3 @@ func TestResponsesInterruptStopsHTTPUpstream(t *testing.T) {
 		t.Fatalf("expected follow-up response.completed, got %s", followDone)
 	}
 }
-
-// TestResponsesInterruptUsesHomeSessionAuth verifies that a credential staged only
-// on the Home execution session can still authorize response.interrupt.

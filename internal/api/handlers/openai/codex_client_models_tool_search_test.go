@@ -12,7 +12,6 @@ import (
 	responsesclaude "github.com/udit19199/relay/internal/translator/claude/openai/responses"
 )
 
-// countingToolSearchExecutor records native tool search capability checks.
 type countingToolSearchExecutor struct {
 	*executor.ClaudeExecutor
 	calls int

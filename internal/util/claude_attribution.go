@@ -9,16 +9,11 @@ import (
 
 const claudeCodeAttributionSystemPrefix = "x-anthropic-billing-header:"
 
-// IsClaudeCodeAttributionSystemText reports whether text is the Claude Code
-// attribution block that carries per-request billing and prompt fingerprint data.
 func IsClaudeCodeAttributionSystemText(text string) bool {
 	text = strings.TrimLeftFunc(text, unicode.IsSpace)
 	return strings.HasPrefix(text, claudeCodeAttributionSystemPrefix)
 }
 
-// StripClaudeCodeAttributionSystem removes Claude Code billing/CCH attribution
-// blocks from a Messages body. Other system content is kept. Providers may treat this block as prompt text, so callers use this
-// helper when the active policy has not explicitly opted into a full CLI profile.
 func StripClaudeCodeAttributionSystem(payload []byte) []byte {
 	system := ojson.GetBytesNoCopy(payload, "system")
 	if !system.Exists() {

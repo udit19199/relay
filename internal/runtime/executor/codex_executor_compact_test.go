@@ -155,7 +155,6 @@ func TestCodexExecutorCompactUseSIWCAppliesSIWCRulesBeforePayloadFinalizer(t *te
 			t.Fatalf("field %q should be omitted in SIWC compact body: %s", omitted, gotBody)
 		}
 	}
-	// PayloadFinalizer runs last and can override temperature after built-in SIWC stripping.
 	if gotTemp := ojson.GetBytes(gotBody, "temperature").Float(); gotTemp != 0.25 {
 		t.Fatalf("PayloadFinalizer temperature override = %v, want 0.25; body=%s", gotTemp, gotBody)
 	}
@@ -686,7 +685,6 @@ func TestCodexExecutorExpandsRecognizedCPACompactionCapsules_Issue7118(t *testin
 			defer func() { _ = conn.Close() }()
 			_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
 
-			// 1. Initial response.create
 			_, first, errRead := conn.ReadMessage()
 			if errRead != nil {
 				t.Errorf("read initial create: %v", errRead)
@@ -695,7 +693,6 @@ func TestCodexExecutorExpandsRecognizedCPACompactionCapsules_Issue7118(t *testin
 			receivedFrames <- first
 			_ = conn.WriteMessage(websocket.TextMessage, []byte(`{"type":"response.created","response":{"id":"r1","output":[]}}`))
 
-			// 2. Duplex response.steer
 			_, second, errRead := conn.ReadMessage()
 			if errRead != nil {
 				t.Errorf("read steer: %v", errRead)
@@ -705,7 +702,6 @@ func TestCodexExecutorExpandsRecognizedCPACompactionCapsules_Issue7118(t *testin
 			_ = conn.WriteMessage(websocket.TextMessage, []byte(`{"type":"response.steer.accepted","steer":{"id":"s1","previous_response_id":"r1"}}`))
 			_ = conn.WriteMessage(websocket.TextMessage, []byte(`{"type":"response.completed","response":{"id":"r1","status":"completed","output":[],"usage":{"input_tokens":5,"output_tokens":2,"total_tokens":7}}}`))
 
-			// 3. Duplex follow-up response.create (Wait for damaged steer to abort before reaching upstream)
 			_, third, errRead := conn.ReadMessage()
 			if errRead == nil {
 				receivedFrames <- third
@@ -802,7 +798,6 @@ func TestCodexExecutorExpandsRecognizedCPACompactionCapsules_Issue7118(t *testin
 			if input[0].Get("type").String() != "message" || input[0].Get("role").String() != "developer" {
 				t.Fatalf("frame[%d] input[0] = %s, want developer message", idx, input[0].Raw)
 			}
-			// Verify PayloadFinalizer ran after capsule expansion and overrode input.0.content.0.text.
 			if gotText := input[0].Get("content.0.text").String(); gotText != "User rule override after CPA expansion" {
 				t.Fatalf("frame[%d] input[0].content.0.text = %q, want %q (PayloadFinalizer must run after capsule expansion)", idx, gotText, "User rule override after CPA expansion")
 			}

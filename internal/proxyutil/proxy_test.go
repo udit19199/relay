@@ -520,8 +520,6 @@ func TestBuildHTTPTransportHTTPSProxyH2Negotiation(t *testing.T) {
 			return
 		}
 
-		// When ALPN negotiates h2, a proxy expecting HTTP/2 frames will reject
-		// plain HTTP/1.1 CONNECT requests (reproducing unexpected EOF / bogus greeting).
 		if tlsConn.ConnectionState().NegotiatedProtocol == "h2" {
 			proxyDone <- fmt.Errorf("proxy negotiated h2 ALPN: client must negotiate http/1.1 for CONNECT proxy leg")
 			return
@@ -568,7 +566,6 @@ func TestBuildHTTPTransportHTTPSProxyH2Negotiation(t *testing.T) {
 		t.Fatalf("mode = %d, want %d", mode, ModeProxy)
 	}
 
-	// Trust proxy cert in DialTLSContext and target cert in TLSClientConfig
 	certPool := x509.NewCertPool()
 	certPool.AddCert(proxyCert.Leaf)
 	parsedProxyURL, _ := url.Parse(proxyURL)
@@ -665,7 +662,6 @@ func TestBuildHTTPTransportHTTPSProxyHTTPTarget(t *testing.T) {
 			proxyDone <- fmt.Errorf("read request failed: %w", errRead)
 			return
 		}
-		// Plain HTTP target via forward proxy sends standard GET http://host/path
 		if req.Method != http.MethodGet {
 			proxyDone <- fmt.Errorf("method = %s, want GET", req.Method)
 			return
@@ -885,7 +881,6 @@ func TestBuildHTTPTransportHTTPSProxyTLSHandshakeTimeout(t *testing.T) {
 			return
 		}
 		defer func() { _ = conn.Close() }()
-		// Stall indefinitely without performing TLS handshake
 		time.Sleep(2 * time.Second)
 	}()
 

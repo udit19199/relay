@@ -100,7 +100,6 @@ func startCodexMockOAuthServers(t *testing.T, idToken string) (proxyURL string, 
 		http.Error(w, "proxy only supports CONNECT", http.StatusBadRequest)
 	}))
 
-	// Allow self-signed cert for the mock TLS server in HTTP transport
 	origTransport := http.DefaultTransport
 	http.DefaultTransport = &http.Transport{
 		TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
@@ -157,7 +156,6 @@ func TestCodexExecutorRefresh_MissingPlanTypeDefaultsToFree(t *testing.T) {
 	if got := refreshed.Metadata["plan_type"]; got != "free" {
 		t.Errorf("refreshed.Metadata[plan_type] = %q, want free", got)
 	}
-	// Verify snapshot isolation: original storage remains unmodified
 	if storage.PlanType != "unknown" {
 		t.Errorf("original storage.PlanType mutated to %q, want unknown", storage.PlanType)
 	}
@@ -169,7 +167,6 @@ func TestCodexExecutorRefresh_MissingPlanTypeDefaultsToFree(t *testing.T) {
 		t.Errorf("newStorage.PlanType = %q, want free", newStorage.PlanType)
 	}
 
-	// Verify persistence to credential file writes plan_type: free
 	tempDir := t.TempDir()
 	store := fileauth.NewFileTokenStore()
 	store.SetBaseDir(tempDir)
@@ -233,7 +230,6 @@ func TestCodexExecutorRefresh_ExtractsPlanTypeWhenPresent(t *testing.T) {
 	if got := refreshed.Metadata["plan_type"]; got != "team" {
 		t.Errorf("refreshed.Metadata[plan_type] = %q, want team", got)
 	}
-	// Verify snapshot isolation: original storage remains unmodified
 	if storage.PlanType != "free" {
 		t.Errorf("original storage.PlanType mutated to %q, want free", storage.PlanType)
 	}
@@ -245,7 +241,6 @@ func TestCodexExecutorRefresh_ExtractsPlanTypeWhenPresent(t *testing.T) {
 		t.Errorf("newStorage.PlanType = %q, want team", newStorage.PlanType)
 	}
 
-	// Verify persistence to credential file writes plan_type: team
 	tempDir := t.TempDir()
 	store := fileauth.NewFileTokenStore()
 	store.SetBaseDir(tempDir)
@@ -307,7 +302,6 @@ func TestCodexExecutorRefresh_EmptyAttributesSnapshotIsolation(t *testing.T) {
 	if got := refreshed.Metadata["account_id"]; got != "acc-codex-empty-attrs" {
 		t.Errorf("refreshed.Metadata[account_id] = %v, want acc-codex-empty-attrs", got)
 	}
-	// Verify original empty map was not modified
 	if _, exists := emptyAttrs["plan_type"]; exists {
 		t.Errorf("original empty Attributes map was modified, plan_type = %q", emptyAttrs["plan_type"])
 	}
@@ -413,7 +407,6 @@ func TestCodexExecutorRefreshSelectiveAndDual(t *testing.T) {
 	executor := NewCodexExecutor(&config.Config{AuthDir: t.TempDir()})
 	now := time.Now()
 
-	// 1. Only SIWC needs refresh (outer expires in 5 days, SIWC expires in 2 minutes)
 	*outerCount, *siwcCount = 0, 0
 	authSIWCOnly := &coreauth.Auth{
 		ID:       "codex-siwc-only",
@@ -451,7 +444,6 @@ func TestCodexExecutorRefreshSelectiveAndDual(t *testing.T) {
 		t.Fatalf("siwc1 unexpected: %#v", siwc1)
 	}
 
-	// 2. Only outer needs refresh (outer expires in 2 hours, SIWC expires in 30 minutes)
 	*outerCount, *siwcCount = 0, 0
 	authOuterOnly := &coreauth.Auth{
 		ID:       "codex-outer-only",
@@ -489,7 +481,6 @@ func TestCodexExecutorRefreshSelectiveAndDual(t *testing.T) {
 		t.Fatalf("siwc2 mutated: %#v", siwc2)
 	}
 
-	// 3. Both outer and SIWC need refresh simultaneously
 	*outerCount, *siwcCount = 0, 0
 	authBoth := &coreauth.Auth{
 		ID:       "codex-both",
@@ -527,7 +518,6 @@ func TestCodexExecutorRefreshSelectiveAndDual(t *testing.T) {
 		t.Fatalf("siwc3 unexpected: %#v", siwc3)
 	}
 
-	// 4. Partial success when both need refresh and SIWC fails: outer rotated token must still be returned without error
 	*outerCount, *siwcCount = 0, 0
 	failSIWC = true
 	authPartial := &coreauth.Auth{
@@ -563,8 +553,6 @@ func TestCodexExecutorRefreshSelectiveAndDual(t *testing.T) {
 		t.Fatalf("failed siwc should keep old token for retry, got: %#v", siwc4)
 	}
 
-	// 5. When outer is due (within 24h) and SIWC is not due by time (30m left),
-	// a forced refresh or rejected SIWC access token must still refresh SIWC!
 	failSIWC = false
 	*outerCount, *siwcCount = 0, 0
 	authRejectedSIWC := &coreauth.Auth{
@@ -597,8 +585,6 @@ func TestCodexExecutorRefreshSelectiveAndDual(t *testing.T) {
 		t.Fatalf("rejected SIWC token was not refreshed: %#v", ref5.Metadata["siwc"])
 	}
 
-	// 6. When Auth carries a CodexTokenStorage, Refresh must attach RefreshPatch to Storage too
-	// so direct Storage.SaveTokenToFile preserves concurrent on-disk SIWC binds.
 	*outerCount, *siwcCount = 0, 0
 	tmpDir := t.TempDir()
 	storagePath := tmpDir + "/codex-storage.json"
@@ -624,7 +610,6 @@ func TestCodexExecutorRefreshSelectiveAndDual(t *testing.T) {
 			},
 		},
 	}
-	// Simulate concurrent -siwc-bind writing a new SIWC and use_siwc=true on disk
 	concurrentDisk := map[string]any{
 		"type":          "codex",
 		"access_token":  "outer-old-s",
@@ -702,7 +687,6 @@ func TestCodexExecutorUseSIWCExecuteAndStream(t *testing.T) {
 	if !codexWebsocketsEnabled(auth) {
 		t.Fatal("expected codexWebsocketsEnabled(auth) == true when use_siwc is true and websockets is enabled")
 	}
-	// Default baseURL when base_url attribute is empty must be https://api.openai.com/v1
 	authDefaultURL := auth.Clone()
 	delete(authDefaultURL.Attributes, "base_url")
 	tok, defBase := codexCreds(authDefaultURL)
@@ -762,7 +746,6 @@ func TestCodexExecutorUseSIWCExecuteAndStream(t *testing.T) {
 		t.Fatalf("store/stream = %v/%v, want false/true", gotBody["store"], gotBody["stream"])
 	}
 
-	// Also test ExecuteStream with user payload rule to verify PayloadFinalizer is the final semantic barrier
 	cfgWithRules := &config.Config{
 		Payload: config.PayloadConfig{
 			Override: []config.PayloadRule{
@@ -845,7 +828,6 @@ func TestCodexWebsocketsExecutorUseSIWCExecuteAndStream(t *testing.T) {
 		},
 	}
 
-	// Verify default wsURL is wss://api.openai.com/v1/responses when base_url is unset
 	authDefaultURL := auth.Clone()
 	delete(authDefaultURL.Attributes, "base_url")
 	wsExecDefault := NewCodexWebsocketsExecutor(&config.Config{})
@@ -923,7 +905,6 @@ func TestCodexWebsocketsExecutorUseSIWCExecuteAndStream(t *testing.T) {
 		}
 	}
 
-	// Stream over WebSocket with SIWC
 	gotFrame = nil
 	sr, errStream := autoExec.ExecuteStream(wsCtx, auth, coreexecutor.Request{
 		Model:   "gpt-5.4",
@@ -949,7 +930,6 @@ func TestCodexWebsocketsExecutorUseSIWCExecuteAndStream(t *testing.T) {
 		}
 	}
 
-	// Missing SIWC token must fail closed on WebSocket Execute and ExecuteStream
 	authMissing := auth.Clone()
 	delete(authMissing.Metadata, "siwc")
 	if _, errMissingExec := autoExec.Execute(wsCtx, authMissing, coreexecutor.Request{Model: "gpt-5.4", Payload: reqPayload}, coreexecutor.Options{SourceFormat: translatorreg.FormatOpenAIResponse}); errMissingExec == nil {
@@ -993,7 +973,6 @@ func TestCodexExecutorUseSIWCFailsClosedWhenMissingSIWCToken(t *testing.T) {
 		t.Fatal("expected ExecuteStream to fail when use_siwc=true and siwc access_token is missing")
 	}
 
-	// Even if Attributes["api_key"] is present, use_siwc=true must not fall back to api_key
 	authWithAPIKey := auth.Clone()
 	authWithAPIKey.Attributes = map[string]string{"api_key": "sk-outer-attr"}
 	if tok2, _ := codexCreds(authWithAPIKey); tok2 != "" {
@@ -1045,13 +1024,10 @@ func TestCodexExecutorRefreshSerializesUnderFileLockAndSkipsAlreadyRotatedToken(
 	}
 	auth2 := auth1.Clone()
 
-	// First process refreshes and updates diskPath inside WithFileLock
 	ref1, err1 := exec1.Refresh(context.Background(), auth1)
 	if err1 != nil {
 		t.Fatalf("exec1.Refresh error: %v", err1)
 	}
-	// Second process holding the stale in-memory snapshot refreshes against the same file;
-	// it must re-read disk inside WithFileLock, see the rotated SIWC token, and skip a duplicate OAuth call!
 	ref2, err2 := exec2.Refresh(context.Background(), auth2)
 	if err2 != nil {
 		t.Fatalf("exec2.Refresh error: %v", err2)
@@ -1064,8 +1040,6 @@ func TestCodexExecutorRefreshSerializesUnderFileLockAndSkipsAlreadyRotatedToken(
 		t.Fatalf("both callers should hold the refreshed SIWC token: ref1=%#v ref2=%#v", ref1.Metadata["siwc"], ref2.Metadata["siwc"])
 	}
 
-	// Now test A -> B -> C: memory holds version A, disk holds version B which is ALSO due for refresh,
-	// and Refresh rotates B -> C and persists C to both disk and memory without losing C!
 	*outerCount, *siwcCount = 0, 0
 	pathABC := filepath.Join(tmpDir, "codex-abc.json")
 	diskVersionB := map[string]any{
@@ -1127,7 +1101,6 @@ func TestCodexExecutorRefreshSerializesUnderFileLockAndSkipsAlreadyRotatedToken(
 		t.Fatalf("A->B->C lost refreshed C tokens on disk: %#v", savedABC)
 	}
 
-	// Corrupted JSON on disk must fail before making any network refresh request
 	*outerCount, *siwcCount = 0, 0
 	corruptPath := filepath.Join(tmpDir, "codex-corrupt.json")
 	if err := os.WriteFile(corruptPath, []byte("{corrupt"), 0o600); err != nil {
@@ -1201,7 +1174,6 @@ func TestCodexExecutorForceRefreshRejectedRefreshTokenWithoutDiskRotation_Issue7
 		Metadata:             cloneSIWCMap(diskData),
 	}
 
-	// Forced refresh when disk file has NOT rotated and refresh_token matches RejectedRefreshToken must fail.
 	_, errRefresh := executor.Refresh(coreauth.WithForceRefresh(context.Background()), auth.Clone())
 	if errRefresh == nil {
 		t.Fatal("expected forced Refresh on unchanged rejected refresh_token without disk rotation to return an error, got nil")

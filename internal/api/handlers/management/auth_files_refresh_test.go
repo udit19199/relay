@@ -90,7 +90,6 @@ func TestRefreshAuthFiles_AllAndSpecific(t *testing.T) {
 	engine := gin.New()
 	engine.POST("/auth-files/refresh", h.RefreshAuthFiles)
 
-	// 1. Refresh all
 	req := httptest.NewRequest(http.MethodPost, "/auth-files/refresh?all=true", nil)
 	w := httptest.NewRecorder()
 	engine.ServeHTTP(w, req)
@@ -106,20 +105,17 @@ func TestRefreshAuthFiles_AllAndSpecific(t *testing.T) {
 		t.Fatalf("expected ok=true, got %v", resp)
 	}
 
-	// Wait briefly for refresh to execute
 	time.Sleep(50 * time.Millisecond)
 
 	if cnt := exec.refreshCnt.Load(); cnt < 2 {
 		t.Fatalf("expected at least 2 refreshes, got %d", cnt)
 	}
 
-	// 2. Auth2 was in StatusError, now should be active/recovering
 	a2, exists := manager.GetByID("antigravity-2.json")
 	if !exists || a2.Status == coreauth.StatusError {
 		t.Fatalf("expected auth2 status to be recovered from error, got %+v", a2)
 	}
 
-	// 3. Refresh single file by name
 	prevCnt := exec.refreshCnt.Load()
 	reqSingle := httptest.NewRequest(http.MethodPost, "/auth-files/refresh?name=antigravity-1.json", nil)
 	wSingle := httptest.NewRecorder()
@@ -132,7 +128,6 @@ func TestRefreshAuthFiles_AllAndSpecific(t *testing.T) {
 		t.Fatalf("expected cnt to increment by 1, was %d now %d", prevCnt, newCnt)
 	}
 
-	// 4. Refresh nonexistent file
 	reqMissing := httptest.NewRequest(http.MethodPost, "/auth-files/refresh?name=nonexistent.json", nil)
 	wMissing := httptest.NewRecorder()
 	engine.ServeHTTP(wMissing, reqMissing)
@@ -141,7 +136,6 @@ func TestRefreshAuthFiles_AllAndSpecific(t *testing.T) {
 		t.Fatalf("expected status 404, got %d: %s", wMissing.Code, wMissing.Body.String())
 	}
 
-	// 5. Refresh via chunked JSON request body (ContentLength = -1)
 	chunkedBody := strings.NewReader(`{"name":"antigravity-1.json"}`)
 	reqChunked := httptest.NewRequest(http.MethodPost, "/auth-files/refresh", chunkedBody)
 	reqChunked.Header.Set("Content-Type", "application/json")
@@ -154,7 +148,6 @@ func TestRefreshAuthFiles_AllAndSpecific(t *testing.T) {
 		t.Fatalf("expected chunked request status 200, got %d: %s", wChunked.Code, wChunked.Body.String())
 	}
 
-	// 6. Malformed JSON request body returns 400
 	reqBadJSON := httptest.NewRequest(http.MethodPost, "/auth-files/refresh", strings.NewReader(`{invalid`))
 	reqBadJSON.Header.Set("Content-Type", "application/json")
 	wBadJSON := httptest.NewRecorder()

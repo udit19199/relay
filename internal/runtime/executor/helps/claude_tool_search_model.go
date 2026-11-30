@@ -6,9 +6,6 @@ import (
 	"github.com/udit19199/relay/internal/thinking"
 )
 
-// claudeToolSearchLegacyPrefixes and claudeToolSearchLegacyModels list the
-// Anthropic models that predate tool search: Claude Opus 4.1 and earlier do not
-// accept defer_loading tools or tool_reference blocks.
 var claudeToolSearchLegacyPrefixes = []string{"claude-3", "claude-2", "claude-instant"}
 
 var claudeToolSearchLegacyModels = map[string]struct{}{
@@ -22,8 +19,6 @@ var claudeToolSearchLegacyModels = map[string]struct{}{
 	"claude-sonnet-4-20250514": {},
 }
 
-// ClaudeModelLacksToolSearch reports Anthropic models that predate tool search.
-// Unknown names, including third-party models, are treated as supported.
 func ClaudeModelLacksToolSearch(model string) bool {
 	model = strings.ToLower(strings.TrimSpace(thinking.ParseSuffix(model).ModelName))
 	if slash := strings.LastIndexByte(model, '/'); slash >= 0 {

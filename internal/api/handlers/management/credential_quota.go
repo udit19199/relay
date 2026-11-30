@@ -39,7 +39,6 @@ func (r credentialQuotaRequest) resolveAuthIndex() string {
 	return ""
 }
 
-// FetchCredentialQuota retrieves normalized quota for a credential via its quota provider or declarative probe.
 func (h *Handler) FetchCredentialQuota(c *gin.Context) {
 	var body credentialQuotaRequest
 	if errBind := c.ShouldBindJSON(&body); errBind != nil {
@@ -84,7 +83,6 @@ func (h *Handler) FetchCredentialQuota(c *gin.Context) {
 		return
 	}
 
-	// Fallback to declarative quota probe if configured in metadata
 	if auth.Metadata != nil {
 		if rawProbe, okProbe := auth.Metadata["quota_probe"]; okProbe && rawProbe != nil {
 			if probeMap, okMap := rawProbe.(map[string]any); okMap {
@@ -215,14 +213,13 @@ func (h *Handler) executeQuotaProbe(c *gin.Context, auth *coreauth.Auth, probe m
 	if errRaw := json.Unmarshal(respBytes, &rawQuota); errRaw == nil {
 		for key := range rawQuota {
 			if strings.EqualFold(key, "summary") {
-				delete(rawQuota, key) // Optional upstream data must not invalidate core quota fields.
+				delete(rawQuota, key)
 			}
 		}
 		if coreQuotaJSON, errMarshal := json.Marshal(rawQuota); errMarshal == nil {
 			var quotaResp QuotaFetchResponse
 			if errJSON := json.Unmarshal(coreQuotaJSON, &quotaResp); errJSON == nil {
 				hasPlan := quotaResp.Subscription != nil && strings.TrimSpace(quotaResp.Subscription.Plan) != ""
-				// Filter groups to retain only buckets with an actual valid numeric remaining fraction in raw JSON
 				filteredGroups := make([]QuotaGroup, 0, len(quotaResp.Groups))
 				groupsRes := ojson.GetBytesNoCopy(respBytes, "groups")
 				if groupsRes.IsArray() {

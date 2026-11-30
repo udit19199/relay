@@ -18,7 +18,6 @@ import (
 	coreauth "github.com/udit19199/relay/internal/service/auth"
 )
 
-// compressionFrameRecorder observes the first WebSocket frame after HTTP hijacking.
 type compressionFrameRecorder struct {
 	net.Conn
 	firstByte chan byte

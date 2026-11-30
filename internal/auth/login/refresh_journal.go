@@ -10,8 +10,6 @@ import (
 	coreauth "github.com/udit19199/relay/internal/service/auth"
 )
 
-// RefreshJournalFor snapshots the authoritative directory for this refresh. A
-// FileTokenStore may use explicit credential paths without configuring baseDir.
 func (s *FileTokenStore) RefreshJournalFor(auth *coreauth.Auth) (codex.RefreshJournal, error) {
 	if s == nil {
 		return nil, fmt.Errorf("auth filestore: nil refresh journal store")
