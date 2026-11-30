@@ -1,4 +1,4 @@
-// Service startup and provider login operations used by Relay's command line.
+// service_start runs the proxy service from Relay's command line.
 package cli
 
 import (

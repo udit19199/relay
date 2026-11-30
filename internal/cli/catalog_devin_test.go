@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"reflect"
@@ -81,7 +81,7 @@ func TestAggregateModels_MergesThinkingVariants_Issue6141(t *testing.T) {
 		},
 	}
 
-	aggregated := aggregateModels(raw)
+	aggregated := aggregateDevinModels(raw)
 	if len(aggregated) != 2 {
 		t.Fatalf("expected 2 aggregated models, got %d: %+v", len(aggregated), aggregated)
 	}
@@ -129,7 +129,7 @@ func TestAggregateModels_PreservesCatalogThinkingLevels(t *testing.T) {
 			VendorID:      3,
 		},
 	}
-	aggregated := aggregateModels(raw)
+	aggregated := aggregateDevinModels(raw)
 	if len(aggregated) != 1 {
 		t.Fatalf("expected 1 model, got %d", len(aggregated))
 	}

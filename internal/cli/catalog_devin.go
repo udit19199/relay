@@ -1,19 +1,7 @@
-// Command fetch_devin_models connects to the Devin/Codeium Connect-RPC API using
-// stored auth credentials and saves the dynamically fetched model list to a
-// JSON file for inspection or offline catalog updates.
-//
-// Usage:
-//
-//	go run ./cmd/fetch_devin_models [flags]
-//
-// Flags:
-//
-//	--auths-dir <path>  Directory containing auth JSON files (default: config auth-dir)
-//	--config    <path>  Config file path                 (default: "config.yaml")
-//	--output    <path>  Output JSON file path             (default: "devin_models.json")
-//	--raw               Dump all raw variants without aggregating thinking levels (default: false)
-//	--pretty            Pretty-print the output JSON      (default: true)
-package main
+// catalog_devin fetches the upstream Devin model catalog with a stored
+// credential and saves it for inspection or offline catalog updates. Run it
+// with "relay catalog fetch devin".
+package cli
 
 import (
 	"bytes"
@@ -33,7 +21,6 @@ import (
 	log "github.com/sirupsen/logrus"
 	authlogin "github.com/udit19199/relay/internal/auth/login"
 	"github.com/udit19199/relay/internal/config"
-	"github.com/udit19199/relay/internal/logging"
 	"github.com/udit19199/relay/internal/proxyutil"
 	"github.com/udit19199/relay/internal/registry"
 	"github.com/udit19199/relay/internal/runtime/executor/helps"
@@ -46,11 +33,6 @@ const (
 	devinGetCliModelConfigsURL = "https://server.codeium.com/exa.api_server_pb.ApiServerService/GetCliModelConfigs"
 	devinDefaultUserAgent      = "connect-go/1.19.1 (go1.25.0)"
 )
-
-func init() {
-	logging.SetupBaseLogger()
-	log.SetLevel(log.InfoLevel)
-}
 
 type devinCatalogOutput struct {
 	Devin []devinModelJSON `json:"devin"`
@@ -82,22 +64,28 @@ type rawDevinModel struct {
 	EffortTier    string
 }
 
-func main() {
+func runCatalogFetchDevin(args []string) int {
 	var authsDir string
 	var configPath string
 	var outputPath string
 	var rawOutput bool
 	var pretty bool
 
-	flag.StringVar(&authsDir, "auths-dir", "", "Directory containing auth JSON files (overrides config auth-dir)")
-	flag.StringVar(&configPath, "config", "", "Configure File Path")
-	flag.StringVar(&outputPath, "output", "devin_models.json", "Output JSON file path")
-	flag.BoolVar(&rawOutput, "raw", false, "Dump all raw model configurations without aggregation")
-	flag.BoolVar(&pretty, "pretty", true, "Pretty-print the output JSON")
-	flag.Parse()
+	flags := flag.NewFlagSet("relay catalog fetch devin", flag.ContinueOnError)
+	flags.StringVar(&authsDir, "auths-dir", "", "Directory containing auth JSON files (overrides config auth-dir)")
+	flags.StringVar(&configPath, "config", "", "Config file path")
+	flags.StringVar(&outputPath, "output", "devin_models.json", "Output JSON file path")
+	flags.BoolVar(&rawOutput, "raw", false, "Dump all raw model configurations without aggregation")
+	flags.BoolVar(&pretty, "pretty", true, "Pretty-print the output JSON")
+	if err := flags.Parse(args); err != nil {
+		if err == flag.ErrHelp {
+			return 0
+		}
+		return 2
+	}
 
 	authsDirOverridden := false
-	flag.Visit(func(f *flag.Flag) {
+	flags.Visit(func(f *flag.Flag) {
 		if f.Name == "auths-dir" {
 			authsDirOverridden = true
 		}
@@ -106,7 +94,7 @@ func main() {
 	wd, err := os.Getwd()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: cannot get working directory: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 
 	if strings.TrimSpace(configPath) == "" {
@@ -115,7 +103,7 @@ func main() {
 	cfg, err := config.LoadConfigOptional(configPath, false)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: failed to load config file %s: %v\n", configPath, err)
-		os.Exit(1)
+		return 1
 	}
 	if cfg == nil {
 		cfg = &config.Config{}
@@ -128,7 +116,7 @@ func main() {
 	}
 	if authsDir, err = util.ResolveAuthDir(authsDir); err != nil {
 		fmt.Fprintf(os.Stderr, "error: failed to resolve auth directory: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 	if !filepath.IsAbs(outputPath) {
 		outputPath = filepath.Join(wd, outputPath)
@@ -143,7 +131,7 @@ func main() {
 	authList, err := fileStore.List(ctx)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: failed to list auth files: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 
 	var chosen *coreauth.Auth
@@ -158,7 +146,7 @@ func main() {
 	}
 	if chosen == nil {
 		fmt.Fprintf(os.Stderr, "error: no enabled devin auth found in %s\n", authsDir)
-		os.Exit(1)
+		return 1
 	}
 
 	apiKey := ""
@@ -172,7 +160,7 @@ func main() {
 	}
 	if apiKey == "" {
 		fmt.Fprintf(os.Stderr, "error: devin auth %s has no api_key\n", chosen.ID)
-		os.Exit(1)
+		return 1
 	}
 
 	fmt.Printf("Using auth: id=%s label=%s\n", chosen.ID, chosen.Label)
@@ -181,16 +169,16 @@ func main() {
 	rawModels, err := fetchRawDevinModels(ctx, cfg, chosen, apiKey)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: fetch failed: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 
 	fmt.Printf("Successfully fetched %d raw model configs from upstream.\n", len(rawModels))
 
 	var outputJSON devinCatalogOutput
 	if rawOutput {
-		outputJSON.Devin = formatRawModels(rawModels)
+		outputJSON.Devin = formatRawDevinModels(rawModels)
 	} else {
-		outputJSON.Devin = aggregateModels(rawModels)
+		outputJSON.Devin = aggregateDevinModels(rawModels)
 	}
 
 	var encoded []byte
@@ -201,19 +189,20 @@ func main() {
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: failed to encode JSON: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 
 	if err := os.MkdirAll(filepath.Dir(outputPath), 0o755); err != nil {
 		fmt.Fprintf(os.Stderr, "error: failed to create output directory: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 	if err := os.WriteFile(outputPath, encoded, 0o644); err != nil {
 		fmt.Fprintf(os.Stderr, "error: failed to write output file: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 
 	fmt.Printf("Catalog written to: %s (%d models)\n", outputPath, len(outputJSON.Devin))
+	return 0
 }
 
 func fetchRawDevinModels(ctx context.Context, cfg *config.Config, auth *coreauth.Auth, apiKey string) ([]rawDevinModel, error) {
@@ -279,7 +268,7 @@ func parseRawDevinModelsProto(b []byte) ([]rawDevinModel, error) {
 			}
 			b = b[m:]
 
-			model := parseSingleModelConfig(subBytes)
+			model := parseSingleDevinModelConfig(subBytes)
 			if model.UID != "" {
 				results = append(results, model)
 			}
@@ -294,7 +283,7 @@ func parseRawDevinModelsProto(b []byte) ([]rawDevinModel, error) {
 	return results, nil
 }
 
-func parseSingleModelConfig(b []byte) rawDevinModel {
+func parseSingleDevinModelConfig(b []byte) rawDevinModel {
 	var m rawDevinModel
 	for len(b) > 0 {
 		num, typ, n := protowire.ConsumeTag(b)
@@ -360,7 +349,7 @@ func parseSingleModelConfig(b []byte) rawDevinModel {
 	return m
 }
 
-func vendorName(id uint64, uid string) string {
+func devinVendorName(id uint64, uid string) string {
 	switch id {
 	case 1:
 		return "cognition"
@@ -386,7 +375,7 @@ func vendorName(id uint64, uid string) string {
 	}
 }
 
-func formatRawModels(raw []rawDevinModel) []devinModelJSON {
+func formatRawDevinModels(raw []rawDevinModel) []devinModelJSON {
 	res := make([]devinModelJSON, 0, len(raw))
 	for _, r := range raw {
 		modalities := []string{"text"}
@@ -397,7 +386,7 @@ func formatRawModels(raw []rawDevinModel) []devinModelJSON {
 			ID:                        r.UID,
 			Object:                    "model",
 			Type:                      "devin",
-			OwnedBy:                   vendorName(r.VendorID, r.UID),
+			OwnedBy:                   devinVendorName(r.VendorID, r.UID),
 			DisplayName:               r.Label,
 			ContextLength:             r.ContextLength,
 			MaxCompletionTokens:       64000,
@@ -501,7 +490,7 @@ func splitDevinUID(uid string) (string, string) {
 	return uid, ""
 }
 
-func aggregateModels(raw []rawDevinModel) []devinModelJSON {
+func aggregateDevinModels(raw []rawDevinModel) []devinModelJSON {
 	type aggEntry struct {
 		baseID        string
 		displayName   string
@@ -533,7 +522,7 @@ func aggregateModels(raw []rawDevinModel) []devinModelJSON {
 			}
 			entry = &aggEntry{
 				baseID:        base,
-				displayName:   cleanDisplayName(r.Label),
+				displayName:   cleanDevinDisplayName(r.Label),
 				vendorID:      r.VendorID,
 				contextLength: r.ContextLength,
 				multimodal:    r.Multimodal,
@@ -544,7 +533,7 @@ func aggregateModels(raw []rawDevinModel) []devinModelJSON {
 		}
 
 		if isBase {
-			entry.displayName = cleanDisplayName(r.Label)
+			entry.displayName = cleanDevinDisplayName(r.Label)
 			if r.VendorID != 0 {
 				entry.vendorID = r.VendorID
 			}
@@ -591,7 +580,7 @@ func aggregateModels(raw []rawDevinModel) []devinModelJSON {
 			ID:                        entry.baseID,
 			Object:                    "model",
 			Type:                      "devin",
-			OwnedBy:                   vendorName(entry.vendorID, entry.baseID),
+			OwnedBy:                   devinVendorName(entry.vendorID, entry.baseID),
 			DisplayName:               displayName,
 			ContextLength:             entry.contextLength,
 			MaxCompletionTokens:       64000,
@@ -614,7 +603,7 @@ var devinDisplayNameSuffixes = []string{
 	" Thinking", " Fast", " Lightning",
 }
 
-func cleanDisplayName(label string) string {
+func cleanDevinDisplayName(label string) string {
 	trimmed := strings.TrimSpace(label)
 	for {
 		changed := false

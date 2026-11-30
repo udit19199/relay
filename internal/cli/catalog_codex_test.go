@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"testing"
@@ -18,36 +18,36 @@ func TestCodexModelsURL(t *testing.T) {
 }
 
 func TestCountModels(t *testing.T) {
-	count, err := countModels([]byte(`{"models":[{"slug":"a"},{"slug":"b"}]}`))
+	count, err := countCodexModels([]byte(`{"models":[{"slug":"a"},{"slug":"b"}]}`))
 	if err != nil {
-		t.Fatalf("countModels(valid): %v", err)
+		t.Fatalf("countCodexModels(valid): %v", err)
 	}
 	if count != 2 {
-		t.Fatalf("countModels(valid) = %d, want 2", count)
+		t.Fatalf("countCodexModels(valid) = %d, want 2", count)
 	}
 
 	// Upstream dumps may omit CPA catalog-required fields; counting must still work.
-	count, err = countModels([]byte(`{"models":[{"slug":"gpt-5.6-sol"}]}`))
+	count, err = countCodexModels([]byte(`{"models":[{"slug":"gpt-5.6-sol"}]}`))
 	if err != nil {
-		t.Fatalf("countModels(incomplete upstream model): %v", err)
+		t.Fatalf("countCodexModels(incomplete upstream model): %v", err)
 	}
 	if count != 1 {
-		t.Fatalf("countModels(incomplete upstream model) = %d, want 1", count)
+		t.Fatalf("countCodexModels(incomplete upstream model) = %d, want 1", count)
 	}
 
-	count, err = countModels([]byte(`{"models":[]}`))
+	count, err = countCodexModels([]byte(`{"models":[]}`))
 	if err != nil {
-		t.Fatalf("countModels(empty): %v", err)
+		t.Fatalf("countCodexModels(empty): %v", err)
 	}
 	if count != 0 {
-		t.Fatalf("countModels(empty) = %d, want 0", count)
+		t.Fatalf("countCodexModels(empty) = %d, want 0", count)
 	}
 
-	if _, err := countModels([]byte(`{"models":`)); err == nil {
-		t.Fatal("countModels(malformed) error = nil, want error")
+	if _, err := countCodexModels([]byte(`{"models":`)); err == nil {
+		t.Fatal("countCodexModels(malformed) error = nil, want error")
 	}
-	if _, err := countModels([]byte(`{}`)); err == nil {
-		t.Fatal("countModels(missing models) error = nil, want error")
+	if _, err := countCodexModels([]byte(`{}`)); err == nil {
+		t.Fatal("countCodexModels(missing models) error = nil, want error")
 	}
 }
 

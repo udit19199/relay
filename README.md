@@ -110,15 +110,15 @@ finish each account sign-in in your browser.
 
 ### Agent setup
 
-Steps for the agent. Every command accepts `--json`, prints one JSON object
-per line, and exits non-zero on failure. `relay help` lists every flag.
+Steps for the agent. Setup and management commands accept `--json`, print one
+JSON object per line, and exit non-zero on failure. `relay help` lists every flag.
 
 1. Check that this is macOS and that `go version` reports 1.26 or newer.
 2. Build Relay:
 
    ```bash
    git clone https://github.com/udit19199/relay.git ~/.relay-src 2>/dev/null || git -C ~/.relay-src pull
-   mkdir -p ~/.local/bin && cd ~/.relay-src && go build -trimpath -ldflags "-s -w" -o ~/.local/bin/relay ./cmd/relay
+   mkdir -p ~/.local/bin && cd ~/.relay-src && go build -trimpath -ldflags "-s -w" -o ~/.local/bin/relay .
    ```
 
 3. Run `~/.local/bin/relay setup --json`. It creates `~/.relay` with a config

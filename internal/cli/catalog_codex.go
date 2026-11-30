@@ -1,19 +1,7 @@
-// Command fetch_codex_models connects to the Codex API using stored auth
-// credentials and saves the dynamically fetched Codex client model catalog to a
-// JSON file for inspection or offline use.
-//
-// Usage:
-//
-//	go run ./cmd/fetch_codex_models [flags]
-//
-// Flags:
-//
-//	--auths-dir       <path>  Directory containing auth JSON files (default: config auth-dir)
-//	--config          <path>  Config file path                 (default: "config.yaml")
-//	--output          <path>  Output JSON file path             (default: "codex_client_models.json")
-//	--client-version <ver>   Codex client_version query value  (default: "0.154.0")
-//	--pretty                 Pretty-print the output JSON      (default: true)
-package main
+// catalog_codex fetches the upstream Codex client model catalog with a stored
+// credential and saves it for inspection or offline use. Run it with
+// "relay catalog fetch codex".
+package cli
 
 import (
 	"bytes"
@@ -30,11 +18,9 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/ojson"
-	log "github.com/sirupsen/logrus"
 	codexauth "github.com/udit19199/relay/internal/auth/codex"
 	authlogin "github.com/udit19199/relay/internal/auth/login"
 	"github.com/udit19199/relay/internal/config"
-	"github.com/udit19199/relay/internal/logging"
 	"github.com/udit19199/relay/internal/proxyutil"
 	coreauth "github.com/udit19199/relay/internal/service/auth"
 	"github.com/udit19199/relay/internal/util"
@@ -51,26 +37,28 @@ const (
 	baselineModelVisibility  = "list"
 )
 
-func init() {
-	logging.SetupBaseLogger()
-	log.SetLevel(log.InfoLevel)
-}
-
-func main() {
+func runCatalogFetchCodex(args []string) int {
 	var authsDir string
 	var configPath string
 	var outputPath string
 	var clientVersion string
 	var pretty bool
 
-	flag.StringVar(&authsDir, "auths-dir", "", "Directory containing auth JSON files (overrides config auth-dir)")
-	flag.StringVar(&configPath, "config", "", "Configure File Path")
-	flag.StringVar(&outputPath, "output", "codex_client_models.json", "Output JSON file path")
-	flag.StringVar(&clientVersion, "client-version", defaultClientVersion, "Codex client_version query value")
-	flag.BoolVar(&pretty, "pretty", true, "Pretty-print the output JSON")
-	flag.Parse()
+	flags := flag.NewFlagSet("relay catalog fetch codex", flag.ContinueOnError)
+	flags.StringVar(&authsDir, "auths-dir", "", "Directory containing auth JSON files (overrides config auth-dir)")
+	flags.StringVar(&configPath, "config", "", "Config file path")
+	flags.StringVar(&outputPath, "output", "codex_client_models.json", "Output JSON file path")
+	flags.StringVar(&clientVersion, "client-version", defaultClientVersion, "Codex client_version query value")
+	flags.BoolVar(&pretty, "pretty", true, "Pretty-print the output JSON")
+	if err := flags.Parse(args); err != nil {
+		if err == flag.ErrHelp {
+			return 0
+		}
+		return 2
+	}
+
 	authsDirOverridden := false
-	flag.Visit(func(f *flag.Flag) {
+	flags.Visit(func(f *flag.Flag) {
 		if f.Name == "auths-dir" {
 			authsDirOverridden = true
 		}
@@ -79,7 +67,7 @@ func main() {
 	wd, err := os.Getwd()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: cannot get working directory: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 
 	if strings.TrimSpace(configPath) == "" {
@@ -88,7 +76,7 @@ func main() {
 	cfg, err := config.LoadConfigOptional(configPath, false)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: failed to load config file %s: %v\n", configPath, err)
-		os.Exit(1)
+		return 1
 	}
 	if cfg == nil {
 		cfg = &config.Config{}
@@ -101,7 +89,7 @@ func main() {
 	}
 	if authsDir, err = util.ResolveAuthDir(authsDir); err != nil {
 		fmt.Fprintf(os.Stderr, "error: failed to resolve auth directory: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 	if !filepath.IsAbs(outputPath) {
 		outputPath = filepath.Join(wd, outputPath)
@@ -116,25 +104,25 @@ func main() {
 	auths, err := fileStore.List(ctx)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: failed to list auth files: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 	if len(auths) == 0 {
 		fmt.Fprintf(os.Stderr, "error: no auth files found in %s\n", authsDir)
-		os.Exit(1)
+		return 1
 	}
 
 	chosen := findCodexAuth(auths)
 	if chosen == nil {
 		fmt.Fprintf(os.Stderr, "error: no enabled codex auth found in %s\n", authsDir)
-		os.Exit(1)
+		return 1
 	}
 
 	fmt.Printf("Using auth: id=%s label=%s\n", chosen.ID, chosen.Label)
 
-	accessToken, refreshed, err := ensureAccessToken(ctx, fileStore, chosen)
+	accessToken, refreshed, err := ensureCodexAccessToken(ctx, fileStore, chosen)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: failed to prepare codex access token: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 	if refreshed {
 		fmt.Println("Refreshed Codex access token.")
@@ -142,10 +130,10 @@ func main() {
 
 	fmt.Println("Fetching Codex model list from upstream...")
 
-	raw, count, err := fetchModels(ctx, chosen, accessToken, clientVersion)
+	raw, count, err := fetchCodexModels(ctx, chosen, accessToken, clientVersion)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: failed to fetch codex models: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 	fmt.Printf("Fetched %d models.\n", count)
 
@@ -153,16 +141,17 @@ func main() {
 		raw, err = prettyJSON(raw)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "error: failed to format JSON: %v\n", err)
-			os.Exit(1)
+			return 1
 		}
 	}
 
 	if err = os.WriteFile(outputPath, raw, 0o644); err != nil {
 		fmt.Fprintf(os.Stderr, "error: failed to write output file %s: %v\n", outputPath, err)
-		os.Exit(1)
+		return 1
 	}
 
 	fmt.Printf("Model list saved to: %s\n", outputPath)
+	return 0
 }
 
 func findCodexAuth(auths []*coreauth.Auth) *coreauth.Auth {
@@ -173,7 +162,7 @@ func findCodexAuth(auths []*coreauth.Auth) *coreauth.Auth {
 		if !strings.EqualFold(strings.TrimSpace(auth.Provider), "codex") {
 			continue
 		}
-		if metaStringValue(auth.Metadata, "access_token") == "" && metaStringValue(auth.Metadata, "refresh_token") == "" {
+		if codexMetadataString(auth.Metadata, "access_token") == "" && codexMetadataString(auth.Metadata, "refresh_token") == "" {
 			continue
 		}
 		return auth
@@ -181,15 +170,15 @@ func findCodexAuth(auths []*coreauth.Auth) *coreauth.Auth {
 	return nil
 }
 
-func ensureAccessToken(ctx context.Context, store *authlogin.FileTokenStore, auth *coreauth.Auth) (string, bool, error) {
-	accessToken := metaStringValue(auth.Metadata, "access_token")
+func ensureCodexAccessToken(ctx context.Context, store *authlogin.FileTokenStore, auth *coreauth.Auth) (string, bool, error) {
+	accessToken := codexMetadataString(auth.Metadata, "access_token")
 	if accessToken != "" {
 		if expiresAt, ok := auth.ExpirationTime(); !ok || time.Now().Add(accessTokenRefreshLeeway).Before(expiresAt) {
 			return accessToken, false, nil
 		}
 	}
 
-	refreshToken := metaStringValue(auth.Metadata, "refresh_token")
+	refreshToken := codexMetadataString(auth.Metadata, "refresh_token")
 	if refreshToken == "" {
 		if accessToken != "" {
 			return accessToken, false, nil
@@ -251,7 +240,7 @@ func ensureAccessToken(ctx context.Context, store *authlogin.FileTokenStore, aut
 	return tokenData.AccessToken, true, nil
 }
 
-func fetchModels(ctx context.Context, auth *coreauth.Auth, accessToken, clientVersion string) ([]byte, int, error) {
+func fetchCodexModels(ctx context.Context, auth *coreauth.Auth, accessToken, clientVersion string) ([]byte, int, error) {
 	modelsURL, errURL := codexModelsURL(clientVersion)
 	if errURL != nil {
 		return nil, 0, errURL
@@ -266,7 +255,7 @@ func fetchModels(ctx context.Context, auth *coreauth.Auth, accessToken, clientVe
 	httpReq.Header.Set("Authorization", "Bearer "+accessToken)
 	httpReq.Header.Set("Originator", defaultCodexOriginator)
 	httpReq.Header.Set("User-Agent", defaultCodexUserAgent)
-	if accountID := metaStringValue(auth.Metadata, "account_id"); accountID != "" {
+	if accountID := codexMetadataString(auth.Metadata, "account_id"); accountID != "" {
 		httpReq.Header.Set("Chatgpt-Account-Id", accountID)
 	}
 	if auth != nil {
@@ -311,9 +300,9 @@ func ensureBaselineModel(raw []byte) ([]byte, int, error) {
 	if errUnmarshal := json.Unmarshal(raw, &payload); errUnmarshal != nil {
 		return nil, 0, fmt.Errorf("failed to parse response JSON: %w", errUnmarshal)
 	}
-	// Keep this check intentionally loose: fetch_codex_models dumps the upstream
+	// Keep this check intentionally loose: the catalog fetch command dumps the upstream
 	// Codex API payload. Strict CPA catalog validation belongs in
-	// cmd/validate_codex_models and registry.ValidateCodexClientModelsJSON.
+	// relay catalog validate codex and registry.ValidateCodexClientModelsJSON.
 	if payload.Models == nil {
 		return nil, 0, fmt.Errorf("response JSON does not contain models array")
 	}
@@ -389,16 +378,16 @@ func codexModelsURL(clientVersion string) (string, error) {
 	return u.String(), nil
 }
 
-func countModels(raw []byte) (int, error) {
+func countCodexModels(raw []byte) (int, error) {
 	var payload struct {
 		Models []json.RawMessage `json:"models"`
 	}
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		return 0, fmt.Errorf("failed to parse response JSON: %w", err)
 	}
-	// Keep this check intentionally loose: fetch_codex_models dumps the upstream
+	// Keep this check intentionally loose: the catalog fetch command dumps the upstream
 	// Codex API payload. Strict CPA catalog validation belongs in
-	// cmd/validate_codex_models and registry.ValidateCodexClientModelsJSON.
+	// relay catalog validate codex and registry.ValidateCodexClientModelsJSON.
 	if payload.Models == nil {
 		return 0, fmt.Errorf("response JSON does not contain models array")
 	}
@@ -414,7 +403,7 @@ func prettyJSON(raw []byte) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-func metaStringValue(m map[string]any, key string) string {
+func codexMetadataString(m map[string]any, key string) string {
 	if m == nil {
 		return ""
 	}

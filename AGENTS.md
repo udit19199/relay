@@ -18,11 +18,11 @@ Go 1.26+ proxy server providing OpenAI/Claude/Codex compatible APIs with OAuth a
 ## Commands
 ```bash
 gofmt -w . # Format (required after Go changes)
-go build -trimpath -ldflags "-s -w" -o relay ./cmd/relay # Build
-go run ./cmd/relay # Run dev server
+go build -trimpath -ldflags "-s -w" -o relay . # Build
+go run . # Run dev server
 go test ./... # Run all tests
 go test -v -run TestName ./path/to/pkg # Run single test
-go build -trimpath -ldflags "-s -w" -o test-output ./cmd/relay && rm test-output # Verify compile (REQUIRED after changes)
+go build -trimpath -ldflags "-s -w" -o test-output . && rm test-output # Verify compile (REQUIRED after changes)
 ```
 - Common flags: `--config <path>`, `--local-model`, `--no-browser`, `--oauth-callback-port <port>`
 
@@ -32,7 +32,7 @@ go build -trimpath -ldflags "-s -w" -o test-output ./cmd/relay && rm test-output
 - Auth material lives in `~/.relay/auths` (`auth-dir`)
 
 ## Architecture
-- `cmd/relay/` — Server entrypoint
+- `main.go` — Relay executable entrypoint
 - `internal/api/` — Gin HTTP API (routes, middleware, modules)
 - `internal/api/modules/amp/` — Amp integration (Amp-style routes + reverse proxy)
 - `internal/thinking/` — Main thinking/reasoning pipeline. `ApplyThinking()` (apply.go) parses suffixes (`suffix.go`, suffix overrides body), normalizes config to canonical `ThinkingConfig` (`types.go`), normalizes and validates centrally (`validate.go`/`convert.go`), then applies provider-specific output via `ProviderApplier`. Do not break this "canonical representation → per-provider translation" architecture.
@@ -45,8 +45,7 @@ go build -trimpath -ldflags "-s -w" -o test-output ./cmd/relay && rm test-output
 - `internal/access/` — Inbound client API-key auth; `internal/access/config_access/` builds providers from config
 - `internal/cache/` — Request signature caching
 - `internal/watcher/` — Config hot-reload and watchers
-- `internal/cmd/` — Login commands and service startup used by `cmd/relay`
-- `internal/relaycli/` — Relay's own commands (`setup`, `status`, `doctor`, `accounts`, `fallback`), dispatched from the top of `main()` in `cmd/relay/main.go`. They talk to the running proxy only through `/v8/management` (plus `/v0/management/quota/fetch`, which has no v8 route), print one JSON object with `--json`, and are what coding agents use to install and run Relay (README "Agent setup"). `RELAY_HOME` overrides `~/.relay`. Fallback chains are credential `priority` plus per-credential `model_aliases`, with each credential's place recorded under `relay_fallback`; OpenCode Go aliases are published without the `opencode-go/` prefix (`withOpenCodeGoAliases`) so a chain can include it.
+- `internal/cli/` — Relay's command line: user commands (`setup`, `status`, `doctor`, `accounts`, `fallback`), provider login and service startup operations, and catalog maintenance. Management commands talk to the running proxy only through `/v8/management` (plus `/v0/management/quota/fetch`, which has no v8 route), print one JSON object with `--json`, and are what coding agents use to install and run Relay (README "Agent setup"). `RELAY_HOME` overrides `~/.relay`. Fallback chains are credential `priority` plus per-credential `model_aliases`, with each credential's place recorded under `relay_fallback`; OpenCode Go aliases are published without the `opencode-go/` prefix (`withOpenCodeGoAliases`) so a chain can include it.
 - `test/` — Cross-module integration tests
 
 ## Code Conventions
@@ -79,7 +78,7 @@ go build -trimpath -ldflags "-s -w" -o test-output ./cmd/relay && rm test-output
 
 ## Operating notes
 - Runs from LaunchAgent `com.relay.proxy`; binary `~/.local/bin/relay`; config `~/.relay/`; app `/Applications/Relay.app`.
-- New build: `go build -trimpath -ldflags "-s -w" -o ~/.local/bin/relay.new ./cmd/relay`, move it over `~/.local/bin/relay`, then `launchctl bootout gui/$(id -u)/com.relay.proxy` and `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.relay.proxy.plist`. A plain `kickstart -k` fails with OS_REASON_CODESIGNING; keep the previous binary.
+- New build: `go build -trimpath -ldflags "-s -w" -o ~/.local/bin/relay.new .`, move it over `~/.local/bin/relay`, then `launchctl bootout gui/$(id -u)/com.relay.proxy` and `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.relay.proxy.plist`. A plain `kickstart -k` fails with OS_REASON_CODESIGNING; keep the previous binary.
 - Test requests must use a model name from `/v1/models`. A retired name returns "not found", Relay stops using that model on the account for about 12 hours, and `relay status` shows it "limited". Clear it with `POST /v8/management/routing/cooldown/reset {"auth_index": ...}` (the v0 `reset-quota` route does not work). `routing.cooldown.save-cooldown-status: true` keeps cooldowns across restarts.
 - Relay probes a blocked Claude account every 12 minutes (`internal/service/auth/quota_probe.go`) and reads live usage through `POST /v0/management/quota/fetch`. Known gap: usage fetched for the menu-bar app never unblocks an account, so an early reset waits for the next probe.
 - Claude weekly limit: read `Anthropic-Ratelimit-Unified-7d-Utilization` by exact window name, never by substring (`...-7d_oi-...` is a smaller scoped allowance). The app shows % left; Claude's page shows % used.

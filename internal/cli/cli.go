@@ -35,6 +35,7 @@ func Run(args []string) (code int, handled bool) {
 		"doctor":   runDoctor,
 		"accounts": runAccounts,
 		"fallback": runFallback,
+		"catalog":  runCatalog,
 		"help":     runHelp,
 	}
 	command, ok := commands[args[0]]
@@ -53,16 +54,18 @@ Commands:
   relay status                      accounts, limits left, and fallback order
   relay doctor                      check the install and print a fix for each problem
   relay accounts add <provider> [--no-browser]
-                                    sign in (claude, codex, xai, devin, meta), or add
+                                    sign in (claude, codex, xai, devin), or add
                                     opencode-go from OPENCODE_API_KEY or --key-stdin
   relay accounts remove <name>      delete a credential
   relay fallback                    show fallback chains
   relay fallback set <model> <provider>[:<model>] ...
                                     serve <model> from the first provider that has capacity
   relay fallback clear <model>      remove a fallback chain
+  relay catalog fetch <codex|devin> download a provider model catalog
+  relay catalog validate codex      check a Codex model catalog
 
-Add --json to any command for JSON output: one object per line. "accounts add"
-prints a sign_in_link line first and the result line last.
+Add --json to setup, status, doctor, accounts, or fallback for JSON output:
+one object per line. "accounts add" prints a sign_in_link line first and the result line last.
 RELAY_HOME moves ~/.relay elsewhere; such installs never use the login service.
 Run "relay --config <file>" to start the proxy in the foreground.
 Stop the login service with: launchctl bootout gui/$(id -u)/com.relay.proxy

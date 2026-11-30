@@ -12,11 +12,11 @@ git fetch --depth 1 "$models_repository" "$models_ref"
 git show FETCH_HEAD:models.json > "$catalog_dir/models.json"
 
 if git show FETCH_HEAD:codex_client_models.json > "$codex_candidate" &&
-  go run ./cmd/validate_codex_models --file "$codex_candidate"; then
+  go run . catalog validate codex --file "$codex_candidate"; then
 	mv "$codex_candidate" "$codex_catalog"
 	printf 'Refreshed validated Codex client model catalog.\n'
 else
 	printf '::warning::Remote Codex client model catalog is missing or invalid; using embedded fallback.\n'
 fi
 
-go run ./cmd/validate_codex_models --file "$codex_catalog"
+go run . catalog validate codex --file "$codex_catalog"
