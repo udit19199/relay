@@ -314,7 +314,6 @@ func buildResponsesCompletedEvent(st *oaiToResponsesState, nextSeq func() int) [
 	if len(incompleteDetails) > 0 {
 		_ = completedDoc.SetRawBytes("response.incomplete_details", incompleteDetails)
 	}
-	// Inject original request fields into response as per docs/response.completed.json
 	st.RequestEcho.applyDoc(completedDoc, "response.")
 
 	type completedOutputItem struct {

@@ -19,9 +19,7 @@ import (
 )
 
 // ConvertOpenAIRequestToCodex converts an OpenAI Chat Completions request JSON
-// into an OpenAI Responses API request JSON. The transformation follows the
-// examples defined in docs/2.md exactly, including tools, multi-turn dialog,
-// multimodal text/image handling, and Structured Outputs mapping.
+// into an OpenAI Responses API request JSON.
 //
 // Parameters:
 //   - modelName: The name of the model to use for the request

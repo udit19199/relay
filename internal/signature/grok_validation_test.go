@@ -18,7 +18,7 @@ import (
 func TestInspectGrokEncryptedContent_NativeSamples(t *testing.T) {
 	path, ok := grokEncryptedContentSamplesPath()
 	if !ok {
-		t.Skip("grok encrypted_content corpus missing; run docs/native-prompt-capture/scripts/harvest-grok-encrypted-content.sh")
+		t.Skip("grok encrypted_content corpus missing")
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -380,7 +380,7 @@ func TestSignatureProviderFromModelName_Grok(t *testing.T) {
 func TestDetectSignatureProvider_NeverClassifiesGrok(t *testing.T) {
 	path, ok := grokEncryptedContentSamplesPath()
 	if !ok {
-		t.Skip("grok encrypted_content corpus missing; run docs/native-prompt-capture/scripts/harvest-grok-encrypted-content.sh")
+		t.Skip("grok encrypted_content corpus missing")
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {

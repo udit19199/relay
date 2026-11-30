@@ -1251,8 +1251,7 @@ func TestThinkingE2EInteractionsMatrix(t *testing.T) {
 	runThinkingTests(t, cases)
 }
 
-// TestThinkingE2EClaudeAdaptive_Body covers Group 3 cases in docs/thinking-e2e-test-cases.md.
-// It focuses on Claude 4.6 adaptive thinking and effort/level cross-protocol semantics (body-only).
+// TestThinkingE2EClaudeAdaptive_Body focuses on Claude 4.6 adaptive thinking and effort/level cross-protocol semantics (body-only).
 func TestThinkingE2EClaudeAdaptive_Body(t *testing.T) {
 	reg := registry.GetGlobalRegistry()
 	uid := fmt.Sprintf("thinking-e2e-claude-adaptive-%d", time.Now().UnixNano())

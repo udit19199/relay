@@ -1256,7 +1256,6 @@ func ConvertClaudeResponseToOpenAIResponses(ctx context.Context, modelName strin
 		if claudeStopReasonPauseTurn(st.StopReason) {
 			_ = completedDoc.Set("response.end_turn", false)
 		}
-		// Inject original request fields into response as per docs/response.completed.json
 		st.RequestEcho.applyDoc(completedDoc, "response.")
 
 		// Build response.output from aggregated state
@@ -1395,7 +1394,7 @@ func ConvertClaudeResponseToOpenAIResponsesNonStream(ctx context.Context, _ stri
 	rawJSON, nativeModel := translatorcommon.ClaudeMessagesJSONToSSE(rawJSON)
 	// Aggregate Claude SSE lines into a single OpenAI Responses JSON (non-stream)
 	// We follow the same aggregation logic as the streaming variant but produce
-	// one final object matching docs/out.json structure.
+	// one final object.
 
 	// Collect SSE data: lines start with "data: "; ignore others
 	var chunks [][]byte
