@@ -75,6 +75,11 @@ go build -trimpath -ldflags "-s -w" -o test-output . && rm test-output # Verify 
 - Routing: round-robin within priority tiers. Session affinity is always on (1 hour TTL, subagent inheritance) within the highest available tier, and a recovered higher-priority tier immediately beats an existing lower-tier binding (except `rebind-on: never`). The intended rule is that an account is chosen by when its limit resets, nothing else; main does not match that yet.
 - Cursor is linked through the Grok sign-in (`relay accounts add xai`), never through Cursor's private API.
 - One repo and a native app. Commit and push straight to `main`, no PRs or feature branches. Relay is the only product name.
+- GitHub Issues are enabled on the public repo for bug reports.
+- The menu-bar add-account flow covers all five retained providers (Claude, xAI, Codex, Devin and OpenCode Go), even where Codex and Devin remain inherited or unverified paths.
+- X Search stays explicit per API request: no global inject-x-search config or path, and no X Search control in the menu panel while subscription metering is unclear.
+- The menu-bar app uses standard notch placement; its collapsed item shows the lower pooled Claude percent across the 5-hour and weekly windows. The first panel controls account health and usage, add/remove/disable, cooldown reset and quit, not fallback editing or X Search.
+- xAI usage display is status-first: show Grok account health and rate-limit details; API credit or spend usage is optional later and needs separate xAI management-key support.
 
 ## Operating notes
 - Runs from LaunchAgent `com.relay.proxy`; binary `~/.local/bin/relay`; config `~/.relay/`; app `/Applications/Relay.app`.
