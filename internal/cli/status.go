@@ -1,4 +1,4 @@
-package relaycli
+package cli
 
 import (
 	"fmt"

@@ -1,7 +1,5 @@
-// Package cmd provides command-line interface functionality for the CLI Proxy API server.
-// It includes authentication flows for various AI service providers, service startup,
-// and other command-line operations.
-package cmd
+// Service startup and provider login operations used by Relay's command line.
+package cli
 
 import (
 	"context"

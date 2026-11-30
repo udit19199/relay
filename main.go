@@ -1,6 +1,4 @@
-// Package main provides the entry point for the CLI Proxy API server.
-// This server acts as a proxy that provides OpenAI/Claude/Codex compatible API interfaces
-// for CLI models, allowing CLI models to be used with tools and libraries designed for standard AI APIs.
+// Relay provides OpenAI/Claude/Codex compatible API interfaces for CLI models.
 package main
 
 import (
@@ -17,11 +15,10 @@ import (
 	"github.com/udit19199/relay/internal/api"
 	authlogin "github.com/udit19199/relay/internal/auth/login"
 	"github.com/udit19199/relay/internal/buildinfo"
-	"github.com/udit19199/relay/internal/cmd"
+	"github.com/udit19199/relay/internal/cli"
 	"github.com/udit19199/relay/internal/config"
 	"github.com/udit19199/relay/internal/logging"
 	"github.com/udit19199/relay/internal/registry"
-	"github.com/udit19199/relay/internal/relaycli"
 	"github.com/udit19199/relay/internal/safemode"
 	_ "github.com/udit19199/relay/internal/translator"
 	"github.com/udit19199/relay/internal/util"
@@ -54,7 +51,7 @@ func shouldEnableExampleAPIKeySafeMode(cfg *config.Config, commandMode, cloudCon
 // service based on the provided flags (login, codex-login, or server mode).
 func main() {
 	// Relay's own commands (setup, status, doctor, accounts, fallback) run and exit.
-	if code, handled := relaycli.Run(os.Args[1:]); handled {
+	if code, handled := cli.Run(os.Args[1:]); handled {
 		os.Exit(code)
 	}
 	fmt.Printf("Relay Version: %s, Commit: %s, BuiltAt: %s\n", buildinfo.Version, buildinfo.Commit, buildinfo.BuildDate)
@@ -198,7 +195,7 @@ func main() {
 	}
 
 	// Create login options to be used in authentication flows.
-	options := &cmd.LoginOptions{
+	options := &cli.LoginOptions{
 		NoBrowser:    noBrowser,
 		CallbackPort: oauthCallbackPort,
 		ProxyURL:     loginProxyURL,
@@ -223,25 +220,25 @@ func main() {
 
 	if siwcBind != "" {
 		// Handle Sign in with ChatGPT (SIWC) credential binding
-		cmd.DoSIWCBind(cfg, siwcBind, options)
+		cli.DoSIWCBind(cfg, siwcBind, options)
 	} else if codexLogin {
 		// Handle Codex login
-		cmd.DoCodexLogin(cfg, options)
+		cli.DoCodexLogin(cfg, options)
 	} else if codexDeviceLogin {
 		// Handle Codex device-code login
-		cmd.DoCodexDeviceLogin(cfg, options)
+		cli.DoCodexDeviceLogin(cfg, options)
 	} else if claudeLogin {
 		// Handle Claude login
-		cmd.DoClaudeLogin(cfg, options)
+		cli.DoClaudeLogin(cfg, options)
 	} else if xaiLogin {
-		cmd.DoXAILogin(cfg, options)
+		cli.DoXAILogin(cfg, options)
 	} else if devinLogin {
-		cmd.DoDevinLogin(cfg, options)
+		cli.DoDevinLogin(cfg, options)
 	} else {
 		// In cloud deploy mode without config file, just wait for shutdown signals
 		if isCloudDeploy && !configFileExists {
 			// No config file available, just wait for shutdown
-			cmd.WaitForCloudDeploy()
+			cli.WaitForCloudDeploy()
 			return
 		}
 		if localModel {
@@ -249,6 +246,6 @@ func main() {
 		}
 		// Start the main proxy service
 		registry.SetLocalModelCatalogs(localModel)
-		cmd.StartServiceWithOptions(cfg, configFilePath, password, serverOptions...)
+		cli.StartServiceWithOptions(cfg, configFilePath, password, serverOptions...)
 	}
 }

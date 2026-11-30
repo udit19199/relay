@@ -1,8 +1,8 @@
-// Package relaycli is Relay's command line for people and coding agents:
-// setup, status, doctor, accounts, and fallback. Every command talks to the
-// running proxy through its management API, prints plain text by default, and
-// prints one JSON object with --json so an agent can read the result.
-package relaycli
+// Package cli is Relay's command line for people and coding agents. Management
+// commands talk to the running proxy through its management API, print plain
+// text by default, and print one JSON object with --json so an agent can read
+// the result.
+package cli
 
 import (
 	"bytes"
@@ -37,11 +37,11 @@ func Run(args []string) (code int, handled bool) {
 		"fallback": runFallback,
 		"help":     runHelp,
 	}
-	cmd, ok := commands[args[0]]
+	command, ok := commands[args[0]]
 	if !ok {
 		return 0, false
 	}
-	return cmd(args[1:]), true
+	return command(args[1:]), true
 }
 
 func runHelp([]string) int {

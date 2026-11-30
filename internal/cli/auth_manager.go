@@ -1,4 +1,4 @@
-package cmd
+package cli
 
 import (
 	authlogin "github.com/udit19199/relay/internal/auth/login"
