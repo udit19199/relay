@@ -178,7 +178,7 @@ extension RelayAccount {
 }
 
 extension RelayAccount {
-    public var usesQuotaEndpoint: Bool { provider == "opencode-go" || provider == "claude" }
+    public var usesQuotaEndpoint: Bool { provider == "opencode-go" || provider == "claude" || provider == "codex" }
 
     public var providerName: String {
         RelayProvider(rawValue: provider)?.displayName ?? provider
