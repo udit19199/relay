@@ -26,7 +26,6 @@ struct MenuPanelView: View {
                 footer
             }
         }
-        .background(Color(nsColor: .windowBackgroundColor))
         .frame(width: 340)
         .onChange(of: model.isAddingAccount) { _, isAdding in
             if !isAdding, flow == .oauthWaiting {

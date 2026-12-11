@@ -10,7 +10,7 @@ struct ProviderHeader: View {
             ProviderDot(provider: provider)
             Text(RelayProvider(rawValue: provider)?.displayName ?? provider)
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(ProviderDot.color(for: provider))
             if count > 1 {
                 Text("\(count)")
                     .font(.system(size: 11).monospacedDigit())
@@ -27,6 +27,7 @@ struct ProviderHeader: View {
 struct PoolTableRow: View {
     let pool: PooledUsage
     let now: Date
+    private let tint = ProviderDot.color(for: RelayProvider.claude.rawValue)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -37,20 +38,22 @@ struct PoolTableRow: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 7)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(tint.opacity(0.22), lineWidth: 0.5))
     }
 
     private func meter(_ label: String, _ window: PooledWindow?, includesDate: Bool) -> UsageMeterRow {
-        guard let window else { return UsageMeterRow(label: label, percent: nil, detail: nil, help: "Unavailable") }
+        guard let window else { return UsageMeterRow(label: label, percent: nil, detail: nil, help: "Unavailable", tint: tint) }
         if let next = window.nextResetAt, window.nextResetGainPercent > 0 {
             return UsageMeterRow(
                 label: label,
                 percent: window.remainingPercent,
                 detail: ResetCountdown.short(until: next, now: now),
-                help: "Next account refills \(ResetCountdown.timestampText(until: next, includesDate: includesDate))"
+                help: "Next account refills \(ResetCountdown.timestampText(until: next, includesDate: includesDate))",
+                tint: tint
             )
         }
-        return UsageMeterRow(label: label, percent: window.remainingPercent, detail: nil, help: "No refill pending")
+        return UsageMeterRow(label: label, percent: window.remainingPercent, detail: nil, help: "No refill pending", tint: tint)
     }
 }
 
@@ -128,7 +131,7 @@ struct AccountRow: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .background(
-            Color.primary.opacity(isHovering ? 0.05 : 0),
+            tint.opacity(isHovering ? 0.1 : 0),
             in: RoundedRectangle(cornerRadius: 7, style: .continuous)
         )
         .contentShape(Rectangle())
@@ -167,7 +170,7 @@ struct AccountRow: View {
         } else if case let .unavailable(message) = usageState {
             note(message)
         } else {
-            UsageMeterRow(label: "Week", percent: nil, detail: nil, help: "Usage is loading")
+            UsageMeterRow(label: "Week", percent: nil, detail: nil, help: "Usage is loading", tint: tint)
         }
     }
 
@@ -183,9 +186,12 @@ struct AccountRow: View {
             label: label,
             percent: percent,
             detail: ResetCountdown.short(until: resetsAt, now: now),
-            help: ResetCountdown.absoluteText(until: resetsAt, includesDate: includesDate)
+            help: ResetCountdown.absoluteText(until: resetsAt, includesDate: includesDate),
+            tint: tint
         )
     }
+
+    private var tint: Color { ProviderDot.color(for: account.provider) }
 }
 
 struct UsageMeterRow: View {
@@ -193,6 +199,7 @@ struct UsageMeterRow: View {
     let percent: Int?
     let detail: String?
     let help: String
+    let tint: Color
 
     var body: some View {
         HStack(spacing: 8) {
@@ -200,7 +207,7 @@ struct UsageMeterRow: View {
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .frame(width: 38, alignment: .leading)
-            UsageBar(percent: percent)
+            UsageBar(percent: percent, tint: tint)
             Text(percent.map { "\($0)%" } ?? "—")
                 .font(.system(size: 11, weight: .medium).monospacedDigit())
                 .foregroundStyle(UsageTint.text(for: percent))
@@ -219,14 +226,15 @@ struct UsageMeterRow: View {
 
 struct UsageBar: View {
     let percent: Int?
+    let tint: Color
 
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.primary.opacity(0.09))
+                Capsule().fill(tint.opacity(0.16))
                 if let percent, percent > 0 {
                     Capsule()
-                        .fill(UsageTint.fill(for: percent))
+                        .fill(UsageTint.fill(for: percent, tint: tint))
                         .frame(width: max(4, proxy.size.width * CGFloat(min(percent, 100)) / 100))
                 }
             }
@@ -251,7 +259,7 @@ struct ProviderDot: View {
         case "claude": Color(red: 0.85, green: 0.47, blue: 0.34)
         case "opencode-go": Color(red: 0.38, green: 0.62, blue: 0.98)
         case "xai": Color.primary
-        case "codex": Color(red: 0.45, green: 0.75, blue: 0.45)
+        case "codex": Color(red: 0.36, green: 0.72, blue: 0.82)
         case "devin": Color(red: 0.62, green: 0.48, blue: 0.9)
         default: .secondary
         }
@@ -288,10 +296,9 @@ enum ResetCountdown {
 }
 
 enum UsageTint {
-    static func fill(for remainingPercent: Int) -> Color {
+    static func fill(for remainingPercent: Int, tint: Color) -> Color {
         if remainingPercent <= 15 { return Color(nsColor: .systemRed) }
-        if remainingPercent <= 35 { return Color(nsColor: .systemOrange) }
-        return Color.primary.opacity(0.55)
+        return tint
     }
 
     static func text(for remainingPercent: Int?) -> Color {
