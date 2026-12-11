@@ -10,6 +10,7 @@ public struct RelayAccount: Codable, Identifiable, Equatable, Hashable, Sendable
     public let unavailable: Bool
     public let statusMessage: String?
     public let quotaSignals: [String: String]
+    public let capacity: Int
 
     public var id: String { name }
 
@@ -22,7 +23,8 @@ public struct RelayAccount: Codable, Identifiable, Equatable, Hashable, Sendable
         disabled: Bool = false,
         unavailable: Bool = false,
         statusMessage: String? = nil,
-        quotaSignals: [String: String] = [:]
+        quotaSignals: [String: String] = [:],
+        capacity: Int = 1
     ) {
         self.authIndex = authIndex
         self.name = name
@@ -33,6 +35,7 @@ public struct RelayAccount: Codable, Identifiable, Equatable, Hashable, Sendable
         self.unavailable = unavailable
         self.statusMessage = statusMessage
         self.quotaSignals = quotaSignals
+        self.capacity = capacity
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -45,6 +48,7 @@ public struct RelayAccount: Codable, Identifiable, Equatable, Hashable, Sendable
         case disabled
         case unavailable
         case statusMessage = "status_message"
+        case capacity
         case quota
     }
 
@@ -63,6 +67,7 @@ public struct RelayAccount: Codable, Identifiable, Equatable, Hashable, Sendable
         let disabled = try container.decodeIfPresent(Bool.self, forKey: .disabled) ?? false
         let unavailable = try container.decodeIfPresent(Bool.self, forKey: .unavailable) ?? false
         let statusMessage = try container.decodeIfPresent(String.self, forKey: .statusMessage)
+        let capacity = try container.decodeIfPresent(Int.self, forKey: .capacity) ?? 1
         let quota = try container.decodeIfPresent(QuotaPayload.self, forKey: .quota)
         var signals: [String: String] = [:]
         for (key, value) in quota?.signals ?? [:] { signals[key] = value.value }
@@ -75,7 +80,8 @@ public struct RelayAccount: Codable, Identifiable, Equatable, Hashable, Sendable
             disabled: disabled,
             unavailable: unavailable,
             statusMessage: statusMessage,
-            quotaSignals: signals
+            quotaSignals: signals,
+            capacity: capacity
         )
     }
 

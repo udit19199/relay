@@ -90,7 +90,7 @@ func TestExchangeCodeForTokensPersistsUpstreamAccountAndDevicePool(t *testing.T)
 				case ProfileURL:
 					return jsonResponse(req, `{
 						"account":{"uuid":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","email":"user@example.com"},
-						"organization":{"uuid":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","name":"Example Org"}
+						"organization":{"uuid":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","name":"Example Org","rate_limit_tier":"default_claude_max_5x"}
 					}`), nil
 				case RolesURL:
 					return jsonResponse(req, `{"roles":[]}`), nil
@@ -111,6 +111,9 @@ func TestExchangeCodeForTokensPersistsUpstreamAccountAndDevicePool(t *testing.T)
 	}
 	if bundle.TokenData.OrganizationUUID != "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" || bundle.TokenData.OrganizationName != "Example Org" {
 		t.Fatalf("organization = %q/%q, want OAuth response organization", bundle.TokenData.OrganizationUUID, bundle.TokenData.OrganizationName)
+	}
+	if bundle.TokenData.Capacity != 5 {
+		t.Fatalf("capacity = %d, want 5 from the Max 5x profile tier", bundle.TokenData.Capacity)
 	}
 	if len(bundle.DeviceIDs) != ClaudeDevicePoolSize {
 		t.Fatalf("device pool length = %d, want %d", len(bundle.DeviceIDs), ClaudeDevicePoolSize)
@@ -550,6 +553,23 @@ func TestRefreshTokensUsesNative220ControlPlaneShape(t *testing.T) {
 	}
 	if tokenData.AccountUUID == "" || tokenData.Email == "" || tokenData.OrganizationUUID == "" {
 		t.Fatalf("profile identity was not populated: %#v", tokenData)
+	}
+}
+
+func TestPlanCapacity(t *testing.T) {
+	tests := map[string]int{
+		"":                       1,
+		"default_claude_ai":      1,
+		"default_claude_max_5x":  5,
+		"default_claude_max_20x": 20,
+		"MAX_5X":                 5,
+		"default_claude_max":     1,
+		"default_claude_max_ax":  1,
+	}
+	for tier, want := range tests {
+		if got := planCapacity(tier); got != want {
+			t.Errorf("planCapacity(%q) = %d, want %d", tier, got, want)
+		}
 	}
 }
 

@@ -13,6 +13,7 @@ type ClaudeTokenData struct {
 	OrganizationUUID string `json:"organization_uuid"`
 	OrganizationName string `json:"organization_name"`
 	Expire           string `json:"expired"`
+	Capacity         int    `json:"-"`
 }
 
 type ClaudeAuthBundle struct {

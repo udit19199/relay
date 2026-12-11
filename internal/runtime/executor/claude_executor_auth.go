@@ -170,6 +170,9 @@ func (e *ClaudeExecutor) Refresh(ctx context.Context, auth *coreauth.Auth) (*cor
 	claudeauth.StoreMetadataString(&auth.Metadata, "account_uuid", td.AccountUUID)
 	claudeauth.StoreMetadataString(&auth.Metadata, "organization_uuid", td.OrganizationUUID)
 	claudeauth.StoreMetadataString(&auth.Metadata, "organization_name", td.OrganizationName)
+	if td.Capacity > 0 {
+		claudeauth.StoreMetadataValue(&auth.Metadata, "capacity", td.Capacity)
+	}
 	claudeauth.StoreMetadataValue(&auth.Metadata, "expired", td.Expire)
 	claudeauth.StoreMetadataValue(&auth.Metadata, "type", "claude")
 	claudeauth.StoreMetadataValue(&auth.Metadata, "last_refresh", time.Now().Format(time.RFC3339))

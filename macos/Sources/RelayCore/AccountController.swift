@@ -29,7 +29,11 @@ open class AccountController {
     public func pooledUsage(at now: Date) -> PooledUsage {
         PooledUsage(
             usages: accounts.filter { !$0.disabled && $0.provider == RelayProvider.claude.rawValue }
-                .compactMap { usageStates[$0.id]?.displayedUsage },
+                .compactMap { account in
+                    usageStates[account.id]?.displayedUsage.map {
+                        PooledAccountUsage(usage: $0, capacity: account.capacity)
+                    }
+                },
             now: now
         )
     }

@@ -247,6 +247,35 @@ func compareAuthFileListOrder(left, right *coreauth.Auth) int {
 	return strings.Compare(leftIndex, rightIndex)
 }
 
+func authCapacity(auth *coreauth.Auth) int {
+	if auth == nil {
+		return 0
+	}
+	if raw := strings.TrimSpace(authAttribute(auth, "capacity")); raw != "" {
+		if capacity, err := strconv.Atoi(raw); err == nil {
+			return capacity
+		}
+	}
+	if auth.Metadata == nil {
+		return 0
+	}
+	switch value := auth.Metadata["capacity"].(type) {
+	case int:
+		return value
+	case float64:
+		return int(value)
+	case json.Number:
+		if capacity, err := value.Int64(); err == nil {
+			return int(capacity)
+		}
+	case string:
+		if capacity, err := strconv.Atoi(strings.TrimSpace(value)); err == nil {
+			return capacity
+		}
+	}
+	return 0
+}
+
 func isAuthFileListable(auth *coreauth.Auth) bool {
 	if auth == nil {
 		return false
@@ -401,8 +430,8 @@ func (h *Handler) listAuthFilesFromDisk(c *gin.Context, pagination authFilesPagi
 
 		full := filepath.Join(h.cfg.AuthDir, name)
 		if data, errRead := os.ReadFile(full); errRead == nil {
-			var fieldBuf [6]ojson.Result
-			fields := ojson.GetManyBytesNoCopy(fieldBuf[:0], data, "type", "email", "project_id", "priority", "note", "websockets")
+			var fieldBuf [7]ojson.Result
+			fields := ojson.GetManyBytesNoCopy(fieldBuf[:0], data, "type", "email", "project_id", "priority", "note", "websockets", "capacity")
 			typeValue := strings.Clone(fields[0].String())
 			emailValue := strings.Clone(fields[1].String())
 			fileData["type"] = typeValue
@@ -434,6 +463,16 @@ func (h *Handler) listAuthFilesFromDisk(c *gin.Context, pagination authFilesPagi
 				case ojson.String:
 					if parsed, errParse := strconv.ParseBool(strings.TrimSpace(wv.String())); errParse == nil {
 						fileData["websockets"] = parsed
+					}
+				}
+			}
+			if cv := fields[6]; cv.Exists() {
+				switch cv.Type {
+				case ojson.Number:
+					fileData["capacity"] = int(cv.Int())
+				case ojson.String:
+					if parsed, errAtoi := strconv.Atoi(strings.TrimSpace(cv.String())); errAtoi == nil {
+						fileData["capacity"] = parsed
 					}
 				}
 			}
@@ -713,6 +752,9 @@ func (h *Handler) buildAuthFileEntryLocked(auth *coreauth.Auth, quota authFileQu
 				entry["note"] = trimmed
 			}
 		}
+	}
+	if capacity := authCapacity(auth); capacity > 0 {
+		entry["capacity"] = capacity
 	}
 	if websockets, ok := authWebsocketsValue(auth); ok {
 		entry["websockets"] = websockets

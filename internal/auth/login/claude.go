@@ -211,6 +211,9 @@ waitForCallback:
 	if tokenStorage.OrganizationName != "" {
 		metadata["organization_name"] = tokenStorage.OrganizationName
 	}
+	if capacity := authBundle.TokenData.Capacity; capacity > 0 {
+		metadata["capacity"] = capacity
+	}
 	if len(tokenStorage.DeviceIDs) > 0 {
 		metadata[claude.ClaudeDeviceIDsMetadataKey] = append([]string(nil), tokenStorage.DeviceIDs...)
 	}
