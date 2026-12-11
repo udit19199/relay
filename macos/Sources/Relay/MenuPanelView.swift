@@ -27,7 +27,7 @@ struct MenuPanelView: View {
             }
         }
         .background(Color(nsColor: .windowBackgroundColor))
-        .frame(width: 430)
+        .frame(width: 340)
         .onChange(of: model.isAddingAccount) { _, isAdding in
             if !isAdding, flow == .oauthWaiting {
                 flow = nil
@@ -57,56 +57,69 @@ struct MenuPanelView: View {
             accountListContent
         } else {
             ScrollView { accountListContent }
-                .frame(height: 500)
+                .frame(height: 520)
         }
     }
 
     private var accountListContent: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
                 if model.accounts.isEmpty {
-                    Text("No accounts yet")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 34)
-                    Text("Add an account to see its limits here.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity)
-                } else {
-                    if claudeAccounts.count > 1 {
-                        PoolTableRow(pool: model.pooledUsage(at: context.date), now: context.date)
+                    VStack(spacing: 4) {
+                        Text("No accounts yet")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text("Add an account to see its limits here.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
                     }
-                    ForEach(model.accounts) { account in
-                        AccountRow(
-                            account: account,
-                            usageState: model.usageStates[account.id] ?? .idle,
-                            now: context.date,
-                            onDisable: { Task { await model.setAccountDisabled(id: account.id, disabled: !account.disabled) } },
-                            onReset: { Task { await model.resetCooldown(id: account.id) } },
-                            onRemove: { removingAccount = account }
-                        )
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 28)
+                } else {
+                    ForEach(Array(sections.enumerated()), id: \.element.provider) { index, section in
+                        if index > 0 {
+                            Divider().padding(.horizontal, 8).padding(.vertical, 8)
+                        }
+                        ProviderHeader(provider: section.provider, count: section.accounts.count)
+                        if section.provider == RelayProvider.claude.rawValue, section.accounts.count > 1 {
+                            PoolTableRow(pool: model.pooledUsage(at: context.date), now: context.date)
+                        }
+                        ForEach(section.accounts) { account in
+                            AccountRow(
+                                account: account,
+                                usageState: model.usageStates[account.id] ?? .idle,
+                                now: context.date,
+                                onDisable: { Task { await model.setAccountDisabled(id: account.id, disabled: !account.disabled) } },
+                                onReset: { Task { await model.resetCooldown(id: account.id) } },
+                                onRemove: { removingAccount = account }
+                            )
+                        }
                     }
                 }
             }
-            .padding(10)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 10)
         }
     }
 
-    private var claudeAccounts: [RelayAccount] {
-        model.accounts.filter { $0.provider == RelayProvider.claude.rawValue }
+    private var sections: [(provider: String, accounts: [RelayAccount])] {
+        let order = RelayProvider.allCases.map(\.rawValue)
+        let providers = Set(model.accounts.map(\.provider)).sorted {
+            (order.firstIndex(of: $0) ?? order.count, $0) < (order.firstIndex(of: $1) ?? order.count, $1)
+        }
+        return providers.map { provider in (provider, model.accounts.filter { $0.provider == provider }) }
     }
 
     private var fitsWithoutScrolling: Bool {
-        model.accounts.count <= 4
+        model.accounts.count <= 5
     }
 
     private var footer: some View {
         HStack {
             Button { flow = .chooseProvider } label: {
                 Label("Add Account", systemImage: "plus")
+                    .font(.system(size: 12))
             }
-            .controlSize(.small)
+            .buttonStyle(.borderless)
             .disabled(model.isMutating || model.isAddingAccount)
             Spacer()
             Button {
@@ -115,12 +128,11 @@ struct MenuPanelView: View {
                 Image(systemName: "power")
             }
             .buttonStyle(.borderless)
-            .controlSize(.small)
             .keyboardShortcut("q", modifiers: .command)
             .help("Quit Relay")
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 9)
     }
 
     @ViewBuilder

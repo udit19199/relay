@@ -1,8 +1,27 @@
 import RelayCore
 import SwiftUI
 
-enum UsageTable {
-    static let spacing: CGFloat = 10
+struct ProviderHeader: View {
+    let provider: String
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ProviderDot(provider: provider)
+            Text(RelayProvider(rawValue: provider)?.displayName ?? provider)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+            if count > 1 {
+                Text("\(count)")
+                    .font(.system(size: 11).monospacedDigit())
+                    .foregroundStyle(.tertiary)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 8)
+        .padding(.bottom, 2)
+        .accessibilityElement(children: .combine)
+    }
 }
 
 struct PoolTableRow: View {
@@ -10,22 +29,19 @@ struct PoolTableRow: View {
     let now: Date
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                ProviderDot(provider: RelayProvider.claude.rawValue)
-                Text("Claude total")
-                    .font(.system(size: 13, weight: .semibold))
-                Spacer()
-            }
-            meter("5-hour", pool.fiveHour, includesDate: false)
-            meter("Weekly", pool.weekly, includesDate: true)
+        VStack(alignment: .leading, spacing: 5) {
+            Text("Combined")
+                .font(.system(size: 12, weight: .semibold))
+            meter("5h", pool.fiveHour, includesDate: false)
+            meter("Week", pool.weekly, includesDate: true)
         }
-        .padding(10)
-        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 7)
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
     }
 
     private func meter(_ label: String, _ window: PooledWindow?, includesDate: Bool) -> UsageMeterRow {
-        guard let window else { return UsageMeterRow(label: label, percent: nil, detail: "unavailable", help: "Unavailable") }
+        guard let window else { return UsageMeterRow(label: label, percent: nil, detail: nil, help: "Unavailable") }
         if let next = window.nextResetAt, window.nextResetGainPercent > 0 {
             return UsageMeterRow(
                 label: label,
@@ -53,7 +69,7 @@ struct AccountRow: View {
     }
 
     private var warning: String? {
-        if account.disabled { return account.statusSummary }
+        if account.disabled { return nil }
         if account.unavailable {
             guard let usage = usageState.displayedUsage else { return account.statusSummary }
             return usage.isBlocked(at: now) ? account.statusSummary : nil
@@ -62,92 +78,104 @@ struct AccountRow: View {
     }
 
     private var statusOnlyText: String {
-        if account.disabled { return "disabled · no meter" }
-        if account.unavailable { return "limited · no meter" }
-        return "active · no meter"
+        if account.unavailable { return "Rate limited" }
+        return "Active · usage not reported"
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
-                ProviderDot(provider: account.provider)
                 Text(verbatim: title)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 12, weight: .medium))
                     .lineLimit(1)
                     .truncationMode(.middle)
+                if account.disabled {
+                    Text("Disabled")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Color.primary.opacity(0.08), in: Capsule())
+                }
                 if let warning {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 9))
+                        .font(.system(size: 10))
                         .foregroundStyle(.orange)
                         .help(warning)
                         .accessibilityLabel(warning)
                 }
-                Spacer(minLength: 2)
-                if onDisable != nil || onReset != nil || onRemove != nil {
-                    Menu {
-                        if let onDisable {
-                            Button(account.disabled ? "Enable Account" : "Disable Account", action: onDisable)
-                        }
-                        if let onReset {
-                            Button("Reset Cooldown", action: onReset)
-                        }
-                        if onRemove != nil { Divider() }
-                        if let onRemove {
-                            Button("Remove Account…", role: .destructive, action: onRemove)
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 20, height: 16)
-                            .contentShape(Rectangle())
-                    }
-                    .menuStyle(.button)
-                    .buttonStyle(.plain)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .opacity(isHovering ? 1 : 0.45)
-                    .help("Account actions")
-                    .accessibilityLabel("Account actions")
+                Spacer(minLength: 4)
+                Menu {
+                    actions
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 22, height: 18)
+                        .contentShape(Rectangle())
                 }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .opacity(isHovering ? 1 : 0.35)
+                .help("Account actions")
+                .accessibilityLabel("Actions for \(account.email ?? title)")
             }
             usageContent
+                .opacity(account.disabled ? 0.45 : 1)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
         .background(
-            Color.primary.opacity(isHovering ? 0.04 : 0),
-            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+            Color.primary.opacity(isHovering ? 0.05 : 0),
+            in: RoundedRectangle(cornerRadius: 7, style: .continuous)
         )
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
+        .contextMenu { actions }
         .help("\(account.email ?? account.providerName) · \(account.providerName)")
+    }
+
+    @ViewBuilder
+    private var actions: some View {
+        if let onDisable {
+            Button(account.disabled ? "Enable Account" : "Disable Account", action: onDisable)
+        }
+        if let onReset {
+            Button("Reset Cooldown", action: onReset)
+        }
+        if let onRemove {
+            Divider()
+            Button("Remove Account…", role: .destructive, action: onRemove)
+        }
     }
 
     @ViewBuilder
     private var usageContent: some View {
         if !account.usesQuotaEndpoint, usageState.displayedUsage == nil {
-            Text(statusOnlyText)
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(.secondary)
-                .padding(.leading, 13)
+            note(statusOnlyText)
         } else if let stored = usageState.displayedUsage {
             let usage = stored.current(at: now)
             if let percent = usage.fiveHourRemainingPercent, let resetsAt = usage.fiveHourResetsAt {
-                meter("5-hour", percent, resetsAt, includesDate: false)
+                meter("5h", percent, resetsAt, includesDate: false)
             }
-            meter("Weekly", usage.remainingPercent, usage.resetsAt, includesDate: true)
+            meter("Week", usage.remainingPercent, usage.resetsAt, includesDate: true)
             if let percent = usage.monthlyRemainingPercent, let resetsAt = usage.monthlyResetsAt {
-                meter("Monthly", percent, resetsAt, includesDate: true)
+                meter("Month", percent, resetsAt, includesDate: true)
             }
+        } else if case let .unavailable(message) = usageState {
+            note(message)
         } else {
-            let message = if case let .unavailable(message) = usageState { message } else { "Usage is loading" }
-            Text(message)
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-                .padding(.leading, 13)
+            UsageMeterRow(label: "Week", percent: nil, detail: nil, help: "Usage is loading")
         }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+            .lineLimit(2)
     }
 
     private func meter(_ label: String, _ percent: Int, _ resetsAt: Date, includesDate: Bool) -> UsageMeterRow {
@@ -169,33 +197,42 @@ struct UsageMeterRow: View {
     var body: some View {
         HStack(spacing: 8) {
             Text(label)
-                .font(.system(size: 10.5, weight: .medium))
+                .font(.system(size: 11))
                 .foregroundStyle(.secondary)
-                .frame(width: 48, alignment: .leading)
-            if percent == nil {
-                Capsule()
-                    .fill(Color.primary.opacity(0.12))
-                    .frame(height: 5)
-                    .frame(maxWidth: .infinity)
-            } else {
-                ProgressView(value: Double(percent ?? 0), total: 100)
-                    .progressViewStyle(.linear)
-                    .tint(UsageTint.color(for: percent))
-                    .frame(maxWidth: .infinity)
-            }
-            Text(percent.map { "\($0)% left" } ?? "—")
-                .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                .foregroundStyle(UsageTint.color(for: percent))
-                .lineLimit(1)
-                .frame(width: 62, alignment: .leading)
+                .frame(width: 38, alignment: .leading)
+            UsageBar(percent: percent)
+            Text(percent.map { "\($0)%" } ?? "—")
+                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                .foregroundStyle(UsageTint.text(for: percent))
+                .frame(width: 36, alignment: .trailing)
             Text(detail ?? "")
-                .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                .font(.system(size: 11).monospacedDigit())
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .frame(width: 56, alignment: .trailing)
+                .frame(width: 50, alignment: .trailing)
         }
-        .padding(.leading, 13)
         .help(help)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(label): \(percent.map { "\($0) percent left" } ?? "unavailable"). \(help)")
+    }
+}
+
+struct UsageBar: View {
+    let percent: Int?
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.primary.opacity(0.09))
+                if let percent, percent > 0 {
+                    Capsule()
+                        .fill(UsageTint.fill(for: percent))
+                        .frame(width: max(4, proxy.size.width * CGFloat(min(percent, 100)) / 100))
+                }
+            }
+        }
+        .frame(height: 4)
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -205,7 +242,7 @@ struct ProviderDot: View {
     var body: some View {
         Circle()
             .fill(Self.color(for: provider))
-            .frame(width: 7, height: 7)
+            .frame(width: 6, height: 6)
             .accessibilityHidden(true)
     }
 
@@ -240,7 +277,7 @@ enum ResetCountdown {
 
     private static func duration(_ interval: TimeInterval) -> String {
         let totalMinutes = Int(interval / 60)
-        if totalMinutes < 1 { return "a moment" }
+        if totalMinutes < 1 { return "<1m" }
         if totalMinutes < 60 { return "\(totalMinutes)m" }
         let hours = totalMinutes / 60
         if hours < 24 { return "\(hours)h \(totalMinutes % 60)m" }
@@ -251,10 +288,16 @@ enum ResetCountdown {
 }
 
 enum UsageTint {
-    static func color(for remainingPercent: Int?) -> Color {
+    static func fill(for remainingPercent: Int) -> Color {
+        if remainingPercent <= 15 { return Color(nsColor: .systemRed) }
+        if remainingPercent <= 35 { return Color(nsColor: .systemOrange) }
+        return Color.primary.opacity(0.55)
+    }
+
+    static func text(for remainingPercent: Int?) -> Color {
         guard let remainingPercent else { return .secondary }
-        if remainingPercent <= 30 { return Color(red: 0.91, green: 0.43, blue: 0.42) }
-        if remainingPercent <= 70 { return Color(red: 0.91, green: 0.72, blue: 0.34) }
-        return Color(red: 0.43, green: 0.81, blue: 0.55)
+        if remainingPercent <= 15 { return Color(nsColor: .systemRed) }
+        if remainingPercent <= 35 { return Color(nsColor: .systemOrange) }
+        return .primary
     }
 }
