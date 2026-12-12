@@ -1,8 +1,7 @@
 # Relay menu-bar UI
 
 The Mac menu-bar app is the control panel for Relay. Its collapsed menu-bar
-text shows the lower pooled Claude percent across the 5-hour and weekly
-windows. The panel lists every account, adds accounts, enables or disables accounts,
+text shows the pooled Claude 5-hour percent left. The panel lists every account, adds accounts, enables or disables accounts,
 resets cooldowns, and removes credentials. Relay serves every enabled
 account at once, so there is no account switching.
 

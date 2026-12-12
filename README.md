@@ -206,7 +206,7 @@ The menu-bar app is optional. Build it with
 The menu-bar app talks to Relay only through its management API on
 `127.0.0.1:8317`. It never reads or writes credential files itself.
 
-- The menu bar shows the lower pooled 5-hour or weekly limit left across your Claude
+- The menu bar shows the pooled 5-hour limit left across your Claude
   accounts. Click it to open the panel and see each account with its reset time.
 - OpenCode Go has its own section with its rolling, weekly, and monthly limits.
 - Add Account starts the right sign-in for Claude, xAI, Codex, Devin, or an

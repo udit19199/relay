@@ -78,7 +78,7 @@ go build -trimpath -ldflags "-s -w" -o test-output . && rm test-output # Verify 
 - GitHub Issues are enabled on the public repo for bug reports.
 - The menu-bar add-account flow covers all five retained providers (Claude, xAI, Codex, Devin and OpenCode Go), even where Codex and Devin remain inherited or unverified paths.
 - X Search stays explicit per API request: no global inject-x-search config or path, and no X Search control in the menu panel while subscription metering is unclear.
-- The menu-bar app uses standard notch placement; its collapsed item shows the lower pooled Claude percent across the 5-hour and weekly windows. The first panel controls account health and usage, add/remove/disable, cooldown reset and quit, not fallback editing or X Search.
+- The menu-bar app uses standard notch placement; its collapsed item shows the pooled Claude 5-hour percent left. The first panel controls account health and usage, add/remove/disable, cooldown reset and quit, not fallback editing or X Search.
 - xAI usage display is status-first: show Grok account health and rate-limit details; API credit or spend usage is optional later and needs separate xAI management-key support.
 
 ## Operating notes
@@ -92,4 +92,4 @@ go build -trimpath -ldflags "-s -w" -o test-output . && rm test-output # Verify 
 
 ## Menu-bar app preferences
 - Menu-bar totals are pooled: 5H/WK is the capacity-weighted average of every enabled Claude account, where an account's `capacity` metadata (from the Claude plan rate-limit tier, default 1) is its weight; a passed reset counts as full; an account at 0% weekly adds 0 to the 5-hour pool until its weekly reset. OpenCode Go shows blue and Claude orange; the menu-bar percent stays Claude-only.
-- The collapsed menu-bar item is the lower pooled Claude percent across the 5-hour and weekly windows. Limit resets are handled automatically, never checked by hand.
+- The collapsed menu-bar item is the pooled Claude 5-hour percent left. Limit resets are handled automatically, never checked by hand.
