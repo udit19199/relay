@@ -315,11 +315,28 @@ func validateCatalogBytes(data []byte) error {
 	return validateModelsCatalog(&parsed)
 }
 
+func appendEmbeddedClaudeModels(parsed *staticModelsJSON) {
+	var embedded staticModelsJSON
+	if err := json.Unmarshal(embeddedModelsJSON, &embedded); err != nil {
+		return
+	}
+	seen := make(map[string]bool, len(parsed.Claude))
+	for _, model := range parsed.Claude {
+		seen[model.ID] = true
+	}
+	for _, model := range embedded.Claude {
+		if !seen[model.ID] {
+			parsed.Claude = append(parsed.Claude, model)
+		}
+	}
+}
+
 func publishCatalogBytes(data []byte) ([]string, error) {
 	var parsed staticModelsJSON
 	if errUnmarshal := json.Unmarshal(data, &parsed); errUnmarshal != nil {
 		return nil, errUnmarshal
 	}
+	appendEmbeddedClaudeModels(&parsed)
 	if errValidate := validateModelsCatalog(&parsed); errValidate != nil {
 		return nil, errValidate
 	}
