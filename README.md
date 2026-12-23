@@ -26,7 +26,7 @@ flowchart LR
     end
     subgraph mac[Your Mac]
         R[Relay<br/>127.0.0.1:8317]
-        N[Notch app]
+        N[Menu-bar app]
         A[(~/.relay/auths<br/>one JSON file per account)]
     end
     subgraph up[Providers]
