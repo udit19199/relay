@@ -225,6 +225,7 @@ type credential struct {
 	StatusMessage string `json:"status_message"`
 	Disabled      bool   `json:"disabled"`
 	Unavailable   bool   `json:"unavailable"`
+	NeedsSignIn   bool   `json:"requires_sign_in"`
 	Priority      int    `json:"priority"`
 	Quota         struct {
 		Signals map[string]any `json:"signals"`

@@ -2069,7 +2069,7 @@ func isTerminalRefreshError(auth *Auth, err error) bool {
 	if isUnauthorizedError(err) || isTerminalRefreshGrantMessage(err.Error()) {
 		return true
 	}
-	if authProviderIs(auth, "codex") && isInvalidGrantError(err) {
+	if (authProviderIs(auth, "codex") || authProviderIs(auth, "claude")) && isInvalidGrantError(err) {
 		return true
 	}
 	return false

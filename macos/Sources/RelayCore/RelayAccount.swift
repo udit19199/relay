@@ -8,6 +8,7 @@ public struct RelayAccount: Codable, Identifiable, Equatable, Hashable, Sendable
     public let displayName: String
     public let disabled: Bool
     public let unavailable: Bool
+    public let requiresSignIn: Bool
     public let statusMessage: String?
     public let quotaSignals: [String: String]
     public let capacity: Int
@@ -22,6 +23,7 @@ public struct RelayAccount: Codable, Identifiable, Equatable, Hashable, Sendable
         displayName: String? = nil,
         disabled: Bool = false,
         unavailable: Bool = false,
+        requiresSignIn: Bool = false,
         statusMessage: String? = nil,
         quotaSignals: [String: String] = [:],
         capacity: Int = 1
@@ -33,6 +35,7 @@ public struct RelayAccount: Codable, Identifiable, Equatable, Hashable, Sendable
         self.displayName = displayName ?? email ?? name
         self.disabled = disabled
         self.unavailable = unavailable
+        self.requiresSignIn = requiresSignIn
         self.statusMessage = statusMessage
         self.quotaSignals = quotaSignals
         self.capacity = capacity
@@ -47,6 +50,7 @@ public struct RelayAccount: Codable, Identifiable, Equatable, Hashable, Sendable
         case email
         case disabled
         case unavailable
+        case requiresSignIn = "requires_sign_in"
         case statusMessage = "status_message"
         case capacity
         case quota
@@ -66,6 +70,7 @@ public struct RelayAccount: Codable, Identifiable, Equatable, Hashable, Sendable
         let label = try container.decodeIfPresent(String.self, forKey: .label)
         let disabled = try container.decodeIfPresent(Bool.self, forKey: .disabled) ?? false
         let unavailable = try container.decodeIfPresent(Bool.self, forKey: .unavailable) ?? false
+        let requiresSignIn = try container.decodeIfPresent(Bool.self, forKey: .requiresSignIn) ?? false
         let statusMessage = try container.decodeIfPresent(String.self, forKey: .statusMessage)
         let capacity = try container.decodeIfPresent(Int.self, forKey: .capacity) ?? 1
         let quota = try container.decodeIfPresent(QuotaPayload.self, forKey: .quota)
@@ -79,6 +84,7 @@ public struct RelayAccount: Codable, Identifiable, Equatable, Hashable, Sendable
             displayName: label.flatMap { $0.isEmpty ? nil : $0 },
             disabled: disabled,
             unavailable: unavailable,
+            requiresSignIn: requiresSignIn,
             statusMessage: statusMessage,
             quotaSignals: signals,
             capacity: capacity
@@ -117,6 +123,7 @@ struct LosslessStringValue: Decodable {
 extension RelayAccount {
     public var statusSummary: String {
         if disabled { return "Disabled in Relay" }
+        if requiresSignIn { return "Sign-in expired. Add this account again." }
         guard let message = statusMessage?.trimmingCharacters(in: .whitespacesAndNewlines),
               !message.isEmpty else { return "Unavailable" }
         struct Body: Decodable {

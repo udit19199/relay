@@ -73,6 +73,7 @@ struct AccountRow: View {
 
     private var warning: String? {
         if account.disabled { return nil }
+        if account.requiresSignIn { return account.statusSummary }
         if account.unavailable {
             guard let usage = usageState.displayedUsage else { return account.statusSummary }
             return usage.isBlocked(at: now) ? account.statusSummary : nil
@@ -156,7 +157,9 @@ struct AccountRow: View {
 
     @ViewBuilder
     private var usageContent: some View {
-        if !account.usesQuotaEndpoint, usageState.displayedUsage == nil {
+        if account.requiresSignIn {
+            note(account.statusSummary)
+        } else if !account.usesQuotaEndpoint, usageState.displayedUsage == nil {
             note(statusOnlyText)
         } else if let stored = usageState.displayedUsage {
             let usage = stored.current(at: now)

@@ -97,6 +97,10 @@ func (c *client) accountStatus(cred credential) accountStatus {
 	switch {
 	case cred.Disabled:
 		a.State = "disabled"
+	case cred.NeedsSignIn:
+		a.State = "sign-in"
+		a.Message = "sign-in expired; run: relay accounts add " + a.Provider
+		return a
 	case cred.Unavailable:
 		a.State = "limited"
 		a.Message = oneLine(cred.StatusMessage)
@@ -288,6 +292,8 @@ func runDoctor(args []string) int {
 				switch a.State {
 				case "ok":
 					add(name, "ok", a.Provider, "")
+				case "sign-in":
+					add(name, "fail", "sign-in expired", "relay accounts add "+a.Provider)
 				case "limited":
 					add(name, "warn", a.Message, "wait for the reset; Relay uses other accounts meanwhile")
 				case "disabled":
